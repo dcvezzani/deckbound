@@ -70,7 +70,17 @@ The chips along the top of the table are the one place for everything about a pl
 - While you're looking, **every player is notified**: a banner such as "Dave is viewing Sally's hand" stays up until Dave closes it. The event is also recorded in the table log.
 - The player whose hand is being viewed sees an indicator on their own hand.
 
+Show reveals the cards **only to the player who tapped it**. Everyone else still sees card backs, so it's never like laying a hand face up on the table. Each player who wants to look taps Show for themselves, and each one is announced.
+
 Making viewing visible to everyone is enough to discourage cheating, and it removes the request, approve and expire steps that `thirsty_bottle` needed.
+
+### Seeing face-down cards in zones
+
+Face-down cards in a zone (for example the draw pile) work the same way:
+
+- Tap the zone to open its panel, then tap **Show** to see the faces of its face-down cards. **No permission is needed.**
+- Only you see them. The cards stay face down for everyone else.
+- **Every player is notified**: a banner such as "Dave is viewing the Draw pile" stays up until Dave closes it, and the event is recorded in the table log.
 
 ## Turns
 
@@ -136,7 +146,7 @@ Kept from `thirsty_bottle`:
 
 - Seat: join, leave, watch.
 - Cards: move (drag + hold), flip, shuffle a pile, draw, deal to every player, gather all cards back into a deck, reset the table.
-- Hands: show another player's hand (everyone is notified).
+- Show: see another player's hand, or the face-down cards in a zone, privately (everyone is notified).
 - Turns: switch mode, I'm done, make it someone's turn (with confirmation).
 - Areas and zones: add, rename, reorder, remove, and edit placement (host).
 - Counters: add, change, remove.
@@ -164,11 +174,9 @@ The client is where most of the simplification happens, so it will be largely re
 
 ## Open questions
 
-1. **Showing a hand:** should Show reveal the cards only to the viewer (current plan), or to everyone at once like turning a hand face up on the table?
-2. **Face-down cards in zones:** should viewing a face-down pile use the same Show + notify approach?
-3. **Selecting several cards:** tap to select and then drag the whole selection, or drag one card at a time to start?
-4. **Area map on a phone:** a full-screen overlay while dragging, or a strip of small previews along the top edge?
-5. **Who can edit areas at the table:** only the host, or anyone?
-6. **I'm done in real-time mode:** should it put a ✓ on your chip (for example to show you've finished a round), or only exist in turn-based mode?
-7. **Async turns and pass-and-play:** `thirsty_bottle` also supports turns spread over days and passing one phone around for a whole game. Keep these, or does shared phone cover what you need?
-8. **Notes:** keep them as a single shared notes panel, or make them a zone type too, like counters?
+1. **Selecting several cards:** tap to select and then drag the whole selection, or drag one card at a time to start?
+2. **Area map on a phone:** a full-screen overlay while dragging, or a strip of small previews along the top edge?
+3. **Who can edit areas at the table:** only the host, or anyone?
+4. **I'm done in real-time mode:** should it put a ✓ on your chip (for example to show you've finished a round), or only exist in turn-based mode?
+5. **Async turns and pass-and-play:** `thirsty_bottle` also supports turns spread over days and passing one phone around for a whole game. Keep these, or does shared phone cover what you need?
+6. **Notes:** keep them as a single shared notes panel, or make them a zone type too, like counters?
