@@ -18,7 +18,7 @@ Like the original, Deckbound has no game rules. The server shuffles, deals and k
 | --- | --- |
 | **Table** | A game in progress: seated players, their hands, and one or more areas. |
 | **Area** | A named screen of zones, such as "Main" or "Characters". A table has at least one. |
-| **Zone** | Something placed in an area. Card zones are a **pile** (stacked), a **spread** (cards side by side) or a **column** (cards cascading downward). A **counter zone** holds counters (see [Counters and notes](#counters-and-notes)). Zones can belong to the table or to each player (for example P1 to P7). |
+| **Zone** | Something placed in an area. Card zones are a **pile** (stacked), a **spread** (cards side by side), a **column** (cards cascading downward) or **free** (cards placed anywhere inside the zone, like scattering cards on a real table). A **counter zone** holds counters (see [Counters and notes](#counters-and-notes)). Zones can belong to the table or to each player (for example P1 to P7). |
 | **Hand** | A player's private cards. Your own hand is docked at the bottom of your screen. |
 | **Player chip** | One per seated player, along the top of the table. Shows their name, card count, and whose turn it is. |
 | **Player view** | The table as one player sees it: the shared zones plus that player's own zones and hand. |
@@ -50,7 +50,9 @@ Moving between areas:
 ### Previewing and selecting
 
 - **Scrub:** slide your finger along a hand or spread to preview cards. The **loupe** shows the card under your finger at a readable size.
-- **Select several:** tap cards to select them, then drag the whole selection together.
+- **Select:** tap a card to select it, and tap more cards to add them.
+- **Paint-select:** once at least one card in a zone is selected, scrubbing in that zone paints the selection. A scrub that starts on an unselected card selects every card it passes over; one that starts on a selected card deselects them. When nothing is selected, scrubbing only previews.
+- **Move the selection:** drag any selected card and the whole selection comes with it.
 - **Rotate** a card (for example to show it's been used), and **reverse the order** of cards in a zone or a selection.
 - **Flip** cards face up or face down.
 
@@ -65,6 +67,8 @@ There is one rule: **drag a card, hold over a target to open it, release to drop
 5. **Hold over a zone** in that area and drop, exactly as in step 2.
 6. **Hold over a player chip** to give the card to that player's hand.
 7. **Cancel** by dropping the card back where it came from, or anywhere that isn't a target.
+
+While dragging, holding near the **top or bottom edge** of the screen (away from the corners) scrolls a long area.
 
 Every level works the same way: holding opens the next level down (map, then area, then zone, then position), and releasing drops. A brief highlight and a light vibration (where supported) confirm that a hold opened something.
 
@@ -148,7 +152,7 @@ Counters are no longer a separate panel. They live in a **counter zone**, which 
 A setup records how a table is set up for a game, so it can be applied in one step for however many players are seated. Setups now support **multiple areas**.
 
 - **Save the current table as a setup.** It records every area, with its zones and their placement, the counter zones, each loaded deck as a deck slot, and how many cards each zone and hand gets dealt (face down and face up).
-- **The setup editor** has a tab for each area. In each area you can add, remove and reorder zones and set their placement, kind (pile, spread, column, counters), owner (table or per player) and deal. The editor also covers the player range, deck slots and the fixed-deal option.
+- **The setup editor** has a tab for each area. In each area you can add, remove and reorder zones and set their placement, kind (pile, spread, column, free, counters), owner (table or per player) and deal. The editor also covers the player range, deck slots and the fixed-deal option.
 - **Drafts and versions:** edits stay a draft until saved, and each save creates a new version.
 - **Applying a setup:** choose the decks for each deck slot (or keep the defaults). A fresh deal is shuffled each time unless the setup records a fixed deal.
 - Setups can be shared like decks.
@@ -165,7 +169,11 @@ Kept from `thirsty_bottle`:
 
 - **Deck editor:** card fronts and backs, copy counts, free-form metadata and descriptive abilities. Drafts and saved **versions**.
 - **Sharing:** share a deck by link, **publish it to the public gallery**, or clone anyone's public deck. Import and export (.zip / .json).
-- **Reporting and admin:** anyone can report a public deck in the gallery (for example for offensive or copyrighted artwork), with an optional reason. A reported deck is hidden from the gallery right away; its owner can still use it. An admin reviews reports and either restores the deck to the gallery or keeps it hidden.
+- **Reporting and admin:**
+  - Anyone can report a public deck in the gallery (for example for offensive or copyrighted artwork), with an optional reason.
+  - A reported deck is hidden from the gallery right away. Its owner can still use it, and is told it was reported and why.
+  - **The owner can make it public again** whenever they choose. It reappears in the gallery, and can be reported again, which hides it again. This can repeat until the owner decides not to make it public.
+  - An admin can review reports and restore a deck to the gallery or keep it hidden.
 - **Image library:** a private library of images, imported singly or in bulk, used for card fronts, backs and deck backs, or to create cards directly.
 - **Built-in decks:** the standard decks ship with the app.
 
@@ -184,7 +192,6 @@ Kept from `thirsty_bottle`:
 These exist in `thirsty_bottle` and are deliberately left out of Deckbound. Add them back only if people miss them.
 
 - Hand-view requests with approval and expiry, and peek/unpeek (replaced by Show + notify)
-- Paint-select (replaced by tapping cards to select them)
 
 ## Carried over from `thirsty_bottle`
 
@@ -193,7 +200,7 @@ Most of the server side comes over largely as it is:
 - **Fair play**: the server shuffles with a secure RNG and never sends a client a card it can't see (`shared/src/visibility.ts`, `server/src/projection.ts`).
 - **The core of the reducer** with its tests, adapted for areas, counter zones and the simpler hand viewing.
 - **Decks, images, setups, chat, players and persistence** (`server/src/decks.ts`, `deckio.ts`, `images.ts`, `library.ts`, `setups.ts`, `chat.ts`, `players.ts`, `db.ts`), adapted where setups gain areas.
-- **Scrub, loupe and lens** behavior from the client, adapted to drag + hold.
+- **Scrub, paint-select, loupe, lens and edge scroll** behavior from the client, adapted to drag + hold.
 - **The deck file format** and the built-in decks.
 - **Tooling**: npm workspaces (`shared`, `server`, `client`), Vitest, Playwright, CI and the Fly.io deploy.
 
@@ -201,5 +208,4 @@ The rest of the client is where most of the simplification happens, so it will b
 
 ## Open questions
 
-1. **Free zones:** `thirsty_bottle` has a fourth zone kind, **free**, where cards can be placed anywhere inside the zone (like scattering cards on a real table) instead of in a pile or a row. Keep it?
-2. **Corner hold vs. edge scroll:** holding a dragged card in the top-left or top-right corner opens the area map. Should holding near the top or bottom edge (away from the corners) still scroll a long area?
+None right now.
