@@ -327,11 +327,15 @@ describe('authorize (2.7)', () => {
     // active player can act
     expect(() => run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId)).not.toThrow();
   });
-  it('only the host switches mode unless players are allowed to', () => {
-    const { eng } = setup();
-    expect(() => run(eng.state, { type: 'setMode', mode: 'turn' }, SAM.playerId)).toThrow(/host/);
-    eng.dispatch({ type: 'settings', playersMaySwitchMode: true }, ALEX.playerId, ctx());
-    expect(run(eng.state, { type: 'setMode', mode: 'turn' }, SAM.playerId).state.mode).toBe('turn');
+  it('any seated player switches the mode or makes it someone\'s turn; spectators cannot', () => {
+    const { eng } = setup([SAM, KIM]);
+    let s = run(eng.state, { type: 'setMode', mode: 'turn' }, SAM.playerId).state;
+    expect(s.mode).toBe('turn');
+    const kimSeat = s.seats.find((x) => x.playerId === KIM.playerId)!.id;
+    s = run(s, { type: 'setActive', seat: kimSeat }, SAM.playerId).state;
+    expect(s.turn.active).toBe(kimSeat);
+    expect(s.log.at(-1)!.text).toBe('Sam gave the turn to Kim');
+    expect(() => run(s, { type: 'setMode', mode: 'realtime' }, 'p-nobody')).toThrow(/Spectators/);
   });
 });
 

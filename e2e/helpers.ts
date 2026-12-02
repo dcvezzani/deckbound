@@ -42,17 +42,15 @@ export async function joinTable(page: Page, tableName: string, opts: { password?
   await expect(page.getByRole('button', { name: 'Table settings' })).toBeVisible();
 }
 
-/** Opens a pile's action sheet and draws n cards into my hand. */
-export async function draw(page: Page, pile: string, n: number, from: 'top' | 'bottom' | 'random' = 'top') {
-  await page.getByTestId(`pile-${pile}`).click();
-  if (n === 1 && from === 'top') {
+/** Draws n cards from the top of a pile into my hand (Deckbound: the pile sheet's Draw 1, n times). */
+export async function draw(page: Page, pile: string, n: number) {
+  const hand = page.getByTestId('row-hand').locator('[data-h]');
+  for (let i = 0; i < n; i++) {
+    const before = await hand.count();
+    await page.getByTestId(`pile-${pile}`).click();
     await page.getByRole('button', { name: 'Draw 1', exact: true }).click();
-    return;
+    await expect(hand).toHaveCount(before + 1);
   }
-  await page.getByRole('button', { name: 'Draw…' }).click();
-  await page.locator('#dcount').fill(String(n));
-  await page.getByRole('button', { name: from, exact: true }).click();
-  await page.getByRole('button', { name: `Draw ${n}` }).click();
 }
 
 export const handCards = (page: Page) => page.getByTestId('row-hand').locator('[data-h]');

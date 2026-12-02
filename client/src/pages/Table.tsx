@@ -31,6 +31,7 @@ import { SharedCover, useSharedPhone } from '../table/SharedPhone';
 import { useShared } from '../table/sharedPhone';
 import { forgetPhoneTable, isGuestToken, phonePeople, phoneTable } from '../lib/guests';
 import { getTabToken } from '../lib/identity';
+import { DeckTable } from '../deck/DeckTable';
 
 export function TablePage() {
   const { id } = useParams();
@@ -90,10 +91,11 @@ export function TablePage() {
         {summary && <JoinTable table={summary} direct onClose={() => (useTable.getState().tableId ? setSummary(null) : nav('/'))} />}
       </div>
     );
-  return <TableScreen view={view} />;
+  return <DeckTable view={view} />;
 }
 
-function TableScreen({ view }: { view: TableView }) {
+/** The previous table screen (kept while its parts are reused). */
+export function TableScreen({ view }: { view: TableView }) {
   const nav = useNavigate();
   const sheet = useUI((s) => s.sheet);
   const setSheet = useUI((s) => s.setSheet);

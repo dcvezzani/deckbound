@@ -1,0 +1,1444 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { Action, CardView, TableView, ZoneLayout, ZoneView } from '@vct/shared';
+import { useTable } from '../store/table';
+import { getSocket, useApp } from '../store/app';
+import { CardFace } from '../components/Card';
+import { Chat } from '../components/Chat';
+import { Sheet } from '../components/ui';
+import { useUI } from '../table/ui';
+import { DecksSheet, SettingsSheet } from '../table/Sheets';
+import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
+import { installGestures, lensMove } from './gestures';
+import {
+  areaZones,
+  currentArea,
+  handOf,
+  playerLabel,
+  resetDeckUI,
+  seatName,
+  shownSeatOf,
+  useDeck,
+  zoneTitle,
+} from './store';
+import './deck.css';
+
+const LAYOUT_NAMES: Record<ZoneLayout, string> = {
+  pile: 'Pile',
+  spread: 'Spread',
+  column: 'Column',
+  free: 'Free',
+  counters: 'Counters',
+};
+
+async function act(action: Action) {
+  const ack = await useTable.getState().send(action);
+  if (!ack.ok && ack.error) useApp.getState().toast(ack.error);
+  return ack.ok;
+}
+
+export function DeckTable({ view }: { view: TableView }) {
+  const nav = useNavigate();
+  const st = useDeck();
+  const oldSheet = useUI((s) => s.sheet);
+  const seen = shownSeatOf(view, st.viewSeat);
+  const viewingOther = !!seen && seen !== view.me.seatId;
+  const area = currentArea(view, st.area);
+  const zones = areaZones(view, area?.id ?? null, seen);
+  const myHand = handOf(view, view.me.seatId);
+  const editing = !!area && view.areaLocks[area.id] === view.me.playerId;
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => () => resetDeckUI(), []);
+  // gestures read the latest view from the store, so they are installed once
+  useEffect(
+    () =>
+      installGestures({
+        onPile: (zone) => useDeck.getState().setSheet({ kind: 'pile', zone }),
+        onChipTap: (seat) =>
+          useDeck.setState({
+            viewSeat: seat === useTable.getState().view?.me.seatId ? null : seat,
+            sel: { zone: null, hs: [] },
+          }),
+        onChipHold: (seat) => chipHold(seat),
+        onSwipe: (dir) => {
+          const v = useTable.getState().view;
+          if (!v) return;
+          const i = v.areas.findIndex((a) => a.id === currentArea(v, useDeck.getState().area)?.id);
+          const j = Math.max(0, Math.min(v.areas.length - 1, i + dir));
+          if (j !== i) useDeck.setState({ area: v.areas[j].id });
+        },
+      }),
+    [],
+  );
+  // live presence: whose side of the table I'm looking at
+  const lookingAt = viewingOther ? seen : null;
+  useEffect(() => {
+    const t = setTimeout(
+      () => getSocket()?.send({ t: 'table.view', tableId: view.id, seat: lookingAt }),
+      150,
+    );
+    return () => clearTimeout(t);
+  }, [lookingAt, view.id]);
+  // a selection drops cards that moved away
+  useEffect(() => {
+    const { sel } = useDeck.getState();
+    if (!sel.zone) return;
+    const z = view.zones.find((x) => x.id === sel.zone);
+    const keep = sel.hs.filter((h) => z?.cards.some((c) => c.h === h));
+    if (keep.length !== sel.hs.length)
+      useDeck.setState({ sel: keep.length ? { zone: sel.zone, hs: keep } : { zone: null, hs: [] } });
+  }, [view]);
+  // announcements: other people's table changes (areas, zones, turns, seats) pop up for everyone
+  const lastLog = useRef<number | null>(null);
+  useEffect(() => {
+    const last = view.log.at(-1)?.id ?? 0;
+    if (lastLog.current === null) {
+      lastLog.current = last;
+      return;
+    }
+    for (const e of view.log) {
+      if (e.id <= lastLog.current) continue;
+      if (e.actor === view.me.playerId) continue;
+      // (Show has its own lasting banner, so viewing is not repeated here)
+      if (e.kind === 'system' || e.kind === 'turn') useDeck.getState().toast(e.text, e.kind === 'system');
+    }
+    lastLog.current = last;
+  }, [view.log, view.me.playerId]);
+
+  const chipHold = (seat: string) => {
+    const v = useTable.getState().view;
+    if (!v || v.me.spectator) return;
+    if (v.mode !== 'turn') return useDeck.getState().toast('Turns are only used in turn-based mode');
+    if (v.turn.active === seat && seat !== v.me.seatId)
+      return useDeck.getState().toast(`It's already ${seatName(v, seat)}'s turn`);
+    useDeck.getState().setSheet({ kind: 'turn', seat });
+  };
+
+  const [drawer, setDrawer] = useState<DrawerTab | null>(null);
+  const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
+  const seenHand = viewingOther ? handOf(view, seen) : undefined;
+  const sel = st.sel;
+  const selected = sel.zone
+    ? (view.zones.find((z) => z.id === sel.zone)?.cards.filter((c) => sel.hs.includes(c.h)) ?? [])
+    : [];
+
+  return (
+    <div className="dk" data-testid="deck-table">
+      <header className="dk-top dk-px">
+        <button className="dk-icon" aria-label="Back to lobby" onClick={() => nav('/')}>
+          ←
+        </button>
+        <h1 title={view.settings.name}>{view.settings.name}</h1>
+        <button
+          className="dk-pill"
+          data-testid="mode-chip"
+          disabled={view.me.spectator}
+          onClick={() => st.setSheet({ kind: 'mode' })}
+        >
+          {view.mode === 'turn' ? 'Turn-based' : 'Real-time'}
+        </button>
+        {view.canUndo && <UndoButton ms={view.undoMsLeft} version={view.version} />}
+        <button
+          className="dk-icon"
+          aria-label="Table settings"
+          onClick={() => useUI.getState().setSheet({ kind: 'settings' })}
+        >
+          ⚙
+        </button>
+      </header>
+
+      <div className="dk-chips dk-px" role="list" aria-label="Players">
+        {view.seats
+          .filter((s) => s.playerId)
+          .map((s) => {
+            const turn = view.mode === 'turn' && view.turn.active === s.id;
+            const lookers = view.views.filter((v) => v.zone === `hand:${s.id}`).length;
+            return (
+              <button
+                key={s.id}
+                role="listitem"
+                className={`dk-chip${turn ? ' turn' : ''}${seen === s.id ? ' viewing' : ''}${st.drag?.hover === `seat:${s.id}` ? ' hot' : ''}`}
+                data-chip={s.id}
+                data-t={`seat:${s.id}`}
+                data-testid={`seat-${s.name}`}
+                style={{ ['--pc' as string]: s.color } as CSSProperties}
+                aria-label={`${s.name}${s.id === view.me.seatId ? ' (you)' : ''}, ${s.handCount} cards${turn ? ', their turn' : ''}`}
+              >
+                <span className="dot" />
+                {s.name}
+                {s.id === view.me.seatId && <span className="you"> (you)</span>}
+                <span className="n">{s.handCount}</span>
+                {turn && <span className="t">turn</span>}
+                {lookers > 0 && (
+                  <span className="eye" title="Someone is viewing this hand">
+                    ◉
+                  </span>
+                )}
+                {s.disconnected && <span className="off">away</span>}
+              </button>
+            );
+          })}
+      </div>
+
+      {view.mode === 'turn' && (
+        <div className="dk-px">
+          <div className={`dk-turn${myTurn ? ' mine' : ''}`} role="status" data-testid="turn-bar">
+            <span>{myTurn ? 'Your turn' : `${seatName(view, view.turn.active)}'s turn`}</span>
+            {myTurn ? (
+              <button className="dk-next" onClick={() => act({ type: 'endTurn' })}>
+                Next
+              </button>
+            ) : (
+              <small>Hold a chip to change turns</small>
+            )}
+          </div>
+        </div>
+      )}
+
+      <Banners view={view} editing={editing} areaName={area?.name ?? ''} areaId={area?.id ?? ''} />
+
+      <nav className="dk-tabs dk-px" aria-label="Areas">
+        {view.areas.map((a) => {
+          const holder = view.areaLocks[a.id];
+          return (
+            <button
+              key={a.id}
+              className={`dk-tab${a.id === area?.id ? ' on' : ''}`}
+              aria-pressed={a.id === area?.id}
+              onClick={() => useDeck.setState({ area: a.id })}
+            >
+              {a.name}
+              {holder && holder !== view.me.playerId && <small> · {playerLabel(view, holder)}</small>}
+            </button>
+          );
+        })}
+        <button className="dk-tab end" onClick={() => useDeck.setState({ map: 'tap' })}>
+          Map
+        </button>
+        {!view.me.spectator && area && (
+          <button
+            className="dk-tab"
+            aria-pressed={editing}
+            onClick={() => act({ type: 'areaEdit', area: area.id, on: !editing })}
+          >
+            {editing ? 'Done' : 'Edit'}
+          </button>
+        )}
+      </nav>
+
+      <div className="dk-board dk-px" ref={boardRef}>
+        {seenHand && <OtherHand view={view} hand={seenHand} />}
+        <div className="dk-zones">
+          {zones.map((z, i) => (
+            <ZoneBox
+              key={z.id}
+              view={view}
+              zone={z}
+              index={i}
+              count={zones.length}
+              editing={editing}
+              areaId={area?.id ?? ''}
+            />
+          ))}
+        </div>
+        {!zones.length && (
+          <p className="dk-empty">
+            This area has no zones yet.{!view.me.spectator && ' Tap Edit to add some.'}
+          </p>
+        )}
+        {editing && (
+          <div className="dk-edit-actions">
+            <button onClick={() => st.setSheet({ kind: 'addZone' })}>+ Add zone</button>
+            <button onClick={() => st.setSheet({ kind: 'addExisting' })}>
+              + Show a zone from another area
+            </button>
+            <button onClick={() => st.setSheet({ kind: 'renameArea' })}>Rename or remove area</button>
+          </div>
+        )}
+        {view.decks.length === 0 && view.me.isHost && (
+          <button
+            className="dk-primary"
+            style={{ margin: '12px 0' }}
+            onClick={() => useUI.getState().setSheet({ kind: 'decks' })}
+          >
+            Load a deck
+          </button>
+        )}
+      </div>
+
+      {selected.length > 0 ? (
+        <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection">
+          <b data-testid="selection-count">{selected.length} selected</b>
+          <button
+            onClick={() => act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())}
+          >
+            Flip
+          </button>
+          <button onClick={() => act({ type: 'rotate', cards: selected.map((c) => c.h), by: 2 })}>
+            Rotate
+          </button>
+          <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
+            Reverse
+          </button>
+          <button onClick={() => st.clearSel()}>Clear</button>
+        </div>
+      ) : null}
+
+      {myHand && !view.me.spectator ? (
+        <section
+          className={`dk-dock dk-px${st.drag?.hover === `zone:${myHand.id}` ? ' hot' : ''}`}
+          data-z={myHand.id}
+          data-t={`zone:${myHand.id}`}
+          aria-label="Your hand"
+        >
+          <div className="dk-zh">
+            <b>{viewingOther ? `Your hand (viewing ${seatName(view, seen)})` : 'Your hand'}</b>
+            <span>{myHand.cards.length}</span>
+            <Watchers view={view} zone={myHand.id} />
+            {viewingOther && (
+              <button className="dk-mini" onClick={() => useDeck.setState({ viewSeat: null })}>
+                Back to your view
+              </button>
+            )}
+          </div>
+          <CardRowView view={view} zone={myHand} />
+        </section>
+      ) : (
+        view.me.spectator && <div className="dk-banner dk-px">You are watching. Hands stay hidden.</div>
+      )}
+
+      <nav className="dk-nav dk-px" aria-label="Panels">
+        {(
+          [
+            ['room', 'Room'],
+            ['lobby', 'Lobby'],
+            ['log', 'Log'],
+            ['notes', 'Notes'],
+            ['info', 'Info'],
+          ] as const
+        ).map(([tab, label]) => (
+          <button
+            key={tab}
+            aria-pressed={drawer === tab}
+            onClick={() => setDrawer(drawer === tab ? null : tab)}
+          >
+            {label}
+            <Unread view={view} tab={tab} />
+          </button>
+        ))}
+      </nav>
+
+      {drawer && <Drawer view={view} tab={drawer} onClose={() => setDrawer(null)} />}
+      <DragAids boardRef={boardRef} />
+      <Ghost view={view} />
+      <Loupe view={view} />
+      <Lens view={view} />
+      <AreaMap view={view} seat={seen} />
+      <DeckSheets view={view} seat={seen} areaId={area?.id ?? ''} />
+      {oldSheet?.kind === 'settings' && (
+        <SettingsSheet view={view} onClose={() => useUI.getState().setSheet(null)} />
+      )}
+      {oldSheet?.kind === 'decks' && (
+        <DecksSheet view={view} onClose={() => useUI.getState().setSheet(null)} />
+      )}
+      {oldSheet?.kind === 'applySetup' && (
+        <ApplySetupSheet
+          view={view}
+          preset={oldSheet.preset}
+          onClose={() => useUI.getState().setSheet(null)}
+        />
+      )}
+      {oldSheet?.kind === 'saveSetup' && (
+        <SaveSetupSheet view={view} onClose={() => useUI.getState().setSheet(null)} />
+      )}
+    </div>
+  );
+}
+
+function Unread({ view, tab }: { view: TableView; tab: string }) {
+  const n = useApp((s) =>
+    tab === 'room' ? (s.unread[`table:${view.id}`] ?? 0) : tab === 'lobby' ? (s.unread.lobby ?? 0) : 0,
+  );
+  return n ? <span className="badge">{n}</span> : null;
+}
+
+function UndoButton({ ms, version }: { ms: number; version: number }) {
+  const [left, setLeft] = useState(ms);
+  useEffect(() => {
+    const end = Date.now() + ms;
+    setLeft(ms);
+    const t = setInterval(() => setLeft(Math.max(0, end - Date.now())), 250);
+    return () => clearInterval(t);
+  }, [ms, version]);
+  if (left <= 0) return null;
+  return (
+    <button className="dk-pill" aria-label="Undo" onClick={() => act({ type: 'undo' })}>
+      Undo {Math.ceil(left / 1000)}
+    </button>
+  );
+}
+
+/** Who is looking at a zone (Show), shown next to it. */
+function Watchers({ view, zone }: { view: TableView; zone: string }) {
+  const names = view.views
+    .filter((v) => v.zone === zone && v.player !== view.me.playerId)
+    .map((v) => playerLabel(view, v.player));
+  if (!names.length) return null;
+  return <em className="dk-eye">{names.join(', ')} viewing</em>;
+}
+
+function Banners({
+  view,
+  editing,
+  areaName,
+  areaId,
+}: {
+  view: TableView;
+  editing: boolean;
+  areaName: string;
+  areaId: string;
+}) {
+  const toasts = useDeck((s) => s.toasts);
+  const mine = view.views.filter((v) => v.player === view.me.playerId);
+  const others = view.views.filter((v) => v.player !== view.me.playerId);
+  const z = (id: string) => view.zones.find((x) => x.id === id);
+  if (!mine.length && !others.length && !editing && !toasts.length) return null;
+  return (
+    <div className="dk-banners dk-px" aria-live="polite">
+      {mine.map((v) => (
+        <div key={v.zone} className="dk-banner">
+          <span>You're viewing {zoneTitle(view, z(v.zone))}. Everyone can see that.</span>
+          <button onClick={() => act({ type: 'unview', zone: v.zone })}>Close</button>
+        </div>
+      ))}
+      {others.map((v) => (
+        <div
+          key={v.player + v.zone}
+          className={`dk-banner${z(v.zone)?.seatId === view.me.seatId && z(v.zone)?.kind === 'hand' ? ' loud' : ''}`}
+        >
+          <span>
+            {playerLabel(view, v.player)} is viewing {zoneTitle(view, z(v.zone))}
+          </span>
+        </div>
+      ))}
+      {editing && (
+        <div className="dk-banner loud">
+          <span>You're editing {areaName}. Everyone sees that, and each change is announced.</span>
+          <button onClick={() => act({ type: 'areaEdit', area: areaId, on: false })}>Done</button>
+        </div>
+      )}
+      {toasts.map((t) => (
+        <div key={t.id} className={`dk-banner${t.loud ? ' loud' : ''}`} role="status">
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OtherHand({ view, hand }: { view: TableView; hand: ZoneView }) {
+  const viewing = view.views.some((v) => v.player === view.me.playerId && v.zone === hand.id);
+  return (
+    <section
+      className="dk-zone k-hand other"
+      data-z={hand.id}
+      aria-label={`${seatName(view, hand.seatId)}'s hand`}
+    >
+      <div className="dk-zh">
+        <b>{seatName(view, hand.seatId)}'s hand</b>
+        <span>{hand.cards.length}</span>
+        <Watchers view={view} zone={hand.id} />
+        {!view.me.spectator && (
+          <button
+            className="dk-mini"
+            onClick={() => act(viewing ? { type: 'unview', zone: hand.id } : { type: 'view', zone: hand.id })}
+          >
+            {viewing ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
+      <CardRowView view={view} zone={hand} />
+    </section>
+  );
+}
+
+function Card({ view, card }: { view: TableView; card: CardView }) {
+  const sel = useDeck((s) => s.sel.hs.includes(card.h));
+  const lifted = useDeck((s) => !!s.drag?.hs.includes(card.h));
+  return (
+    <CardFace
+      card={card}
+      decks={view.decks}
+      className={`${sel ? 'selected dk-sel' : ''}${lifted ? ' dk-lifted' : ''}`}
+    />
+  );
+}
+
+function rowTestId(view: TableView, zone: ZoneView) {
+  if (zone.kind === 'hand') return zone.seatId === view.me.seatId ? 'row-hand' : 'row-other-hand';
+  return `row-${zone.name}`;
+}
+
+function CardRowView({ view, zone }: { view: TableView; zone: ZoneView }) {
+  if (!zone.cards.length)
+    return (
+      <div className="dk-row" data-testid={rowTestId(view, zone)}>
+        <span className="dk-empty-row">Empty</span>
+      </div>
+    );
+  return (
+    <div className="dk-row" data-testid={rowTestId(view, zone)}>
+      {zone.cards.map((c) => (
+        <div className="dk-slot" key={c.h}>
+          <Card view={view} card={c} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ZoneBox({
+  view,
+  zone,
+  index,
+  count,
+  editing,
+  areaId,
+}: {
+  view: TableView;
+  zone: ZoneView;
+  index: number;
+  count: number;
+  editing: boolean;
+  areaId: string;
+}) {
+  const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
+  const setSheet = useDeck((s) => s.setSheet);
+  const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
+  let body: ReactNode;
+  if (zone.layout === 'pile') {
+    const top = zone.cards[0];
+    body = (
+      <div className={`dk-pile${zone.cards.length > 1 ? ' stack' : ''}`} data-testid={`pile-${zone.name}`}>
+        {top ? <Card view={view} card={top} /> : <div className="dk-empty-slot" />}
+        {zone.cards.length > 0 && <em className="dk-ct">{zone.cards.length}</em>}
+      </div>
+    );
+  } else if (zone.layout === 'column') {
+    body = (
+      <div className="dk-col" data-testid={`row-${zone.name}`}>
+        {zone.cards.map((c) => (
+          <div className="dk-cslot" key={c.h}>
+            <Card view={view} card={c} />
+          </div>
+        ))}
+        {!zone.cards.length && <span className="dk-empty-row">Empty</span>}
+      </div>
+    );
+  } else if (zone.layout === 'free') {
+    body = (
+      <div className="dk-free" data-testid={`row-${zone.name}`}>
+        {zone.cards.map((c) => (
+          <div
+            className="dk-fslot"
+            key={c.h}
+            style={{ left: `${(c.x ?? 0.1) * 100}%`, top: `${(c.y ?? 0.1) * 100}%` }}
+          >
+            <Card view={view} card={c} />
+          </div>
+        ))}
+      </div>
+    );
+  } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
+  else body = <CardRowView view={view} zone={zone} />;
+  return (
+    <section
+      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}`}
+      data-z={zone.id}
+      {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
+      aria-label={title}
+    >
+      <div className="dk-zh">
+        <b>{title}</b>
+        {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
+        <Watchers view={view} zone={zone.id} />
+        {editing && (
+          <span className="dk-zx">
+            <button
+              aria-label={`Move ${zone.name} earlier`}
+              disabled={index === 0}
+              onClick={() => act({ type: 'zoneMove', zone: zone.id, area: areaId, index: index - 1 })}
+            >
+              ←
+            </button>
+            <button
+              aria-label={`Move ${zone.name} later`}
+              disabled={index === count - 1}
+              onClick={() => act({ type: 'zoneMove', zone: zone.id, area: areaId, index: index + 1 })}
+            >
+              →
+            </button>
+            <button
+              aria-label={`Edit ${zone.name}`}
+              onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id })}
+            >
+              ✎
+            </button>
+            <button
+              aria-label={`Remove ${zone.name}`}
+              onClick={() => setSheet({ kind: 'zoneRemove', zone: zone.id })}
+            >
+              ×
+            </button>
+          </span>
+        )}
+      </div>
+      {body}
+    </section>
+  );
+}
+
+function Counters({ view, zone }: { view: TableView; zone: ZoneView }) {
+  const firstCounters = view.zones.find((z) => z.layout === 'counters')?.id;
+  const list = view.counters.filter((c) => c.zone === zone.id || (!c.zone && zone.id === firstCounters));
+  const [label, setLabel] = useState('');
+  const ro = view.me.spectator;
+  return (
+    <div className="dk-ctrs">
+      {list.map((c) => (
+        <div key={c.id} className="dk-ctr">
+          <span>{c.label}</span>
+          {!ro && (
+            <button
+              aria-label={`Decrease ${c.label}`}
+              onClick={() => act({ type: 'counterChange', counter: c.id, delta: -1 })}
+            >
+              −
+            </button>
+          )}
+          <b data-testid={`counter-${c.label}`}>{c.value}</b>
+          {!ro && (
+            <button
+              aria-label={`Increase ${c.label}`}
+              onClick={() => act({ type: 'counterChange', counter: c.id, delta: 1 })}
+            >
+              +
+            </button>
+          )}
+          {!ro && (
+            <button
+              className="dk-x"
+              aria-label={`Remove ${c.label}`}
+              onClick={() => act({ type: 'counterRemove', counter: c.id })}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {!ro && (
+        <form
+          className="dk-ctr-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!label.trim()) return;
+            void act({ type: 'counterAdd', label: label.trim(), value: 0, zone: zone.id });
+            setLabel('');
+          }}
+        >
+          <input
+            aria-label={`New counter in ${zone.name}`}
+            placeholder="New counter, e.g. Round"
+            value={label}
+            maxLength={40}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <button>Add</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Drag overlays
+// ---------------------------------------------------------------------------
+
+function DragAids({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
+  const dragging = useDeck((s) => !!s.drag);
+  const hover = useDeck((s) => s.drag?.hover ?? null);
+  const map = useDeck((s) => s.map);
+  const [box, setBox] = useState<{ b: DOMRect; t: DOMRect } | null>(null);
+  useLayoutEffect(() => {
+    if (!dragging) return setBox(null);
+    const b = boardRef.current?.getBoundingClientRect();
+    const t = document.querySelector('.dk-tabs')?.getBoundingClientRect();
+    if (b && t) setBox({ b, t });
+  }, [dragging, boardRef]);
+  if (!dragging || !box || map) return null;
+  const { b, t } = box;
+  const cw = 78;
+  const h = b.top - t.top + 20;
+  return (
+    <>
+      <div
+        className={`dk-corner${hover === 'corner' ? ' hot' : ''}`}
+        data-t="corner"
+        style={{ left: b.left, top: t.top, width: cw, height: h }}
+      >
+        Area map
+      </div>
+      <div
+        className={`dk-corner r${hover === 'corner' ? ' hot' : ''}`}
+        data-t="corner"
+        style={{ left: b.right - cw, top: t.top, width: cw, height: h }}
+      >
+        Area map
+      </div>
+      <div
+        className="dk-edge"
+        data-t="edge:up"
+        style={{ left: b.left + cw, width: b.width - 2 * cw, top: t.top, height: b.top - t.top }}
+      />
+      <div
+        className="dk-edge down"
+        data-t="edge:down"
+        style={{ left: b.left, width: b.width, top: b.bottom - 34, height: 34 }}
+      />
+    </>
+  );
+}
+
+function findCard(view: TableView, h: string) {
+  for (const z of view.zones) {
+    const c = z.cards.find((x) => x.h === h);
+    if (c) return { card: c, zone: z };
+  }
+  return null;
+}
+
+function Ghost({ view }: { view: TableView }) {
+  const drag = useDeck((s) => s.drag);
+  if (!drag) return null;
+  const top = findCard(view, drag.hs[drag.hs.length - 1])?.card;
+  return (
+    <div
+      className="dk-ghost"
+      style={{ transform: `translate(${drag.x - 32}px, ${drag.y - 96}px)` }}
+      aria-hidden
+    >
+      {top ? <CardFace card={top} decks={view.decks} /> : null}
+      {drag.hs.length > 1 && <em>{drag.hs.length}</em>}
+    </div>
+  );
+}
+
+function Loupe({ view }: { view: TableView }) {
+  const h = useDeck((s) => s.loupe);
+  const c = h ? findCard(view, h)?.card : null;
+  if (!c) return null;
+  return (
+    <div className="dk-loupe" aria-hidden data-testid="loupe">
+      <CardFace card={c} decks={view.decks} large upright />
+    </div>
+  );
+}
+
+function Lens({ view }: { view: TableView }) {
+  const id = useDeck((s) => s.lens);
+  const drag = useDeck((s) => s.drag);
+  const z = id ? view.zones.find((x) => x.id === id) : undefined;
+  useLayoutEffect(() => {
+    if (z && drag) lensMove(drag.x);
+  }, [z?.id, z?.cards.length]);
+  const at = useDeck((s) => s.lensAt);
+  if (!z || !drag) return null;
+  const rest = z.cards.filter((c) => !drag.hs.includes(c.h));
+  const shown = z.layout === 'pile' ? rest.slice().reverse() : rest;
+  // the lens opens with its row of cards under the finger, kept on screen
+  const w = Math.min(window.innerWidth * 0.94, 760);
+  const pos = at
+    ? {
+        left: Math.max(8, Math.min(window.innerWidth - w - 8, at.x - w / 2)),
+        top: Math.max(8, Math.min(window.innerHeight - 210, at.y - 110)),
+        width: w,
+      }
+    : undefined;
+  return (
+    <div className="dk-lens" style={pos} data-t={`lens:${z.id}`} aria-label={`Choose where in ${z.name}`}>
+      <div className="dk-lh">
+        <b>{zoneTitle(view, z)}</b>
+        <small>{z.layout === 'pile' ? 'bottom ← → top' : 'slide to choose the spot'}</small>
+      </div>
+      <div className="dk-lens-row">
+        {shown.map((c) => (
+          <div className="dk-lens-card" key={c.h}>
+            <CardFace card={c} decks={view.decks} />
+          </div>
+        ))}
+        <i className="dk-caret" />
+      </div>
+    </div>
+  );
+}
+
+function AreaMap({ view, seat }: { view: TableView; seat: string | null }) {
+  const map = useDeck((s) => s.map);
+  const hover = useDeck((s) => s.drag?.hover ?? null);
+  const area = currentArea(
+    view,
+    useDeck((s) => s.area),
+  );
+  if (!map) return null;
+  return (
+    <div className="dk-map dk-px" role="dialog" aria-label="Area map">
+      <div className="dk-maph">
+        <h2>Area map</h2>
+        {map === 'drag' ? (
+          <span>Hold over an area to open it</span>
+        ) : (
+          <button className="dk-pill" onClick={() => useDeck.setState({ map: null })}>
+            Close
+          </button>
+        )}
+      </div>
+      <div className="dk-mapg">
+        {view.areas.map((a) => (
+          <button
+            key={a.id}
+            className={`dk-mapa${a.id === area?.id ? ' on' : ''}${hover === `area:${a.id}` ? ' hot' : ''}`}
+            data-t={`area:${a.id}`}
+            onClick={() => map === 'tap' && useDeck.setState({ area: a.id, map: null })}
+          >
+            {a.name}
+            <div>
+              {areaZones(view, a.id, seat).map((z) => (
+                <span key={z.id} className="dk-mz">
+                  {z.kind === 'player' ? zoneTitle(view, z, false) : z.name}
+                  {z.layout === 'counters' ? '' : ` · ${z.cards.length}`}
+                </span>
+              ))}
+            </div>
+          </button>
+        ))}
+        {map === 'tap' && !view.me.spectator && (
+          <button
+            className="dk-mapa add"
+            onClick={() => useDeck.setState({ map: null, sheet: { kind: 'newArea' } })}
+          >
+            + New area
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sheets
+// ---------------------------------------------------------------------------
+
+function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | null; areaId: string }) {
+  const sheet = useDeck((s) => s.sheet);
+  const close = () => useDeck.getState().setSheet(null);
+  if (!sheet) return null;
+  switch (sheet.kind) {
+    case 'pile':
+      return <PileSheet view={view} zoneId={sheet.zone} onClose={close} />;
+    case 'peek':
+      return <PeekSheet view={view} zoneId={sheet.zone} onClose={close} />;
+    case 'turn':
+      return <TurnSheet view={view} seat={sheet.seat} onClose={close} />;
+    case 'mode':
+      return <ModeSheet view={view} onClose={close} />;
+    case 'addZone':
+      return <AddZoneSheet areaId={areaId} onClose={close} />;
+    case 'addExisting':
+      return <AddExistingSheet view={view} areaId={areaId} seat={seat} onClose={close} />;
+    case 'zoneEdit':
+      return <ZoneEditSheet view={view} zoneId={sheet.zone} onClose={close} />;
+    case 'zoneRemove':
+      return <ZoneRemoveSheet view={view} zoneId={sheet.zone} areaId={areaId} onClose={close} />;
+    case 'newArea':
+      return <NewAreaSheet onClose={close} />;
+    case 'renameArea':
+      return <RenameAreaSheet view={view} areaId={areaId} onClose={close} />;
+  }
+}
+
+function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+  const z = view.zones.find((x) => x.id === zoneId);
+  const [count, setCount] = useState(1);
+  if (!z) return null;
+  const hidden = z.cards.some((c) => !c.known);
+  const seated = view.seats.filter((s) => s.playerId).map((s) => s.id);
+  const myHand = handOf(view, view.me.seatId);
+  const ro = view.me.spectator;
+  const run = (a: Action) => {
+    void act(a);
+    onClose();
+  };
+  return (
+    <Sheet title={`${zoneTitle(view, z)} · ${z.cards.length}`} onClose={onClose}>
+      <p className="muted">Or pull the top card up to drag it.</p>
+      {!ro && (
+        <div className="actions">
+          {hidden && (
+            <button
+              onClick={async () => {
+                if (await act({ type: 'view', zone: z.id }))
+                  useDeck.getState().setSheet({ kind: 'peek', zone: z.id });
+              }}
+            >
+              Show
+            </button>
+          )}
+          {z.cards.length > 1 && (
+            <button onClick={() => run({ type: 'shuffle', zone: z.id })}>Shuffle</button>
+          )}
+          {z.cards.length > 0 && myHand && (
+            <button onClick={() => run({ type: 'draw', zone: z.id, count: 1, from: 'top', to: myHand.id })}>
+              Draw 1
+            </button>
+          )}
+          {z.cards.length > 0 && (
+            <button onClick={() => run({ type: 'flipZone', zone: z.id })}>Turn over</button>
+          )}
+          <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
+            Gather all cards here
+          </button>
+        </div>
+      )}
+      {!ro && z.cards.length > 0 && seated.length > 0 && (
+        <form
+          className="row"
+          style={{ marginTop: 12 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            run({ type: 'deal', zone: z.id, count, seats: seated, face: 'down' });
+          }}
+        >
+          <label htmlFor="dk-deal" className="grow">
+            Deal to each player
+          </label>
+          <input
+            id="dk-deal"
+            type="number"
+            min={1}
+            max={Math.max(1, Math.floor(z.cards.length / seated.length))}
+            value={count}
+            onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+            style={{ width: 80 }}
+          />
+          <button className="primary">Deal</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+function PeekSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+  const z = view.zones.find((x) => x.id === zoneId);
+  const done = () => {
+    void act({ type: 'unview', zone: zoneId });
+    onClose();
+  };
+  if (!z) return null;
+  return (
+    <Sheet title={`${zoneTitle(view, z)}: only you can see these`} onClose={done}>
+      <p className="dk-note">Everyone sees that you are viewing {zoneTitle(view, z, false)}.</p>
+      <p className="muted">{z.layout === 'pile' ? 'Top card first.' : 'In order.'}</p>
+      <div className="dk-grid">
+        {z.cards.map((c) => (
+          <CardFace key={c.h} card={c} decks={view.decks} />
+        ))}
+      </div>
+      <div className="actions">
+        <button className="primary" onClick={done}>
+          Done
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function TurnSheet({ view, seat, onClose }: { view: TableView; seat: string; onClose: () => void }) {
+  const mine = seat === view.me.seatId;
+  const myTurn = view.turn.active === view.me.seatId;
+  if (mine && myTurn)
+    return (
+      <Confirm
+        title="End your turn?"
+        body="The turn passes to the next player."
+        label="I'm done"
+        onClose={onClose}
+        onYes={() => act({ type: 'endTurn' })}
+      />
+    );
+  const who = mine ? 'your' : `${seatName(view, seat)}'s`;
+  const now = view.turn.active === view.me.seatId ? 'your' : `${seatName(view, view.turn.active)}'s`;
+  return (
+    <Confirm
+      title={`Make it ${who} turn?`}
+      body={`It's ${now} turn now. Everyone will be notified.`}
+      label="Make it their turn"
+      onClose={onClose}
+      onYes={() => act({ type: 'setActive', seat })}
+    />
+  );
+}
+
+function ModeSheet({ view, onClose }: { view: TableView; onClose: () => void }) {
+  const toTurn = view.mode !== 'turn';
+  return (
+    <Confirm
+      title={toTurn ? 'Switch to turn-based?' : 'Switch to real-time?'}
+      body={
+        toTurn
+          ? 'One player at a time, in seat order. Everyone will be notified.'
+          : 'There are no turns: everyone can play at the same time.'
+      }
+      label="Switch"
+      onClose={onClose}
+      onYes={() => act({ type: 'setMode', mode: toTurn ? 'turn' : 'realtime' })}
+    />
+  );
+}
+
+function Confirm({
+  title,
+  body,
+  label,
+  onClose,
+  onYes,
+}: {
+  title: string;
+  body: string;
+  label: string;
+  onClose: () => void;
+  onYes: () => unknown;
+}) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <p>{body}</p>
+      <div className="actions">
+        <button onClick={onClose}>Cancel</button>
+        <button
+          className="primary"
+          onClick={() => {
+            void onYes();
+            onClose();
+          }}
+        >
+          {label}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function AddZoneSheet({ areaId, onClose }: { areaId: string; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [layout, setLayout] = useState<ZoneLayout>('spread');
+  const [perPlayer, setPerPlayer] = useState(false);
+  return (
+    <Sheet title="Add a zone" onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          if (
+            await act({
+              type: 'zoneAdd',
+              name: name.trim(),
+              layout,
+              area: areaId,
+              ...(perPlayer ? { perPlayer: true } : {}),
+            })
+          )
+            onClose();
+        }}
+      >
+        <label htmlFor="dk-zn">Name</label>
+        <input
+          id="dk-zn"
+          value={name}
+          maxLength={40}
+          placeholder="e.g. Discard"
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+        <label htmlFor="dk-zl">Kind</label>
+        <select id="dk-zl" value={layout} onChange={(e) => setLayout(e.target.value as ZoneLayout)}>
+          {(Object.keys(LAYOUT_NAMES) as ZoneLayout[]).map((l) => (
+            <option key={l} value={l}>
+              {LAYOUT_NAMES[l]}
+            </option>
+          ))}
+        </select>
+        <label className="row small-text" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
+          per player (each player gets their own)
+        </label>
+        <div className="actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!name.trim()}>
+            Add
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function AddExistingSheet({
+  view,
+  areaId,
+  seat,
+  onClose,
+}: {
+  view: TableView;
+  areaId: string;
+  seat: string | null;
+  onClose: () => void;
+}) {
+  const here = new Set(areaZones(view, areaId, seat).map((z) => z.id));
+  const others = view.areas
+    .filter((a) => a.id !== areaId)
+    .flatMap((a) => areaZones(view, a.id, seat).map((z) => ({ z, a })))
+    .filter(({ z }, i, all) => !here.has(z.id) && all.findIndex((x) => x.z.id === z.id) === i);
+  return (
+    <Sheet title="Show a zone from another area" onClose={onClose}>
+      <p className="muted">It stays the same zone: changes show in every area it's in.</p>
+      {!others.length && <p>Every zone is already here.</p>}
+      <div className="actions">
+        {others.map(({ z, a }) => (
+          <button
+            key={z.id}
+            onClick={async () => (await act({ type: 'slotAdd', area: areaId, zone: z.id })) && onClose()}
+          >
+            {z.kind === 'player' ? z.name : z.name} <small className="muted">({a.name})</small>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+  const z = view.zones.find((x) => x.id === zoneId);
+  const [name, setName] = useState(z?.name ?? '');
+  const [layout, setLayout] = useState<ZoneLayout>(z?.layout ?? 'spread');
+  const [newRow, setNewRow] = useState(!!z?.newRow);
+  const [width, setWidth] = useState(z?.width ?? 'fit');
+  if (!z) return null;
+  return (
+    <Sheet title={`Edit ${z.name}`} onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (
+            await act({ type: 'zoneUpdate', zone: z.id, name: name.trim() || z.name, layout, newRow, width })
+          )
+            onClose();
+        }}
+      >
+        <label htmlFor="dk-en">Name</label>
+        <input id="dk-en" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor="dk-el">Kind</label>
+        <select id="dk-el" value={layout} onChange={(e) => setLayout(e.target.value as ZoneLayout)}>
+          {(Object.keys(LAYOUT_NAMES) as ZoneLayout[]).map((l) => (
+            <option key={l} value={l}>
+              {LAYOUT_NAMES[l]}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="dk-ew">Width</label>
+        <select id="dk-ew" value={width} onChange={(e) => setWidth(e.target.value as typeof width)}>
+          <option value="fit">Fit its cards</option>
+          <option value="half">Half the row</option>
+          <option value="full">Full row</option>
+        </select>
+        <label className="row small-text" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={newRow} onChange={(e) => setNewRow(e.target.checked)} /> Start a new
+          row
+        </label>
+        <div className="actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary">Save</button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function ZoneRemoveSheet({
+  view,
+  zoneId,
+  areaId,
+  onClose,
+}: {
+  view: TableView;
+  zoneId: string;
+  areaId: string;
+  onClose: () => void;
+}) {
+  const z = view.zones.find((x) => x.id === zoneId);
+  const [dest, setDest] = useState('');
+  if (!z) return null;
+  const slot = z.kind === 'player' ? z.group! : z.id;
+  const elsewhere = view.areas.filter((a) => a.id !== areaId && a.slots.includes(slot));
+  const copies = z.kind === 'player' ? view.zones.filter((x) => x.group === z.group) : [z];
+  const cards = copies.reduce((n, c) => n + c.cards.length, 0);
+  const targets = view.zones.filter(
+    (x) => x.kind === 'shared' && x.layout !== 'counters' && !copies.includes(x),
+  );
+  return (
+    <Sheet title={`Remove ${z.name}?`} onClose={onClose}>
+      {elsewhere.length > 0 && (
+        <>
+          <p>It's also in {elsewhere.map((a) => a.name).join(', ')}.</p>
+          <div className="actions">
+            <button
+              className="primary"
+              onClick={async () => (await act({ type: 'slotRemove', area: areaId, zone: z.id })) && onClose()}
+            >
+              Remove from this area only
+            </button>
+          </div>
+          <h4>Or remove it everywhere</h4>
+        </>
+      )}
+      {cards > 0 && (
+        <>
+          <label htmlFor="dk-rm">
+            It holds {cards} card{cards === 1 ? '' : 's'}. Move them to
+          </label>
+          <select id="dk-rm" value={dest} onChange={(e) => setDest(e.target.value)}>
+            <option value="">Choose a zone</option>
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <p className="muted">Everyone at the table is told.</p>
+      <div className="actions">
+        <button onClick={onClose}>Cancel</button>
+        <button
+          className="danger"
+          disabled={cards > 0 && !dest}
+          onClick={async () =>
+            (await act({ type: 'zoneRemove', zone: z.id, ...(dest ? { moveTo: dest } : {}) })) && onClose()
+          }
+        >
+          Remove everywhere
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function NewAreaSheet({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('');
+  return (
+    <Sheet title="New area" onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const before = new Set(useTable.getState().view?.areas.map((a) => a.id));
+          if (!name.trim() || !(await act({ type: 'areaAdd', name: name.trim() }))) return;
+          const added = useTable.getState().view?.areas.find((a) => !before.has(a.id));
+          if (added) {
+            useDeck.setState({ area: added.id });
+            await act({ type: 'areaEdit', area: added.id, on: true });
+          }
+          onClose();
+        }}
+      >
+        <label htmlFor="dk-an">Name</label>
+        <input
+          id="dk-an"
+          value={name}
+          maxLength={40}
+          placeholder="e.g. Characters"
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+        <div className="actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!name.trim()}>
+            Add area
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function RenameAreaSheet({
+  view,
+  areaId,
+  onClose,
+}: {
+  view: TableView;
+  areaId: string;
+  onClose: () => void;
+}) {
+  const a = view.areas.find((x) => x.id === areaId);
+  const [name, setName] = useState(a?.name ?? '');
+  if (!a) return null;
+  const i = view.areas.indexOf(a);
+  return (
+    <Sheet title={`Area: ${a.name}`} onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (
+            name.trim() &&
+            name.trim() !== a.name &&
+            (await act({ type: 'areaUpdate', area: a.id, name: name.trim() }))
+          )
+            onClose();
+        }}
+      >
+        <label htmlFor="dk-ar">Name</label>
+        <div className="row">
+          <input id="dk-ar" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <button className="primary">Rename</button>
+        </div>
+      </form>
+      <div className="actions">
+        <button disabled={i === 0} onClick={() => act({ type: 'areaMove', area: a.id, index: i - 1 })}>
+          Move tab left
+        </button>
+        <button
+          disabled={i === view.areas.length - 1}
+          onClick={() => act({ type: 'areaMove', area: a.id, index: i + 1 })}
+        >
+          Move tab right
+        </button>
+        <button
+          className="danger"
+          disabled={view.areas.length === 1}
+          onClick={async () => {
+            if (await act({ type: 'areaRemove', area: a.id })) {
+              useDeck.setState({ area: null });
+              onClose();
+            }
+          }}
+        >
+          Remove area
+        </button>
+      </div>
+      <p className="muted">
+        Removing an area keeps its zones: any not shown elsewhere move to the first area.
+      </p>
+    </Sheet>
+  );
+}
+
+type DrawerTab = 'room' | 'lobby' | 'log' | 'notes' | 'info';
+
+/** Chat, log, notes and table info: a panel above the bottom tabs that leaves the tabs usable. */
+function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClose: () => void }) {
+  const titles = {
+    room: 'Room chat',
+    lobby: 'Lobby chat',
+    log: 'Table log',
+    notes: 'Shared notes',
+    info: 'Table',
+  };
+  return (
+    <div className="dk-drawer" role="region" aria-label={`${tab} panel`}>
+      <div className="row">
+        <h2 className="grow">{titles[tab]}</h2>
+        <button className="ghost" aria-label="Close panel" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      <div className="dk-drawer-body">
+        {tab === 'room' && (
+          <Chat
+            channel={`table:${view.id}`}
+            log={view.log.filter((e) => e.kind !== 'action' || e.cardAction)}
+            title="Room chat"
+          />
+        )}
+        {tab === 'lobby' && <Chat channel="lobby" title="Lobby chat" />}
+        {tab === 'log' && (
+          <ol className="log-list" aria-label="Table log">
+            {view.log
+              .slice()
+              .reverse()
+              .map((e) => (
+                <li key={e.id} className={e.kind}>
+                  <span className="muted small-text">
+                    {new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>{' '}
+                  {e.text}
+                </li>
+              ))}
+          </ol>
+        )}
+        {tab === 'notes' && <Notes view={view} />}
+        {tab === 'info' && (
+          <div>
+            <dl className="kv">
+              <dt>Host</dt>
+              <dd>{view.seats.find((s) => s.playerId === view.hostId)?.name}</dd>
+              <dt>Mode</dt>
+              <dd>{view.mode === 'turn' ? 'Turn-based' : 'Real-time'}</dd>
+              <dt>Areas</dt>
+              <dd>{view.areas.map((a) => a.name).join(', ')}</dd>
+            </dl>
+            <div className="actions">
+              <button onClick={() => (onClose(), useUI.getState().setSheet({ kind: 'decks' }))}>
+                Decks & card reference
+              </button>
+              <button onClick={() => (onClose(), useUI.getState().setSheet({ kind: 'settings' }))}>
+                Table settings & invite
+              </button>
+              {!view.me.spectator && (
+                <button
+                  onClick={async () => {
+                    if (confirm('Leave this table?')) await useTable.getState().leave();
+                  }}
+                >
+                  Leave table
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Notes({ view }: { view: TableView }) {
+  const [notes, setNotes] = useState(view.notes);
+  useEffect(() => setNotes(view.notes), [view.notes]);
+  return (
+    <>
+      <label htmlFor="dk-notes">Everyone at the table can read and edit these.</label>
+      <textarea
+        id="dk-notes"
+        rows={8}
+        value={notes}
+        disabled={view.me.spectator}
+        onChange={(e) => setNotes(e.target.value)}
+        onBlur={() => notes !== view.notes && act({ type: 'setNotes', notes })}
+      />
+    </>
+  );
+}

@@ -36,7 +36,7 @@ async function setupWithDeck(page: Page, name: string, deckId: string) {
   });
   return s.id as string;
 }
-const zoneOrder = (page: Page) => page.locator('.board section.zone').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+const zoneOrder = (page: Page) => page.locator('.dk-board section.dk-zone').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
 
 test('publish with a deck warning; another player finds, opens read-only, clones, follows the link and reports (2.1)', async ({ browser }) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);

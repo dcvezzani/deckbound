@@ -576,7 +576,6 @@ const ADMIN = new Set([
   'applySetup',
   'reverse',
   'skip',
-  'setActive',
   'setHost',
   'settings',
   'moveSeat',
@@ -624,10 +623,8 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     return;
   }
   if (['areaAdd', 'areaEdit', 'view', 'unview'].includes(action.type)) return;
-  if (action.type === 'setMode') {
-    if (!isHost && !s.settings.playersMaySwitchMode) fail('NOT_HOST', 'Only the host can switch the mode');
-    return;
-  }
+  // anyone seated can switch the mode or make it someone's turn (the client confirms first; everyone is told)
+  if (action.type === 'setMode' || action.type === 'setActive') return;
   if (action.type === 'endTurn') {
     if (s.mode !== 'turn') fail('NOT_TURN_MODE', 'The table is in real-time mode');
     if (s.turn.active !== seat!.id) fail('NOT_YOUR_TURN', `It's ${activePlayerName(s)}'s turn`);

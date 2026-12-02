@@ -894,9 +894,6 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
   const st = view.settings;
   const [name, setName] = useState(st.name);
   const [pw, setPw] = useState('');
-  const [zoneName, setZoneName] = useState('');
-  const [zoneLayout, setZoneLayout] = useState<'pile' | 'spread' | 'column' | 'free'>('spread');
-  const [perPlayer, setPerPlayer] = useState(false);
   const toast = useApp((s) => s.toast);
   const invite = `${location.origin}/t/${view.id}`;
   const host = view.me.isHost;
@@ -978,30 +975,8 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
           <p className="small-text muted" style={{ margin: '2px 0 0' }}>
             A turn-based table closes after this long without an action, even when nobody is connected.
           </p>
-          <h4 style={{ margin: '14px 0 4px' }}>Add a zone</h4>
-          <div className="row">
-            <input aria-label="New zone name" placeholder="e.g. Discard" value={zoneName} maxLength={40} onChange={(e) => setZoneName(e.target.value)} />
-            <select aria-label="New zone layout" value={zoneLayout} style={{ width: 'auto' }} onChange={(e) => setZoneLayout(e.target.value as any)}>
-              <option value="pile">Pile</option>
-              <option value="spread">Spread</option>
-              <option value="column">Column</option>
-              <option value="free">Free</option>
-            </select>
-            <button
-              disabled={!zoneName.trim()}
-              onClick={() => (send({ type: 'zoneAdd', name: zoneName.trim(), layout: zoneLayout, x: 0.1, y: 0.9, ...(perPlayer ? { perPlayer: true } : {}) }), setZoneName(''), setPerPlayer(false))}
-            >
-              Add
-            </button>
-          </div>
-          {/* per-player-zones: one copy for every seat; each player sees their own */}
-          <label className="row small-text" style={{ margin: '6px 0 0' }}>
-            <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} />
-            One per player (each player gets their own copy)
-          </label>
           <div className="actions">
             <button onClick={() => useUI.getState().setSheet({ kind: 'decks' })}>Decks…</button>
-            <button onClick={() => useUI.setState({ sheet: null, arranging: true })}>Arrange zones</button>
           </div>
           <h4 style={{ margin: '14px 0 4px' }}>Setups</h4>
           <div className="actions">
