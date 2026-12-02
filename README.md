@@ -7,10 +7,10 @@ Like the original, Deckbound has no game rules. The server shuffles, deals and k
 ## Design principles
 
 1. **One gesture for moving cards: drag, hold to open, release to drop.** It works the same everywhere, at every level.
-2. **Everything about a player lives on their chip.** Their hand, their turn and giving them cards all start from the player chips at the top of the table.
+2. **The player chips are how you get around.** Tap a chip to see the table from that player's side; hold a chip to run turns.
 3. **Trust over permission.** Players don't ask each other for permission. Everything sensitive is visible to everyone, which discourages cheating.
 4. **A table can have several areas.** Not everything has to be on screen at once.
-5. **Your hand is always with you.** It stays docked at the bottom whichever area you're looking at.
+5. **Your hand is always with you.** It stays docked at the bottom whichever area or player view you're looking at.
 
 ## Core concepts
 
@@ -18,10 +18,11 @@ Like the original, Deckbound has no game rules. The server shuffles, deals and k
 | --- | --- |
 | **Table** | A game in progress: seated players, their hands, and one or more areas. |
 | **Area** | A named screen of zones, such as "Main" or "Characters". A table has at least one. |
-| **Zone** | Something placed in an area. Card zones are a **pile** (stacked) or a **spread** (cards side by side). A **counter zone** holds counters (see [Counters and notes](#counters-and-notes)). Zones can belong to the table or to each player (for example P1 to P7). |
-| **Hand** | A player's private cards. Docked at the bottom of that player's screen. |
+| **Zone** | Something placed in an area. Card zones are a **pile** (stacked), a **spread** (cards side by side) or a **column** (cards cascading downward). A **counter zone** holds counters (see [Counters and notes](#counters-and-notes)). Zones can belong to the table or to each player (for example P1 to P7). |
+| **Hand** | A player's private cards. Your own hand is docked at the bottom of your screen. |
 | **Player chip** | One per seated player, along the top of the table. Shows their name, card count, and whose turn it is. |
-| **Area map** | A bird's-eye view of every area on the table, shown as small previews. |
+| **Player view** | The table as one player sees it: the shared zones plus that player's own zones and hand. |
+| **Area map** | A full-screen, bird's-eye view of every area on the table, shown as small previews. |
 | **Setup** | A saved table layout (areas, zones, decks, the deal, counters) that can be applied in one step. |
 
 ## Areas
@@ -37,15 +38,29 @@ Moving between areas:
 - Tap the **area map** button to see every area at once, then tap one to go there.
 - Your **hand stays docked** at the bottom whichever area you're looking at.
 
-At the table, the host can add, rename, reorder and remove areas, and edit each area's zones: add and remove zones, and change their placement (order, row breaks, width, color). A table's areas can be saved as a [setup](#saved-setups).
+### Editing areas
 
-## Moving cards: drag + hold
+- **Anyone** at the table can add, rename, reorder and remove areas, and edit an area's zones: add and remove zones, and change their kind and placement (order, row breaks, width, color).
+- **Only one person can edit an area at a time.** While Fred is editing Main, Main is locked for everyone else and shows "Fred is editing". Other areas can still be edited by others.
+- **Edits are announced loudly to everyone**: a banner when someone starts editing ("Fred is editing Main"), a notice for each change ("Fred added the zone Bank to Main"), and every change recorded in the table log.
+- A table's areas can be saved as a [setup](#saved-setups).
+
+## Handling cards
+
+### Previewing and selecting
+
+- **Scrub:** slide your finger along a hand or spread to preview cards. The **loupe** shows the card under your finger at a readable size.
+- **Select several:** tap cards to select them, then drag the whole selection together.
+- **Rotate** a card (for example to show it's been used), and **reverse the order** of cards in a zone or a selection.
+- **Flip** cards face up or face down.
+
+### Moving cards: drag + hold
 
 There is one rule: **drag a card, hold over a target to open it, release to drop.**
 
-1. **Drag** a card (or a selection of cards) from your hand or a zone.
-2. **Hold over a zone** in the current area. The zone expands to show its cards so you can choose an exact spot. Release to drop it there. Releasing over a zone without holding drops the card on top (pile) or at the end (spread).
-3. **Hold over the area map button.** The area map opens, showing every area.
+1. **Drag** a card (or your selection) from your hand or a zone.
+2. **Hold over a zone** in the current area. The zone expands to show its cards. **Scrub** along it to find the exact spot: the **lens** magnifies the cards around your finger and shows where the card will land. Release to drop it there. Releasing over a zone without holding drops the card on top (pile) or at the end (spread or column).
+3. **Hold in the top-left or top-right corner** of the area. The **area map** opens full-screen, showing every area.
 4. **Hold over an area** in the map. That area opens full-size.
 5. **Hold over a zone** in that area and drop, exactly as in step 2.
 6. **Hold over a player chip** to give the card to that player's hand.
@@ -55,22 +70,26 @@ Every level works the same way: holding opens the next level down (map, then are
 
 ## Player chips
 
-The chips along the top of the table are the one place for everything about a player.
+The chips along the top of the table show who's playing, how many cards each player holds, and whose turn it is.
 
 | Action | What happens |
 | --- | --- |
-| **Tap another player's chip** | Opens their panel: their hand as card backs, a **Show** button, and **Make it their turn** (in turn-based mode). |
-| **Tap your own chip** | Opens your panel, with a big **I'm done** button. |
+| **Tap a player's chip** | Switches to that player's view of the table (see below). |
+| **Tap your own chip** | Returns to your own view. |
+| **Hold a player's chip** | In turn-based mode: **Make it their turn** (with a confirmation). On your own chip: **I'm done**. |
 | **Drag a card onto a chip and hold** | Gives the card to that player (see [drag + hold](#moving-cards-drag--hold)). |
+
+### Another player's view
+
+Tapping Sally's chip shows the table the way Sally sees it: the shared zones, Sally's own zones (for example her P2 row), and **Sally's hand as card backs** with a **Show** button. Your own hand stays docked at the bottom, so you can still drag cards from it. A "Viewing Sally" label and your own chip highlighted as the way back make it clear whose view you're on.
 
 ### Seeing other players' hands
 
 - Every player's hand is shown as **card backs** by default, with the card count on their chip.
-- Tap **Show** in a player's panel to see the faces of their cards. **No permission is needed.**
-- While you're looking, **every player is notified**: a banner such as "Dave is viewing Sally's hand" stays up until Dave closes it. The event is also recorded in the table log.
+- Tap **Show** in a player's view to see the faces of their cards. **No permission is needed.**
+- Show reveals the cards **only to you**. Everyone else still sees card backs. Each player who wants to look taps Show for themselves.
+- **Every player is notified**: a banner such as "Dave is viewing Sally's hand" stays up until Dave closes it, and the event is recorded in the table log.
 - The player whose hand is being viewed sees an indicator on their own hand.
-
-Show reveals the cards **only to the player who tapped it**. Everyone else still sees card backs, so it's never like laying a hand face up on the table. Each player who wants to look taps Show for themselves, and each one is announced.
 
 Making viewing visible to everyone is enough to discourage cheating, and it removes the request, approve and expire steps that `thirsty_bottle` needed.
 
@@ -86,22 +105,30 @@ Face-down cards in a zone (for example the draw pile) work the same way:
 
 A table plays in one of two modes, and anyone can switch between them at any time by tapping the mode badge in the header (with a confirmation).
 
-- **Real-time**: anyone can act at any moment.
+- **Real-time**: there are no turns. Everyone can act at the same time.
 - **Turn-based**: one player's turn at a time, in seat order.
 
 In turn-based mode:
 
 - **Everyone can see whose turn it is.** That player's chip is highlighted, and a banner says "Sally's turn".
-- **Ending your turn is explicit.** Tap your own chip, then **I'm done**. The turn passes to the next player in seat order, and everyone sees it change.
-- **Anyone can change whose turn it is, at any time.** Tap that player's chip, then **Make it their turn**. A confirmation asks "Make it Sally's turn? It's Fred's turn now." When confirmed, everyone is notified and it's recorded in the table log.
+- **Ending your turn is explicit.** When it's your turn, a **Next** button sits next to the turn banner: tap it and the turn passes to the next player in seat order. Holding your own chip and choosing **I'm done** does the same thing.
+- **Anyone can change whose turn it is, at any time.** Hold that player's chip, then **Make it their turn**. A confirmation asks "Make it Sally's turn? It's Fred's turn now." When confirmed, everyone is notified and it's recorded in the table log.
+
+### Async turns
+
+Turn-based games can be spread over hours or days:
+
+- Players can leave a turn-based table and come back later. Their seats and hands are kept.
+- The turn can pass to a player who isn't connected. They see that it's their turn when they come back, and the lobby shows which of their tables are waiting on them.
+- Turn-based tables that sit idle for a long time are closed.
 
 ## Shared phone
 
-Several people can share one phone at a table, alongside players on their own phones (as in `thirsty_bottle`):
+Several people can share one phone at a table, alongside players on their own phones. This also covers pass-and-play, where everyone shares one phone for a whole game.
 
 - The host adds **guest players** who play on the shared phone.
 - The phone acts as **one person at a time**, so no one sees another person's hand.
-- When it's someone else's turn on the phone, a **cover screen** says "Pass the phone to Sally". Sally taps to continue and sees her own hand.
+- When the turn passes to someone else on the phone, a **cover screen** says "Pass the phone to Sally". Sally taps to continue and sees her own hand.
 - While a remote player has the turn, the phone shows a waiting cover so no hand is left visible.
 - In real-time mode, the people on the phone switch between themselves from the cover screen.
 
@@ -114,14 +141,14 @@ Counters are no longer a separate panel. They live in a **counter zone**, which 
 - The same counter zone can appear in **more than one area**: it's the same counters, not a copy, so a change shows everywhere.
 - Counter zones are saved in setups like other zones.
 
-Shared **notes** stay available to everyone at the table.
+**Notes** stay a single shared panel that everyone at the table can read and edit.
 
 ## Saved setups
 
 A setup records how a table is set up for a game, so it can be applied in one step for however many players are seated. Setups now support **multiple areas**.
 
 - **Save the current table as a setup.** It records every area, with its zones and their placement, the counter zones, each loaded deck as a deck slot, and how many cards each zone and hand gets dealt (face down and face up).
-- **The setup editor** has a tab for each area. In each area you can add, remove and reorder zones and set their placement, kind (pile, spread, counters), owner (table or per player) and deal. The editor also covers the player range, deck slots and the fixed-deal option.
+- **The setup editor** has a tab for each area. In each area you can add, remove and reorder zones and set their placement, kind (pile, spread, column, counters), owner (table or per player) and deal. The editor also covers the player range, deck slots and the fixed-deal option.
 - **Drafts and versions:** edits stay a draft until saved, and each save creates a new version.
 - **Applying a setup:** choose the decks for each deck slot (or keep the defaults). A fresh deal is shuffled each time unless the setup records a fixed deal.
 - Setups can be shared like decks.
@@ -138,17 +165,17 @@ Kept from `thirsty_bottle`:
 
 - **Deck editor:** card fronts and backs, copy counts, free-form metadata and descriptive abilities. Drafts and saved **versions**.
 - **Sharing:** share a deck by link, **publish it to the public gallery**, or clone anyone's public deck. Import and export (.zip / .json).
-- **Reporting and admin:** anyone can report a public deck. Reported decks are hidden from the gallery until an admin reviews them.
+- **Reporting and admin:** anyone can report a public deck in the gallery (for example for offensive or copyrighted artwork), with an optional reason. A reported deck is hidden from the gallery right away; its owner can still use it. An admin reviews reports and either restores the deck to the gallery or keeps it hidden.
 - **Image library:** a private library of images, imported singly or in bulk, used for card fronts, backs and deck backs, or to create cards directly.
 - **Built-in decks:** the standard decks ship with the app.
 
 ## Table actions
 
 - Seat: join, leave, watch.
-- Cards: move (drag + hold), flip, shuffle a pile, draw, deal to every player, gather all cards back into a deck, reset the table.
+- Cards: move (drag + hold), flip, rotate, reverse order, shuffle a pile, cut, draw, deal to every player, gather all cards back into a deck, reset the table.
 - Show: see another player's hand, or the face-down cards in a zone, privately (everyone is notified).
-- Turns: switch mode, I'm done, make it someone's turn (with confirmation).
-- Areas and zones: add, rename, reorder, remove, and edit placement (host).
+- Turns: switch mode, Next / I'm done, make it someone's turn (with confirmation).
+- Areas and zones: add, rename, reorder, remove, and edit placement (anyone, one editor per area at a time, announced to everyone).
 - Counters: add, change, remove.
 - Setups: save the table as a setup, apply a setup.
 
@@ -156,9 +183,8 @@ Kept from `thirsty_bottle`:
 
 These exist in `thirsty_bottle` and are deliberately left out of Deckbound. Add them back only if people miss them.
 
-- Scrubbing, paint-select, the loupe and the lenses (replaced by drag + hold)
 - Hand-view requests with approval and expiry, and peek/unpeek (replaced by Show + notify)
-- Card rotation, reverse order, free-form areas
+- Paint-select (replaced by tapping cards to select them)
 
 ## Carried over from `thirsty_bottle`
 
@@ -167,16 +193,13 @@ Most of the server side comes over largely as it is:
 - **Fair play**: the server shuffles with a secure RNG and never sends a client a card it can't see (`shared/src/visibility.ts`, `server/src/projection.ts`).
 - **The core of the reducer** with its tests, adapted for areas, counter zones and the simpler hand viewing.
 - **Decks, images, setups, chat, players and persistence** (`server/src/decks.ts`, `deckio.ts`, `images.ts`, `library.ts`, `setups.ts`, `chat.ts`, `players.ts`, `db.ts`), adapted where setups gain areas.
+- **Scrub, loupe and lens** behavior from the client, adapted to drag + hold.
 - **The deck file format** and the built-in decks.
 - **Tooling**: npm workspaces (`shared`, `server`, `client`), Vitest, Playwright, CI and the Fly.io deploy.
 
-The client is where most of the simplification happens, so it will be largely rewritten.
+The rest of the client is where most of the simplification happens, so it will be largely rewritten.
 
 ## Open questions
 
-1. **Selecting several cards:** tap to select and then drag the whole selection, or drag one card at a time to start?
-2. **Area map on a phone:** a full-screen overlay while dragging, or a strip of small previews along the top edge?
-3. **Who can edit areas at the table:** only the host, or anyone?
-4. **I'm done in real-time mode:** should it put a ✓ on your chip (for example to show you've finished a round), or only exist in turn-based mode?
-5. **Async turns and pass-and-play:** `thirsty_bottle` also supports turns spread over days and passing one phone around for a whole game. Keep these, or does shared phone cover what you need?
-6. **Notes:** keep them as a single shared notes panel, or make them a zone type too, like counters?
+1. **Free zones:** `thirsty_bottle` has a fourth zone kind, **free**, where cards can be placed anywhere inside the zone (like scattering cards on a real table) instead of in a pile or a row. Keep it?
+2. **Corner hold vs. edge scroll:** holding a dragged card in the top-left or top-right corner opens the area map. Should holding near the top or bottom edge (away from the corners) still scroll a long area?
