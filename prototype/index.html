@@ -1,0 +1,432 @@
+<title>Deckbound Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a game table to try out by hand
+   IDEA a felt card table seen from your own seat
+   PICTURE the live table itself: player chips, zones, your hand docked below
+   COLOUR felt green ground, cream card stock, brass gold for turns and drop targets, maroon backs
+   TYPE Barlow Condensed for card indices + Barlow for the interface
+   LAYOUT one screen: header, chips, turn bar, area tabs, scrolling board, docked hand */
+:root{color-scheme:dark;--felt2:#0a2c20;--ink:#eef5ef;--mute:#a9c3b4;--panel:#12261d;--line:rgba(255,255,255,.16);--gold:#f2c14e;--goldink:#241a00;--card:#fbf8f1;--red:#c8102e;--black:#1b1b1b;--back:#7a1f2b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 25%,#165a41,var(--felt2));color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{height:100%;display:grid;grid-template-rows:auto auto auto auto auto 1fr auto auto;max-width:960px;margin:0 auto;padding-top:env(safe-area-inset-top,0px)}
+.px{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;gap:8px;padding-block:10px 6px}
+.logo{font-weight:700;font-size:20px;letter-spacing:-.01em;margin-right:auto}
+.pill{border:1px solid var(--line);background:rgba(255,255,255,.07);border-radius:999px;padding:6px 14px;font-weight:600;min-height:38px}
+.chips{display:flex;gap:8px;padding-block:4px 8px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none}
+.chip{display:flex;align-items:center;gap:8px;flex:none;min-height:46px;padding:6px 12px;border-radius:12px;background:rgba(0,0,0,.3);border:2px solid transparent;font-weight:600;touch-action:pan-x}
+.chip .dot{width:7px;height:22px;border-radius:4px;background:var(--pc)}
+.chip .n{background:var(--back);border-radius:4px;padding:0 6px;font-size:13px}
+.chip.viewing{border-color:rgba(255,255,255,.75)}
+.chip.turn{box-shadow:0 0 0 2px var(--gold)}
+.chip.turn .t{color:var(--gold);font-size:12px}
+.chip.hot{background:var(--gold);color:var(--goldink)}
+.turnbar{display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 6px 6px 14px;border-radius:12px;background:rgba(0,0,0,.25);min-height:46px;font-weight:600}
+.turnbar.mine{background:var(--gold);color:var(--goldink)}
+.turnbar small{margin-left:auto;color:var(--mute);font-weight:400;padding-right:8px;text-align:right}
+.next{margin-left:auto;background:var(--goldink);color:var(--gold);border:0;border-radius:10px;padding:8px 22px;font-weight:700;min-height:36px}
+.banners{display:grid;gap:6px}
+.banner{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 12px;border-radius:10px;background:#1f4434;border:1px solid var(--line);font-size:14px;margin-bottom:6px}
+.banner.loud{background:var(--gold);color:var(--goldink);font-weight:600;border:0}
+.banner button{margin-left:auto;flex:none;border:1px solid currentColor;background:transparent;border-radius:8px;padding:4px 10px}
+.tabs{display:flex;gap:4px;padding-block:2px 6px;overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;border:0;background:transparent;color:var(--mute);padding:8px 10px;border-radius:10px;min-height:40px;font-weight:600}
+.tab.on{background:rgba(255,255,255,.13);color:var(--ink)}
+.tab small{color:var(--gold)}
+.tab.end{margin-left:auto}
+.board{overflow-y:auto;padding-block:4px 16px;touch-action:pan-y;position:relative}
+.zones{display:flex;flex-wrap:wrap;gap:10px}
+.zone{border:1px dashed rgba(255,255,255,.2);border-radius:14px;padding:8px 10px 10px;background:rgba(0,0,0,.12);flex:1 1 100%;--w:52px;transition:background .15s}
+.zone.k-pile{flex:0 0 auto}
+.zone.k-column{flex:1 1 30%}
+.zone.other{margin-bottom:10px;border-style:solid;border-color:rgba(255,255,255,.35)}
+.zone.hot,.dock.hot{border-color:var(--gold);border-style:solid;background:rgba(242,193,78,.14)}
+.zh{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px;min-height:24px}
+.zh span{color:var(--mute)}
+.mini{margin-left:auto;border:1px solid var(--line);background:rgba(255,255,255,.08);border-radius:8px;padding:3px 12px;font-weight:600;font-size:14px;min-height:30px}
+.mini+.mini{margin-left:0}
+.eye{margin-left:auto;font-style:normal;color:var(--gold);font-size:13px}
+.card{position:relative;width:var(--w);aspect-ratio:5/7;border-radius:calc(var(--w)*.09);background:var(--card);color:var(--black);box-shadow:0 1px 3px rgba(0,0,0,.45);transform:rotate(var(--r,0deg));font-family:'Barlow Condensed',Barlow,sans-serif;touch-action:none;flex:none;transition:transform .15s,translate .12s}
+.card.red{color:var(--red)}
+.card .ix{position:absolute;left:7%;top:4%;font-size:calc(var(--w)*.23);line-height:.95;font-weight:700;text-align:center}
+.card .ix.bot{left:auto;top:auto;right:7%;bottom:4%;transform:rotate(180deg)}
+.card .pip{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--w)*.48)}
+.card.back{background:repeating-linear-gradient(45deg,#8d2633 0 4px,#6c1a25 4px 8px);border:calc(var(--w)*.06) solid #f3eadb}
+.card.ch{padding:7%}
+.art{background:var(--k);height:60%;border-radius:calc(var(--w)*.05);position:relative;overflow:hidden}
+.art i{position:absolute;left:50%;top:18%;width:36%;aspect-ratio:1;border-radius:50%;background:#f3d9b8;transform:translateX(-50%);box-shadow:0 calc(var(--w)*.42) 0 calc(var(--w)*.1) rgba(0,0,0,.28)}
+.card.ch b{display:block;font-size:calc(var(--w)*.15);line-height:1.02;margin-top:7%;text-align:center}
+.card.sel{box-shadow:0 0 0 3px var(--gold),0 6px 12px rgba(0,0,0,.45);translate:0 -8px}
+.card.lifted{opacity:.28}
+.row{display:flex;align-items:flex-end;min-height:calc(var(--w)*1.4 + 10px);padding-top:10px}
+.slot{flex:0 1 calc(var(--w) + 4px);min-width:16px}
+.slot:last-child{flex:none}
+.empty{color:var(--mute);font-size:14px;align-self:center}
+.pile{position:relative;width:var(--w);margin:2px 6px 6px 0}
+.pile.stack .card{box-shadow:2px 2px 0 #ddd5c4,4px 4px 0 #b9b09d,0 5px 9px rgba(0,0,0,.45)}
+.empty-slot{width:var(--w);aspect-ratio:5/7;border:2px dashed var(--line);border-radius:6px}
+.ct{position:absolute;right:-8px;bottom:-8px;background:rgba(0,0,0,.8);color:#fff;font-style:normal;font-size:12px;border-radius:8px;padding:1px 6px}
+.col{display:flex;flex-direction:column;align-items:flex-start}
+.cslot{height:calc(var(--w)*.42)}
+.cslot:last-child{height:auto}
+.free{position:relative;height:190px;border-radius:10px;background:repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.02) 0 2px,transparent 2px 6px)}
+.fslot{position:absolute}
+.ctrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
+.ctr{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.22);border-radius:10px;padding:4px 6px 4px 10px}
+.ctr span{margin-right:auto}
+.ctr button{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.07);font-size:18px}
+.ctr b{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums;font-size:17px}
+.zx{display:flex;gap:4px;margin-left:auto}
+.zx button{width:32px;height:30px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.08)}
+.addz{margin-top:10px;width:100%;min-height:46px;border:2px dashed var(--gold);background:transparent;color:var(--gold);border-radius:12px;font-weight:600}
+.selbar{display:flex;gap:6px;align-items:center;padding-block:6px;overflow-x:auto;background:rgba(0,0,0,.25)}
+.selbar b{margin-right:auto;flex:none;color:var(--gold)}
+.selbar button{flex:none;min-height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:600}
+.dock{background:rgba(0,0,0,.32);border-top:1px solid var(--line);padding-top:8px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));--w:64px;touch-action:none;transition:background .15s}
+#ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:70;--w:62px;filter:drop-shadow(0 12px 16px rgba(0,0,0,.55))}
+#ghost .card{opacity:1;rotate:-5deg;translate:0 0}
+#ghost em{position:absolute;right:-10px;top:-10px;background:var(--gold);color:var(--goldink);border-radius:999px;padding:2px 9px;font-style:normal;font-weight:700}
+#loupe{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:65;pointer-events:none;--w:150px;filter:drop-shadow(0 14px 24px rgba(0,0,0,.6))}
+#loupe .card{translate:0 0;box-shadow:none}
+.aid{position:fixed;z-index:40;display:none}
+body.dragging .aid{display:grid}
+.corner{width:78px;height:78px;place-items:center;background:rgba(242,193,78,.16);border:2px dashed rgba(242,193,78,.7);border-radius:0 0 40px 0;color:var(--gold);font-size:12px;font-weight:700;text-align:center;line-height:1.1}
+#cr{border-radius:0 0 0 40px}
+.edge{height:34px;place-items:center;color:var(--mute);font-size:12px;background:linear-gradient(rgba(255,255,255,.09),transparent)}
+#ed{background:linear-gradient(transparent,rgba(255,255,255,.09))}
+.aid.hot{background:rgba(242,193,78,.42);color:var(--goldink)}
+#lens{position:fixed;left:50%;transform:translateX(-50%);top:26%;width:min(94vw,760px);z-index:60;background:#0b261b;border:2px solid var(--gold);border-radius:16px;padding:10px 12px 4px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.lh{display:flex;align-items:baseline;gap:10px}
+.lh small{margin-left:auto;color:var(--mute)}
+.lrow{position:relative;height:150px;--w:56px}
+.lc{position:absolute;bottom:14px;transform-origin:50% 100%;transition:left .07s,transform .07s}
+.lc .card{translate:0 0}
+.caret{position:absolute;bottom:6px;width:4px;height:124px;margin-left:-2px;background:var(--gold);border-radius:2px;transition:left .07s;box-shadow:0 0 12px var(--gold)}
+#map{position:fixed;inset:0;z-index:55;background:rgba(4,22,15,.95);overflow:auto;padding-block:calc(16px + env(safe-area-inset-top,0px)) 24px}
+.maph{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.maph h2{margin:0 auto 0 0}
+.mapg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.mapA{display:block;text-align:left;background:#13402f;border:2px solid var(--line);border-radius:16px;padding:14px;min-height:130px;font-weight:600;font-size:18px}
+.mapA.on{border-color:rgba(255,255,255,.6)}
+.mapA.hot{border-color:var(--gold);background:#22674b}
+.mz{display:inline-block;margin:6px 6px 0 0;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.3);font-size:13px;font-weight:500}
+#sheet{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.sh-in{background:var(--panel);width:min(100%,640px);border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));max-height:85%;overflow:auto;border-top:1px solid var(--line)}
+h2{margin:0 0 8px;font-size:22px;letter-spacing:-.01em}
+.sh-b p{margin:6px 0}
+.mute{color:var(--mute)}
+.note{background:rgba(242,193,78,.14);border-left:3px solid var(--gold);padding:6px 10px;border-radius:6px}
+.sh-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.sh-a button{flex:1 1 auto;min-height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:600;padding:0 14px}
+.sh-a .primary{background:var(--gold);color:var(--goldink);border:0}
+.grid{display:flex;flex-wrap:wrap;gap:6px;--w:56px}
+.help{padding-left:18px;margin:6px 0}
+.help li{margin:7px 0}
+.sh-b input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);margin:6px 0 4px}
+.loglist{margin:0;padding-left:18px}
+.loglist li{margin:4px 0}
+@media (prefers-reduced-motion:reduce){.card,.lc,.caret,.zone{transition:none}}
+</style>
+
+<div id="app"></div>
+<div id="ghost" hidden></div>
+<div id="loupe" hidden></div>
+<div id="lens" hidden></div>
+<div id="map" class="px" hidden></div>
+<div id="sheet" hidden></div>
+<div id="cl" class="aid corner" data-t="corner">Area<br>map</div>
+<div id="cr" class="aid corner" data-t="corner">Area<br>map</div>
+<div id="eu" class="aid edge" data-t="edge:up">scroll up</div>
+<div id="ed" class="aid edge" data-t="edge:down">scroll down</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const HOLD=500;
+const ME='dave';
+let seed=11;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const P=[{id:'dave',name:'Dave',col:'#5aa9e6'},{id:'sally',name:'Sally',col:'#e6b85a'},{id:'fred',name:'Fred',col:'#7bd389'}];
+const pname=id=>P.find(p=>p.id===id).name;
+const who=id=>id===ME?'You':pname(id);
+
+// cards
+const C={};let deck=[];
+['♠','♥','♦','♣'].forEach(s=>['A','2','3','4','5','6','7','8','9','10','J','Q','K'].forEach(r=>{const id=r+s;C[id]={id,r,s,red:s==='♥'||s==='♦',up:true,rot:0};deck.push(id)}));
+for(let i=deck.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+const chars=[['The Archivist','#d9a441'],['Night Courier','#4a6fa5'],['Herbalist','#5f9e6e'],['Clockmaker','#b5523b'],['Cartographer','#8a6bb8']];
+chars.forEach(([name,col],i)=>{C['ch'+i]={id:'ch'+i,name,col,ch:true,up:true,rot:0}});
+
+// zones
+const Z={};
+const zone=(id,name,kind,o={})=>Z[id]={id,name,kind,cards:[],pos:{},...o};
+zone('draw','Draw','pile',{fd:true});zone('discard','Discard','pile');zone('table','Table','free');zone('scores','Scores','counters');zone('chars','Characters','spread');
+P.forEach(p=>{zone('hand-'+p.id,p.id===ME?'Your hand':p.name+"'s hand",'hand',{owner:p.id});zone('played-'+p.id,p.name+"'s played",'spread',{owner:p.id});zone('bank-'+p.id,p.name+"'s bank",'column',{owner:p.id})});
+const deal=(z,n)=>Z[z].cards.push(...deck.splice(0,n));
+deal('hand-dave',6);deal('hand-sally',5);deal('hand-fred',6);deal('played-dave',2);deal('played-sally',2);deal('played-fred',1);deal('bank-dave',3);deal('bank-sally',2);deal('bank-fred',2);deal('discard',3);deal('table',2);
+Z.table.pos[Z.table.cards[0]]={x:18,y:22};Z.table.pos[Z.table.cards[1]]={x:52,y:38};
+Z.chars.cards=chars.map((_,i)=>'ch'+i);
+Z.draw.cards=deck.splice(0);Z.draw.cards.forEach(id=>C[id].up=false);
+
+const A=[{id:'main',name:'Main',zones:['draw','discard','table','played-{v}','scores']},{id:'bank',name:'Bank',zones:['bank-{v}','scores']},{id:'chars',name:'Characters',zones:['chars','scores']}];
+const S={view:ME,area:'main',mode:'turn',turn:ME,sel:new Set(),selZone:null,shown:new Set(),editing:null,locks:{chars:'fred'},log:[],banners:[],peekedBy:null,drag:null,
+  counters:[{id:'score',label:'Score',vals:{dave:4,sally:2,fred:5}},{id:'round',label:'Round',shared:true,val:1}]};
+
+const zid=t=>t.replace('{v}',S.view);
+const area=()=>A.find(a=>a.id===S.area);
+const zoneOf=cid=>Object.values(Z).find(z=>z.cards.includes(cid));
+const faceVisible=(cid,z)=>z.kind==='hand'?(z.owner===ME||S.shown.has(z.id)):(C[cid].up||S.shown.has(z.id));
+const log=t=>S.log.push(t);
+let bid=0;
+function toast(text,loud){const id=++bid;S.banners.push({id,text,loud});setTimeout(()=>{S.banners=S.banners.filter(b=>b.id!==id);if(!S.drag)render()},loud?5000:3200)}
+function pin(id,text,act,actId,label='Close'){S.banners=S.banners.filter(b=>b.id!==id);S.banners.push({id,text,act,actId,label,loud:id.startsWith('edit')})}
+const unpin=id=>S.banners=S.banners.filter(b=>b.id!==id);
+
+// ---------- rendering ----------
+function cardHTML(cid,face){const c=C[cid];
+  const cls=(S.sel.has(cid)?' sel':'')+(S.drag&&S.drag.cards.includes(cid)?' lifted':'');
+  const st=`data-c="${cid}" style="--r:${c.rot}deg"`;
+  if(!face)return `<div class="card back${cls}" ${st}></div>`;
+  if(c.ch)return `<div class="card ch${cls}" ${st}><div class="art" style="--k:${c.col}"><i></i></div><b>${c.name}</b></div>`;
+  return `<div class="card${c.red?' red':''}${cls}" ${st}><span class="ix">${c.r}<br>${c.s}</span><span class="pip">${c.s}</span><span class="ix bot">${c.r}<br>${c.s}</span></div>`}
+const rowHTML=z=>`<div class="row">${z.cards.map(id=>`<div class="slot">${cardHTML(id,faceVisible(id,z))}</div>`).join('')||'<span class="empty">Empty</span>'}</div>`;
+const ctrRow=(id,p,label,v)=>`<div class="ctr"><span>${label}</span><button data-act="ctr" data-id="${id}" data-p="${p}" data-d="-1" aria-label="Minus">−</button><b>${v}</b><button data-act="ctr" data-id="${id}" data-p="${p}" data-d="1" aria-label="Plus">+</button></div>`;
+const countersHTML=()=>`<div class="ctrs">${S.counters.map(c=>c.shared?ctrRow(c.id,'',c.label,c.val):P.map(p=>ctrRow(c.id,p.id,p.name+' · '+c.label,c.vals[p.id])).join('')).join('')}</div>`;
+function zoneHTML(z,i){
+  const edit=S.editing===S.area?`<span class="zx"><button data-act="zl" data-i="${i}" aria-label="Move left">←</button><button data-act="zr" data-i="${i}" aria-label="Move right">→</button><button data-act="zdel" data-i="${i}" aria-label="Remove">×</button></span>`:'';
+  const head=`<div class="zh"><b>${z.name}</b><span>${z.kind==='counters'?'':z.cards.length}</span>${edit}</div>`;
+  let body;
+  if(z.kind==='pile'){const top=z.cards[z.cards.length-1];body=`<div class="pile${z.cards.length>1?' stack':''}">${top?cardHTML(top,faceVisible(top,z)):'<div class="empty-slot"></div>'}${z.cards.length?`<em class="ct">${z.cards.length}</em>`:''}</div>`}
+  else if(z.kind==='spread'||z.kind==='hand')body=rowHTML(z);
+  else if(z.kind==='column')body=`<div class="col">${z.cards.map(id=>`<div class="cslot">${cardHTML(id,faceVisible(id,z))}</div>`).join('')||'<span class="empty">Empty</span>'}</div>`;
+  else if(z.kind==='free')body=`<div class="free">${z.cards.map(id=>{const p=z.pos[id]||{x:40,y:30};return `<div class="fslot" style="left:${p.x}%;top:${p.y}%">${cardHTML(id,faceVisible(id,z))}</div>`}).join('')}</div>`;
+  else body=countersHTML();
+  return `<section class="zone k-${z.kind}" ${z.kind==='counters'?'':`data-t="zone:${z.id}"`} data-z="${z.id}">${head}${body}</section>`}
+function boardHTML(){
+  let h='';
+  if(S.view!==ME){const z=Z['hand-'+S.view],on=S.shown.has(z.id);
+    h+=`<section class="zone k-hand other" data-z="${z.id}"><div class="zh"><b>${z.name}</b><span>${z.cards.length}</span><button class="mini" data-act="${on?'hide':'show'}" data-id="${z.id}">${on?'Hide':'Show'}</button></div>${rowHTML(z)}</section>`}
+  h+=`<div class="zones">${area().zones.map((t,i)=>zoneHTML(Z[zid(t)],i)).join('')}</div>`;
+  if(S.editing===S.area)h+=`<button class="addz" data-act="addzone">+ Add zone</button>`;
+  return h}
+function render(){
+  const b=$('.board'),st=b?b.scrollTop:0,same=render.last===S.area+S.view;render.last=S.area+S.view;
+  const mine=S.turn===ME;
+  const turn=S.mode!=='turn'?'':`<div class="px"><div class="turnbar${mine?' mine':''}"><span>${mine?'Your turn':pname(S.turn)+"'s turn"}</span>${mine?'<button class="next" data-act="next">Next</button>':'<small>Hold a chip to change turns</small>'}</div></div>`;
+  const chips=P.map(p=>{const n=Z['hand-'+p.id].cards.length,t=S.mode==='turn'&&S.turn===p.id;
+    return `<button class="chip${t?' turn':''}${S.view===p.id?' viewing':''}" data-chip="${p.id}" data-t="chip:${p.id}" style="--pc:${p.col}"><span class="dot"></span>${p.name}${p.id===ME?' (you)':''}<span class="n">${n}</span>${t?'<span class="t">turn</span>':''}</button>`}).join('');
+  const banners=S.banners.map(x=>`<div class="banner${x.loud?' loud':''}"><span>${x.text}</span>${x.act?`<button data-act="${x.act}" data-id="${x.actId||''}">${x.label}</button>`:''}</div>`).join('');
+  const lockOf=a=>S.locks[a.id]&&S.locks[a.id]!==ME?`<small> · ${pname(S.locks[a.id])}</small>`:'';
+  const tabs=A.map(a=>`<button class="tab${a.id===S.area?' on':''}" data-act="area" data-id="${a.id}">${a.name}${lockOf(a)}</button>`).join('');
+  const hz=Z['hand-'+ME];
+  const sel=S.sel.size?`<div class="selbar px"><b>${S.sel.size} selected</b><button data-act="flip">Flip</button><button data-act="rotate">Rotate</button><button data-act="reverse">Reverse</button><button data-act="clear">Clear</button></div>`:'<div></div>';
+  $('#app').innerHTML=`<header class="px"><span class="logo">Deckbound</span><button class="pill" data-act="mode">${S.mode==='turn'?'Turn-based':'Real-time'}</button><button class="pill" data-act="log">Log</button><button class="pill" data-act="help" aria-label="How to try it">?</button></header>
+  <div class="chips px">${chips}</div>${turn}<div class="banners px">${banners}</div>
+  <div class="tabs px">${tabs}<button class="tab end" data-act="map">Map</button><button class="tab" data-act="edit">${S.editing?'Done editing':'Edit'}</button></div>
+  <div class="board px">${boardHTML()}</div>${sel}
+  <section class="dock px" data-t="zone:${hz.id}" data-z="${hz.id}"><div class="zh"><b>${S.view===ME?'Your hand':'Your hand (viewing '+pname(S.view)+')'}</b><span>${hz.cards.length}</span>${S.peekedBy?`<em class="eye">${S.peekedBy} is viewing your hand</em>`:''}${S.view!==ME?`<button class="mini" data-act="view" data-id="${ME}">Back to your view</button>`:''}</div>${rowHTML(hz)}</section>`;
+  if(same)$('.board').scrollTop=st;
+  if(S.drag&&S.drag.hover){const t=document.querySelector(`[data-t="${S.drag.hover}"]`);t&&t.classList.add('hot')}}
+
+// ---------- sheets ----------
+let sheetBtns=[],sheetClose=null;
+function sheet(title,body,buttons,onClose){sheetBtns=buttons;sheetClose=onClose||null;
+  $('#sheet').innerHTML=`<div class="sh-in" role="dialog"><h2>${title}</h2><div class="sh-b">${body}</div><div class="sh-a">${buttons.map((b,i)=>`<button data-i="${i}" class="${b.primary?'primary':''}">${b.label}</button>`).join('')}</div></div>`;
+  $('#sheet').hidden=false}
+function closeSheet(){$('#sheet').hidden=true;const f=sheetClose;sheetClose=null;f&&f();render()}
+$('#sheet').addEventListener('click',e=>{
+  if(e.target.id==='sheet')return closeSheet();
+  const b=e.target.closest('[data-i]');if(!b)return;
+  const btn=sheetBtns[+b.dataset.i];const keep=btn.fn&&btn.fn()===false;if(!keep)closeSheet()});
+const confirmSheet=(title,body,label,fn)=>sheet(title,`<p>${body}</p>`,[{label:'Cancel'},{label,primary:true,fn}]);
+function helpSheet(){sheet('Try the Deckbound prototype',`<p class="mute">You are Dave. Sally and Fred are simulated: in turn-based mode they each play a card and pass after a few seconds.</p><ul class="help">
+<li><b>Tap a player chip</b> to see the table from their side. <b>Tap your own chip</b> to come back.</li>
+<li><b>Hold a chip</b> to make it that player's turn, or hold your own for <b>I'm done</b>. When it's your turn, <b>Next</b> passes it on.</li>
+<li><b>Slide along your hand</b> to preview cards in the loupe.</li>
+<li><b>Tap cards</b> to select them, then <b>slide</b> along the row to paint more on or off.</li>
+<li><b>Pull a card up</b> to drag it (your selection comes with it). <b>Hold over a zone</b> to open it, slide to choose the spot, release to drop.</li>
+<li>While dragging, <b>hold in a top corner</b> for the area map, then <b>hold an area</b> to open it. Hold near the top or bottom edge to scroll.</li>
+<li><b>Drop a card on a chip</b> to give it to that player.</li>
+<li><b>Tap a pile</b> to Show, Shuffle, Draw or Deal. In another player's view, <b>Show</b> reveals their hand to you only.</li>
+<li><b>Swipe</b> the table sideways, or tap a tab, to change areas. <b>Edit</b> changes the zones in this area.</li></ul>`,
+[{label:'Simulate: Fred views your hand',fn:simPeek},{label:'Start playing',primary:true}])}
+
+// ---------- actions ----------
+function moveCards(ids,to,idx,pos,by=ME){const tz=Z[to],from=zoneOf(ids[0]);
+  Object.values(Z).forEach(z=>{z.cards=z.cards.filter(c=>!ids.includes(c))});
+  if(idx==null||idx>tz.cards.length)idx=tz.cards.length;
+  tz.cards.splice(idx,0,...ids);
+  ids.forEach((c,i)=>{if(tz.fd)C[c].up=false;else if(tz.kind!=='hand')C[c].up=true;
+    if(tz.kind==='free')tz.pos[c]=pos?{x:clamp(pos.x+i*5,0,84),y:clamp(pos.y+i*4,0,62)}:(tz.pos[c]||{x:10+rnd()*60,y:10+rnd()*40})});
+  const n=ids.length>1?ids.length+' cards':'a card';
+  log(`${who(by)} moved ${n} from ${from.name} to ${tz.name}`);
+  if(tz.kind==='hand'&&tz.owner!==by&&by===ME)toast(`You gave ${n} to ${pname(tz.owner)}`)}
+function setTurn(pid,text){S.turn=pid;log(text);toast(pid===ME?'Your turn':`${pname(pid)}'s turn`);render();sim()}
+function passTurn(by){const i=P.findIndex(p=>p.id===S.turn),nx=P[(i+1)%P.length].id;setTurn(nx,`${who(by)} finished the turn. ${who(nx)==='You'?'Your':pname(nx)+"'s"} turn.`)}
+function chipHold(pid){
+  if(S.mode!=='turn'){toast('Turns are only used in turn-based mode');return render()}
+  if(pid===ME&&S.turn===ME)return confirmSheet("End your turn?",`It passes to ${pname(P[(P.findIndex(p=>p.id===ME)+1)%P.length].id)}.`,"I'm done",()=>passTurn(ME));
+  if(pid===S.turn){toast(`It's already ${pid===ME?'your':pname(pid)+"'s"} turn`);return render()}
+  confirmSheet(`Make it ${pid===ME?'your':pname(pid)+"'s"} turn?`,`It's ${S.turn===ME?'your':pname(S.turn)+"'s"} turn now. Everyone will be notified.`,'Make it their turn',()=>setTurn(pid,`You made it ${pid===ME?'your':pname(pid)+"'s"} turn`))}
+function pileSheet(z){const top=z.cards[z.cards.length-1],hidden=z.cards.some(c=>!C[c].up);
+  sheet(`${z.name} · ${z.cards.length}`,'<p class="mute">Or pull the top card up to drag it.</p>',[
+    hidden&&{label:'Show',fn:()=>{showZone(z);return false}},
+    z.cards.length>1&&{label:'Shuffle',fn:()=>{for(let i=z.cards.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[z.cards[i],z.cards[j]]=[z.cards[j],z.cards[i]]}log(`You shuffled ${z.name}`);toast(`You shuffled ${z.name}`)}},
+    top&&{label:'Draw 1',fn:()=>moveCards([top],'hand-'+ME)},
+    z.cards.length>=P.length&&{label:'Deal 1 to each',fn:()=>{P.forEach(p=>moveCards([z.cards[z.cards.length-1]],'hand-'+p.id));toast('Dealt 1 card to each player')}},
+    {label:'Close'}].filter(Boolean))}
+function showZone(z){S.shown.add(z.id);log(`You are viewing the ${z.name} pile`);
+  sheet(`${z.name}: only you can see these`,`<p class="note">Everyone sees: “Dave is viewing the ${z.name} pile”</p><p class="mute">Top card first.</p><div class="grid">${z.cards.slice().reverse().map(c=>cardHTML(c,true)).join('')}</div>`,
+    [{label:'Done',primary:true}],()=>{S.shown.delete(z.id);log(`You stopped viewing the ${z.name} pile`)})}
+function simPeek(){S.peekedBy='Fred';toast('Fred is viewing your hand',true);log('Fred is viewing your hand');setTimeout(()=>{S.peekedBy=null;log('Fred stopped viewing your hand');if(!S.drag)render()},8000)}
+let simT;
+function sim(){clearTimeout(simT);if(S.mode!=='turn'||S.turn===ME)return;const w=S.turn;
+  simT=setTimeout(()=>{if(S.turn!==w||S.mode!=='turn')return;if(S.drag||!$('#sheet').hidden)return sim();
+    const h=Z['hand-'+w];if(h.cards.length)moveCards([h.cards[Math.floor(rnd()*h.cards.length)]],'played-'+w,null,null,w);
+    passTurn(w)},3800)}
+const acts={
+  ctr:d=>{const c=S.counters.find(c=>c.id===d.id);if(c.shared)c.val+= +d.d;else c.vals[d.p]+= +d.d;render()},
+  show:d=>{S.shown.add(d.id);const n=pname(Z[d.id].owner);log(`You are viewing ${n}'s hand`);pin('v-'+d.id,`You're viewing ${n}'s hand. Everyone sees “Dave is viewing ${n}'s hand”.`,'hide',d.id);render()},
+  hide:d=>{S.shown.delete(d.id);unpin('v-'+d.id);log(`You stopped viewing ${pname(Z[d.id].owner)}'s hand`);render()},
+  view:d=>{S.view=d.id;S.sel.clear();S.selZone=null;render()},
+  area:d=>{S.area=d.id;render()},
+  map:()=>openMap(false),
+  goarea:d=>{if(S.drag)return;S.area=d.id;closeMap();render()},
+  closemap:()=>closeMap(),
+  next:()=>passTurn(ME),
+  mode:()=>{const to=S.mode==='turn'?'real':'turn';confirmSheet(to==='real'?'Switch to real-time?':'Switch to turn-based?',to==='real'?'There are no turns: everyone can play at the same time.':'One player at a time, in seat order. It will be your turn.','Switch',()=>{S.mode=to;if(to==='turn')S.turn=ME;log(`You switched the table to ${to==='real'?'real-time':'turn-based'}`);toast(`Table switched to ${to==='real'?'real-time':'turn-based'}`);sim()})},
+  log:()=>sheet('Table log',`<ol class="loglist">${S.log.slice().reverse().map(t=>`<li>${t}</li>`).join('')||'<li>Nothing yet</li>'}</ol>`,[{label:'Close',primary:true}]),
+  help:()=>helpSheet(),
+  edit:()=>{const a=area();
+    if(S.editing){const e=A.find(x=>x.id===S.editing);delete S.locks[e.id];unpin('edit');log(`You finished editing ${e.name}`);toast(`Everyone sees: Dave finished editing ${e.name}`);S.editing=null;return render()}
+    if(S.locks[a.id]){toast(`${pname(S.locks[a.id])} is editing ${a.name} right now. Only one person can edit an area at a time.`);return render()}
+    S.editing=a.id;S.locks[a.id]=ME;log(`You started editing ${a.name}`);pin('edit',`You're editing ${a.name}. Everyone sees “Dave is editing ${a.name}”.`,'edit','','Done');render()},
+  zl:d=>reorder(+d.i,-1),zr:d=>reorder(+d.i,1),
+  zdel:d=>{const a=area(),z=Z[zid(a.zones[+d.i])];confirmSheet(`Remove ${z.name}?`,`It's removed from ${a.name} and everyone is told.`,'Remove',()=>{a.zones.splice(+d.i,1);announce(`removed ${z.name} from ${a.name}`)})},
+  addzone:()=>sheet('Add a zone',`<label for="zn">Name</label><input id="zn" value="New zone" autocomplete="off"><p class="mute">Choose its kind:</p>`,
+    ['pile','spread','column','free'].map(k=>({label:k[0].toUpperCase()+k.slice(1),fn:()=>{const a=area(),name=($('#zn').value||'New zone').trim().slice(0,30),id='z'+(++bid);zone(id,name,k);a.zones.push(id);announce(`added the ${k} ${name} to ${a.name}`)}})).concat([{label:'Cancel'}])),
+  flip:()=>{S.sel.forEach(c=>C[c].up=!C[c].up);log(`You flipped ${S.sel.size} card${S.sel.size>1?'s':''}`);clearSel()},
+  rotate:()=>{S.sel.forEach(c=>C[c].rot=(C[c].rot+90)%360);render()},
+  reverse:()=>{const z=Z[S.selZone];if(S.sel.size<2)z.cards.reverse();else{const idx=z.cards.map((c,i)=>S.sel.has(c)?i:-1).filter(i=>i>=0),vals=idx.map(i=>z.cards[i]).reverse();idx.forEach((i,k)=>z.cards[i]=vals[k])}log(`You reversed cards in ${z.name}`);render()},
+  clear:()=>clearSel()};
+function clearSel(){S.sel.clear();S.selZone=null;render()}
+function reorder(i,d){const a=area(),j=i+d;if(j<0||j>=a.zones.length)return;[a.zones[i],a.zones[j]]=[a.zones[j],a.zones[i]];announce(`moved ${Z[zid(a.zones[j])].name} in ${a.name}`)}
+function announce(t){log('You '+t);toast('Everyone sees: Dave '+t,true);render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.closest('#sheet'))return;const f=acts[b.dataset.act];f&&f(b.dataset)});
+
+// ---------- area map, lens, loupe ----------
+function openMap(dragging){const m=$('#map');
+  m.innerHTML=`<div class="maph"><h2>Area map</h2>${dragging?'<span class="mute">Hold over an area to open it</span>':'<button class="pill" data-act="closemap">Close</button>'}</div><div class="mapg">${A.map(a=>`<button class="mapA${a.id===S.area?' on':''}" data-t="area:${a.id}" data-act="goarea" data-id="${a.id}">${a.name}<div>${a.zones.map(t=>{const z=Z[zid(t)];return `<span class="mz">${z.name}${z.kind==='counters'?'':' · '+z.cards.length}</span>`}).join('')}</div></button>`).join('')}</div>`;
+  m.hidden=false;buzz()}
+function closeMap(){$('#map').hidden=true}
+let lensZ=null,lensIdx=0;
+function openLens(id){const z=Z[id],L=$('#lens');lensZ=id;
+  const ids=z.cards.filter(c=>!S.drag.cards.includes(c));
+  L.dataset.t='lens:'+id;
+  L.innerHTML=`<div class="lh"><b>${z.name}</b><small>${z.kind==='pile'?'bottom ← → top':'slide to choose the spot'}</small></div><div class="lrow">${ids.map(c=>`<div class="lc">${cardHTML(c,faceVisible(c,z))}</div>`).join('')}<i class="caret"></i></div>`;
+  L.hidden=false;buzz();lensMove(S.drag.x)}
+function closeLens(){$('#lens').hidden=true;lensZ=null}
+function lensMove(x){const row=$('#lens .lrow'),r=row.getBoundingClientRect(),items=[...row.querySelectorAll('.lc')],n=items.length,cw=56;
+  const step=n>1?Math.min(cw+8,(r.width-cw-40)/(n-1)):0,total=step*Math.max(0,n-1)+cw,left0=(r.width-total)/2,rel=x-r.left;
+  const centers=items.map((_,i)=>left0+i*step+cw/2);
+  let idx=centers.filter(c=>c<rel).length;
+  if(idx!==lensIdx)buzz();lensIdx=idx;
+  const gap=Math.max(14,Math.min(34,step));
+  items.forEach((el,i)=>{const c=centers[i]+(i<idx?-gap/2:gap/2),s=1+.5*Math.max(0,1-Math.abs(centers[i]-rel)/90);el.style.left=(c-cw/2)+'px';el.style.transform=`scale(${s})`;el.style.zIndex=Math.round(s*100)});
+  const cx=!n?r.width/2:idx===0?centers[0]-cw/2-gap/2:idx===n?centers[n-1]+cw/2+gap/2:(centers[idx-1]+centers[idx])/2;
+  row.querySelector('.caret').style.left=clamp(cx,4,r.width-4)+'px'}
+function loupe(cid,z){const L=$('#loupe');if(!cid){L.hidden=true;return}L.innerHTML=cardHTML(cid,faceVisible(cid,Z[z])).replace(/ (sel|lifted)/g,'');L.hidden=false}
+
+// ---------- gestures ----------
+let G=null,CG=null;
+document.addEventListener('pointerdown',e=>{
+  if(e.button>0||S.drag||!$('#sheet').hidden||!$('#map').hidden)return;
+  const chip=e.target.closest('[data-chip]');
+  if(chip){const pid=chip.dataset.chip;CG={pid,x0:e.clientX,y0:e.clientY,t:setTimeout(()=>{if(CG){CG=null;buzz();chipHold(pid)}},HOLD)};return}
+  const cel=e.target.closest('[data-c]'),zel=e.target.closest('[data-z]');
+  if(cel&&zel){e.preventDefault();
+    const g=G={kind:'card',id:cel.dataset.c,cur:cel.dataset.c,z:zel.dataset.z,x0:e.clientX,y0:e.clientY,mode:'pending'};
+    g.hold=setTimeout(()=>{if(G===g&&g.mode==='pending'){g.mode='scrub';startScrub();scrubAt(g.x0,g.y0)}},420);return}
+  if(zel&&Z[zel.dataset.z].kind==='pile'){G={kind:'pile',z:zel.dataset.z};return}
+  if(e.target.closest('.board'))G={kind:'swipe',x0:e.clientX,y0:e.clientY}});
+document.addEventListener('pointermove',e=>{
+  const x=e.clientX,y=e.clientY;
+  if(CG&&Math.hypot(x-CG.x0,y-CG.y0)>10){clearTimeout(CG.t);CG=null}
+  if(!G||G.kind!=='card')return;
+  const dx=x-G.x0,dy=y-G.y0,z=Z[G.z];
+  if(G.mode==='pending'){if(Math.hypot(dx,dy)<8)return;clearTimeout(G.hold);
+    if(z.kind==='hand'&&z.owner!==ME){G=null;return}
+    if((z.kind==='spread'||z.kind==='hand')&&Math.abs(dx)>Math.abs(dy)){G.mode='scrub';startScrub()}else startDrag(x,y)}
+  if(G.mode==='scrub'){if(G.y0-y>45&&!(z.kind==='hand'&&z.owner!==ME)){loupe(null);startDrag(x,y)}else scrubAt(x,y)}
+  if(G&&G.mode==='drag')dragMove(x,y)},{passive:false});
+function endGesture(e,cancel){
+  if(CG){clearTimeout(CG.t);const p=CG.pid;CG=null;if(!cancel){S.view=p;S.sel.clear();S.selZone=null;render()}return}
+  if(!G)return;const g=G;G=null;clearTimeout(g.hold);
+  if(g.kind==='pile'){if(!cancel)pileSheet(Z[g.z]);return}
+  if(g.kind==='swipe'){const dx=e.clientX-g.x0,dy=e.clientY-g.y0;if(!cancel&&Math.abs(dx)>70&&Math.abs(dy)<50){const i=A.findIndex(a=>a.id===S.area),j=clamp(i+(dx<0?1:-1),0,A.length-1);if(j!==i){S.area=A[j].id;render()}}return}
+  if(g.mode==='pending'&&!cancel)return tapCard(g.id,g.z);
+  if(g.mode==='scrub'){loupe(null);render();return}
+  if(g.mode==='drag')cancel?endDrag(false):endDrag(true)}
+document.addEventListener('pointerup',e=>endGesture(e,false));
+document.addEventListener('pointercancel',e=>endGesture(e,true));
+function tapCard(id,zn){const z=Z[zn];
+  if(z.kind==='pile')return pileSheet(z);
+  if(z.kind==='hand'&&z.owner!==ME)return;
+  if(S.selZone!==zn){S.sel.clear();S.selZone=zn}
+  S.sel.has(id)?S.sel.delete(id):S.sel.add(id);if(!S.sel.size)S.selZone=null;render()}
+function startScrub(){G.paint=S.sel.size&&S.selZone===G.z?(S.sel.has(G.id)?'off':'on'):null;G.last=null}
+function scrubAt(x,y){const el=document.elementFromPoint(x,y),c=el&&el.closest('[data-c]'),zel=c&&c.closest('[data-z]');
+  if(!c||!zel||zel.dataset.z!==G.z)return;const id=c.dataset.c;G.cur=id;
+  if(id!==G.last){G.last=id;buzz();loupe(id,G.z)}
+  if(G.paint){const on=G.paint==='on';if(on)S.sel.add(id);else S.sel.delete(id);c.classList.toggle('sel',on);if(!S.sel.size)S.selZone=null}}
+function startDrag(x,y){const z=Z[G.z],cid=G.cur||G.id;
+  let ids=S.sel.has(cid)&&S.selZone===G.z?z.cards.filter(i=>S.sel.has(i)):[cid];
+  if(z.kind==='pile')ids=[z.cards[z.cards.length-1]];
+  G.mode='drag';S.drag={cards:ids,from:G.z,hover:null,x,y,scroll:0};
+  const g=$('#ghost'),top=ids[ids.length-1];
+  g.innerHTML=cardHTML(top,faceVisible(top,z)).replace(/ (sel|lifted)/g,'')+(ids.length>1?`<em>${ids.length}</em>`:'');g.hidden=false;
+  document.body.classList.add('dragging');render();placeAids();buzz();dragMove(x,y);requestAnimationFrame(edgeLoop)}
+function placeAids(){const r=$('.board').getBoundingClientRect(),t=$('.tabs').getBoundingClientRect(),cw=78,h=r.top-t.top+20;
+  Object.assign($('#cl').style,{left:r.left+'px',top:t.top+'px',height:h+'px'});Object.assign($('#cr').style,{left:(r.right-cw)+'px',top:t.top+'px',height:h+'px'});
+  Object.assign($('#eu').style,{left:(r.left+cw)+'px',width:(r.width-2*cw)+'px',top:t.top+'px',height:(r.top-t.top)+'px'});Object.assign($('#ed').style,{left:r.left+'px',width:r.width+'px',top:(r.bottom-34)+'px'})}
+function edgeLoop(){if(!S.drag)return;if(S.drag.scroll){$('.board').scrollTop+=S.drag.scroll*9}requestAnimationFrame(edgeLoop)}
+function dragMove(x,y){const d=S.drag;d.x=x;d.y=y;$('#ghost').style.transform=`translate(${x-31}px,${y-95}px)`;
+  const el=document.elementFromPoint(x,y),t=el&&el.closest('[data-t]'),key=t?t.dataset.t:null;
+  d.scroll=key==='edge:up'?-1:key==='edge:down'?1:0;
+  if(key!==d.hover){clearTimeout(d.ht);document.querySelectorAll('.hot').forEach(n=>n.classList.remove('hot'));
+    if(lensZ&&key!=='lens:'+lensZ&&key!=='zone:'+lensZ)closeLens();
+    d.hover=key;if(t&&!key.startsWith('edge'))t.classList.add('hot');
+    if(key&&!key.startsWith('lens')&&!key.startsWith('edge'))d.ht=setTimeout(()=>openTarget(key),HOLD)}
+  if(lensZ&&key==='lens:'+lensZ)lensMove(x)}
+function openTarget(key){const d=S.drag;if(!d||d.hover!==key)return;const [k,id]=key.split(':');
+  if(k==='corner'){d.hover=null;openMap(true)}
+  else if(k==='area'){S.area=id;closeMap();d.hover=null;render();placeAids();buzz();dragMove(d.x,d.y)}
+  else if(k==='zone'){if(['pile','spread','column','hand'].includes(Z[id].kind)){openLens(id);dragMove(d.x,d.y)}}
+  else if(k==='chip')buzz()}
+function endDrag(drop){const d=S.drag;clearTimeout(d.ht);let moved=false;
+  if(drop&&d.hover){const [k,id]=d.hover.split(':');
+    if(k==='lens'){moveCards(d.cards,id,lensIdx);moved=true}
+    else if(k==='zone'){const z=Z[id];
+      if(z.kind==='free'){const f=document.querySelector(`[data-z="${id}"] .free`).getBoundingClientRect();moveCards(d.cards,id,null,{x:clamp((d.x-f.left)/f.width*100-8,0,84),y:clamp((d.y-f.top)/f.height*100-30,0,62)});moved=true}
+      else if(id!==d.from){moveCards(d.cards,id,null);moved=true}}
+    else if(k==='chip'){moveCards(d.cards,'hand-'+id,null);moved=true}}
+  S.drag=null;closeLens();closeMap();$('#ghost').hidden=true;document.body.classList.remove('dragging');
+  document.querySelectorAll('.hot').forEach(n=>n.classList.remove('hot'));
+  if(moved){S.sel.clear();S.selZone=null}render()}
+
+// ---------- simulated table activity ----------
+log('Fred started editing Characters');
+setTimeout(()=>{zone('reserve','Reserve','pile');A[2].zones.push('reserve');log('Fred added the pile Reserve to Characters');toast('Fred added the pile Reserve to Characters',true);if(!S.drag)render()},20000);
+setTimeout(()=>{delete S.locks.chars;log('Fred finished editing Characters');toast('Fred finished editing Characters',true);if(!S.drag)render()},40000);
+render();helpSheet();
+}
+</script>
