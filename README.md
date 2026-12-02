@@ -209,3 +209,46 @@ The rest of the client is where most of the simplification happens, so it will b
 ## Open questions
 
 None right now.
+
+## Develop
+
+Deckbound is a mobile-first web app (installable as a PWA) with a single Node.js server.
+
+- `shared/`: protocol types, zod schemas, and the pure table reducer used by the server (and by the client for prediction)
+- `server/`: Fastify + `ws` server, SQLite persistence, deck and image services
+- `client/`: React + Vite web app
+- `e2e/`: Playwright end-to-end tests
+- `prototype/`: the clickable single-page prototype of the table
+- `docs/`: deck manifest format and deployment
+
+Requires Node.js 22+ (see `.nvmrc`) and npm 10+.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+`npm run dev` runs the server on port 3000 and the Vite dev server on port 5173. Open http://localhost:5173. Add `?newPlayer` to a URL to get another player in a new tab.
+
+```bash
+npm run build && npm start
+```
+
+serves everything on one port (default `3000`). `DATA_DIR` (default `./data`) holds the SQLite database and uploaded images.
+
+```bash
+npm test
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+npm run lint
+```
+
+Deploys go to Fly.io through GitHub Actions; see [docs/deploy.md](docs/deploy.md).
