@@ -6,14 +6,14 @@ export const MAX_SEATS = 12;
 export const UNDO_WINDOW_MS = 10_000;
 
 export type TableMode = 'realtime' | 'turn';
-export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free';
+export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters';
 export type ZoneWidth = 'fit' | 'half' | 'full';
-const LAYOUTS = ['pile', 'spread', 'column', 'free'] as const;
+const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters'] as const;
 const WIDTHS = ['fit', 'half', 'full'] as const;
 
 /** Width a zone takes in the board's flow when the host has not chosen one (zone-arrangement). */
 export function defaultZoneWidth(layout: ZoneLayout): ZoneWidth {
-  return layout === 'pile' || layout === 'column' ? 'fit' : 'full';
+  return layout === 'pile' || layout === 'column' ? 'fit' : 'full'; // counters: full
 }
 /** shared: one zone for everyone; hand: a seat's private hand; player: one copy per seat of a per-player zone. */
 export type ZoneKind = 'shared' | 'hand' | 'player';
@@ -84,6 +84,25 @@ export interface Counter {
   id: string;
   label: string;
   value: number;
+  /** The counter zone it is shown in; missing = the first counter zone on the table. */
+  zone?: string;
+}
+
+/**
+ * A named screen of zones. A slot is a shared zone id, or a per-player group id (each viewer sees
+ * the copy of the seat whose table they are looking at). A zone may be in several areas.
+ */
+export interface Area {
+  id: string;
+  name: string;
+  slots: string[];
+}
+
+/** Show: `player` is privately looking at the hidden cards of `zone` (a hand, or face-down cards). Everyone can see this. */
+export interface ZoneViewing {
+  player: string;
+  zone: string;
+  at: number;
 }
 
 export interface LogEntry {
@@ -178,6 +197,12 @@ export interface TableState {
   seeRequests: SeeRequest[];
   /** 1 once zoneOrder (not x/y) drives the board layout; see migrateState. */
   zoneLayoutVersion?: number;
+  /** The table's areas in tab order (at least one). */
+  areas: Area[];
+  /** area id -> the player editing it; one editor per area. */
+  areaLocks: Record<string, string>;
+  /** Show: who is looking at which hidden cards. */
+  views: ZoneViewing[];
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +291,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     newRow: z.boolean().optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
+    /** The area it is placed in; missing = the first area. */
+    area: id.optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
@@ -283,9 +310,22 @@ export const ActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('zoneRemove'), zone: id, moveTo: id.optional() }),
   /** Place a shared zone at `index` among the shared zones (hand zones keep their slots). */
-  z.object({ type: z.literal('zoneMove'), zone: id, index: z.number().int().min(0) }),
+  z.object({ type: z.literal('zoneMove'), zone: id, index: z.number().int().min(0), area: id.optional() }),
+  // --- areas (editing needs the area's lock: areaEdit on)
+  z.object({ type: z.literal('areaAdd'), name: z.string().min(1).max(40) }),
+  z.object({ type: z.literal('areaUpdate'), area: id, name: z.string().min(1).max(40) }),
+  z.object({ type: z.literal('areaRemove'), area: id }),
+  z.object({ type: z.literal('areaMove'), area: id, index: z.number().int().min(0) }),
+  z.object({ type: z.literal('areaEdit'), area: id, on: z.boolean() }),
+  /** Also show an existing zone in another area (for example a counter zone). */
+  z.object({ type: z.literal('slotAdd'), area: id, zone: id }),
+  /** Stop showing a zone in an area (it must still be in another area). */
+  z.object({ type: z.literal('slotRemove'), area: id, zone: id }),
+  // --- Show: look at a hand or a zone's face-down cards; everyone is notified, no permission needed
+  z.object({ type: z.literal('view'), zone: id }),
+  z.object({ type: z.literal('unview'), zone: id.optional() }),
   // --- counters & notes
-  z.object({ type: z.literal('counterAdd'), label: z.string().min(1).max(40), value: z.number().int().default(0) }),
+  z.object({ type: z.literal('counterAdd'), label: z.string().min(1).max(40), value: z.number().int().default(0), zone: id.optional() }),
   z.object({ type: z.literal('counterChange'), counter: id, delta: z.number().int() }),
   z.object({ type: z.literal('counterSet'), counter: id, value: z.number().int(), label: z.string().max(40).optional() }),
   z.object({ type: z.literal('counterRemove'), counter: id }),

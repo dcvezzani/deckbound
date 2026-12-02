@@ -63,6 +63,8 @@ export function setup(players = [SAM], deck: TableDeck = standardDeck(), seatLim
   const eng = new TableEngine(s);
   for (const p of players) eng.dispatch({ type: 'seatJoin', player: p }, null, ctx());
   eng.dispatch({ type: 'loadDeck', deck }, null, ctx());
+  // areas: zone edits need the area's lock; the host holds Main's lock in these tests
+  eng.dispatch({ type: 'areaEdit', area: eng.state.areas[0].id, on: true }, ALEX.playerId, ctx());
   s = eng.state;
   const deckZone = s.decks[deck.id].homeZoneId;
   eng.undo = null;

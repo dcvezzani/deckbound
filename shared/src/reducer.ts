@@ -5,7 +5,9 @@ import {
   UNDO_WINDOW_MS,
   UNDOABLE,
   type AnyAction,
+  type Area,
   type CardInst,
+  type Counter,
   type LogEntry,
   type Participant,
   type Seat,
@@ -16,7 +18,7 @@ import {
   type Zone,
   DEFAULT_IDLE_DAYS,
 } from './table.js';
-import { boardSlots, canSee, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, zoneOwner } from './visibility.js';
+import { boardSlots, canSee, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
 export interface Rng {
@@ -116,7 +118,11 @@ export function createTableState(o: CreateTableOptions): TableState {
     seatedOrder: [],
     guests: [],
     zoneLayoutVersion: 1,
+    areas: [],
+    areaLocks: {},
+    views: [],
   };
+  s.areas.push({ id: nextId(s, 'a'), name: 'Main', slots: [] });
   if ((o.layout ?? 'standard') === 'standard') {
     addZone(s, { name: 'Discard', layout: 'pile', x: 0.7, y: 0.1 });
     addZone(s, { name: 'Table', layout: 'spread', x: 0.05, y: 0.45 });
@@ -141,6 +147,12 @@ export function migrateState(s: TableState): TableState {
   if (!s.seeRequests) s.seeRequests = []; // request-hand-view: tables saved before it existed
   if (!s.guests) s.guests = []; // pass-and-play
   if (s.settings.idleDays === undefined) s.settings.idleDays = DEFAULT_IDLE_DAYS; // async-turns
+  // areas: tables saved before areas existed get one area holding every board zone
+  if (!s.areaLocks) s.areaLocks = {};
+  if (!s.views) s.views = [];
+  if (!s.areas || !s.areas.length) {
+    s.areas = [{ id: nextId(s, 'a'), name: 'Main', slots: boardSlots(s.zoneOrder.map((id) => s.zones[id]).filter(Boolean)).map(slotOf) }];
+  }
   if ((s.zoneLayoutVersion ?? 0) >= 1) return s;
   const shared = s.zoneOrder
     .filter((id) => s.zones[id]?.kind === 'shared')
@@ -238,7 +250,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; perPlayer?: boolean },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; perPlayer?: boolean; area?: string },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -274,10 +286,41 @@ function addZone(
     const copies = s.seats.map((seat) => ({ ...structuredClone(z), id: perPlayerZoneId(id, seat.id), kind: 'player' as const, seatId: seat.id, group: id }));
     for (const c of copies) s.zones[c.id] = c;
     s.zoneOrder.splice(at, 0, ...copies.map((c) => c.id));
+    placeSlot(s, id, o.area, place);
     return copies[0];
   }
   s.zoneOrder.splice(at, 0, id);
+  placeSlot(s, id, o.area, place);
   return z;
+}
+
+/** Puts a new zone's slot in an area (the given one, else the first): at the end, or after the leading piles. */
+function placeSlot(s: TableState, slot: string, areaId: string | undefined, place: { after: string } | 'pileRow' | 'end') {
+  if (!s.areas?.length) return;
+  const a = (areaId && s.areas.find((x) => x.id === areaId)) || s.areas[0];
+  if (a.slots.includes(slot)) return;
+  let at = a.slots.length;
+  if (place === 'pileRow') {
+    const first = a.slots.findIndex((sl) => s.zones[sl]?.layout !== 'pile');
+    if (first >= 0) at = first;
+  } else if (place !== 'end') {
+    const i = a.slots.indexOf(place.after);
+    if (i >= 0) at = i + 1;
+  }
+  a.slots.splice(at, 0, slot);
+}
+
+/** Areas that show `zone`. */
+export function areasOf(s: TableState, zone: Zone): Area[] {
+  const slot = slotOf(zone);
+  return s.areas.filter((a) => a.slots.includes(slot));
+}
+
+/** Drops slots, views and counters that refer to zones that no longer exist. */
+function pruneAreaRefs(s: TableState) {
+  const live = new Set(Object.values(s.zones).map(slotOf));
+  for (const a of s.areas) a.slots = a.slots.filter((sl) => live.has(sl));
+  s.views = s.views.filter((v) => s.zones[v.zone]);
 }
 
 function log(
@@ -357,6 +400,10 @@ function zoneLabel(s: TableState, zone: Zone): string {
     return `seat ${idx + 1}'s hand`;
   }
   return zone.name;
+}
+
+function getArea(s: TableState, id: string): Area {
+  return s.areas.find((a) => a.id === id) ?? fail('NO_AREA', 'That area is gone');
 }
 
 function getZone(s: TableState, id: string): Zone {
@@ -500,11 +547,32 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // Authorization
 // ---------------------------------------------------------------------------
 
+/** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove']);
+
+/** The areas an area edit touches; the actor must hold the lock of one of them. */
+function editAreas(s: TableState, action: AnyAction): string[] {
+  switch (action.type) {
+    case 'zoneAdd':
+      return [action.area ?? s.areas[0]?.id].filter((x): x is string => !!x);
+    case 'zoneMove':
+      if (action.area) return [action.area];
+      return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
+    case 'zoneUpdate':
+    case 'zoneRemove':
+      return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
+    case 'areaUpdate':
+    case 'areaRemove':
+    case 'areaMove':
+    case 'slotAdd':
+    case 'slotRemove':
+      return [action.area];
+    default:
+      return [];
+  }
+}
+
 const ADMIN = new Set([
-  'zoneAdd',
-  'zoneUpdate',
-  'zoneRemove',
-  'zoneMove',
   'applySetup',
   'reverse',
   'skip',
@@ -544,6 +612,18 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     if (!isHost) fail('NOT_HOST', 'Only the host can do that');
     return;
   }
+  if (AREA_EDIT.has(action.type)) {
+    const areas = editAreas(s, action);
+    // a zone in no area (or a hand) can be edited by anyone; otherwise the actor must be editing one of its areas
+    if (areas.length && !areas.some((a) => s.areaLocks[a] === actor)) {
+      const held = areas.map((a) => s.areaLocks[a]).find((p) => p);
+      const area = s.areas.find((a) => a.id === areas[0]);
+      if (held) fail('AREA_LOCKED', `${playerName(s, held)} is editing ${area?.name ?? 'that area'}`);
+      fail('NOT_EDITING', `Tap Edit on ${area?.name ?? 'the area'} first`);
+    }
+    return;
+  }
+  if (['areaAdd', 'areaEdit', 'view', 'unview'].includes(action.type)) return;
   if (action.type === 'setMode') {
     if (!isHost && !s.settings.playersMaySwitchMode) fail('NOT_HOST', 'Only the host can switch the mode');
     return;
@@ -599,6 +679,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     to: Zone,
     opts: { index?: number; face?: 'up' | 'down'; pos?: { x: number; y: number } },
   ) => {
+    if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
     const from = detach(s, ids, loc);
     for (const id of ids) {
       const c = s.cards[id];
@@ -947,6 +1028,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     }
     case 'gather': {
       const to = getZone(s, action.to);
+      if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
       const zones =
         action.zones === 'all' ? s.zoneOrder.filter((z) => z !== to.id) : action.zones.filter((z) => z !== to.id);
       // gather-by-deck: with `deck`, only that deck's cards are gathered, turned and un-revealed
@@ -1071,7 +1153,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     // ----------------------------------------------------------------- zones
     case 'zoneAdd': {
       const z = addZone(s, action);
-      log(s, now, actor, `${who} added ${z.name}`, 'system');
+      const a = areasOf(s, z)[0];
+      log(s, now, actor, `${who} added ${z.name}${a ? ` to ${a.name}` : ''}`, 'system');
       break;
     }
     case 'zoneUpdate': {
@@ -1080,6 +1163,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       // per-player-zones: an edit applies to every copy
       for (const z of copiesOf(s, target)) {
       if (action.name) z.name = action.name;
+      if (action.layout === 'counters' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a counter zone`);
       if (action.layout) {
         z.layout = action.layout;
         z.pos = {};
@@ -1102,6 +1186,18 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'zoneMove': {
       const picked = getZone(s, action.zone);
       if (picked.kind === 'hand') fail('HAND_ZONE', 'Hands are not arranged on the board');
+      if (action.area) {
+        const a = s.areas.find((x) => x.id === action.area) ?? fail('NO_AREA', 'That area is gone');
+        const slot = slotOf(picked);
+        const from = a.slots.indexOf(slot);
+        if (from < 0) fail('NOT_IN_AREA', `${picked.name} is not in ${a.name}`);
+        const to = Math.min(action.index, a.slots.length - 1);
+        if (from === to) break;
+        a.slots.splice(from, 1);
+        a.slots.splice(to, 0, slot);
+        log(s, now, actor, `${who} moved ${picked.name} in ${a.name}`, 'system');
+        break;
+      }
       // slots: shared zones and each per-player group once (as its first copy)
       const slotIds = boardSlots(s.zoneOrder.map((id) => s.zones[id])).map((x) => x.id);
       const z = s.zones[slotIds.find((id) => s.zones[id].id === picked.id || (picked.group && s.zones[id].group === picked.group))!];
@@ -1135,12 +1231,105 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       for (const c of all) delete s.zones[c.id];
       s.zoneOrder = s.zoneOrder.filter((x) => s.zones[x]);
+      if (z.layout === 'counters') s.counters = s.counters.filter((c) => c.zone !== z.id);
+      pruneAreaRefs(s);
       log(s, now, actor, `${who} removed ${z.name}`, 'system');
+      break;
+    }
+    // ----------------------------------------------------------------- areas
+    case 'areaAdd': {
+      const a: Area = { id: nextId(s, 'a'), name: action.name, slots: [] };
+      s.areas.push(a);
+      log(s, now, actor, `${who} added the area ${a.name}`, 'system');
+      break;
+    }
+    case 'areaUpdate': {
+      const a = getArea(s, action.area);
+      const old = a.name;
+      a.name = action.name;
+      log(s, now, actor, `${who} renamed ${old} to ${a.name}`, 'system');
+      break;
+    }
+    case 'areaRemove': {
+      const a = getArea(s, action.area);
+      if (s.areas.length === 1) fail('LAST_AREA', 'A table needs at least one area');
+      s.areas = s.areas.filter((x) => x !== a);
+      // zones only shown in the removed area move to the first area, so nothing is lost
+      for (const slot of a.slots) if (!s.areas.some((x) => x.slots.includes(slot))) s.areas[0].slots.push(slot);
+      delete s.areaLocks[a.id];
+      log(s, now, actor, `${who} removed the area ${a.name}`, 'system');
+      break;
+    }
+    case 'areaMove': {
+      const a = getArea(s, action.area);
+      const from = s.areas.indexOf(a);
+      const to = Math.min(action.index, s.areas.length - 1);
+      if (from === to) break;
+      s.areas.splice(from, 1);
+      s.areas.splice(to, 0, a);
+      log(s, now, actor, `${who} moved the area ${a.name}`, 'system');
+      break;
+    }
+    case 'areaEdit': {
+      const a = getArea(s, action.area);
+      const holder = s.areaLocks[a.id];
+      if (action.on) {
+        if (holder === actor) break;
+        if (holder) fail('AREA_LOCKED', `${playerName(s, holder)} is editing ${a.name}`);
+        s.areaLocks[a.id] = actor!;
+        log(s, now, actor, `${who} is editing ${a.name}`, 'system');
+      } else {
+        if (holder !== actor) break;
+        delete s.areaLocks[a.id];
+        log(s, now, actor, `${who} finished editing ${a.name}`, 'system');
+      }
+      break;
+    }
+    case 'slotAdd': {
+      const a = getArea(s, action.area);
+      const z = getZone(s, action.zone);
+      if (z.kind === 'hand') fail('HAND_ZONE', 'Hands are not arranged on the board');
+      const slot = slotOf(z);
+      if (a.slots.includes(slot)) fail('IN_AREA', `${z.name} is already in ${a.name}`);
+      a.slots.push(slot);
+      log(s, now, actor, `${who} added ${z.name} to ${a.name}`, 'system');
+      break;
+    }
+    case 'slotRemove': {
+      const a = getArea(s, action.area);
+      const z = getZone(s, action.zone);
+      const slot = slotOf(z);
+      if (!a.slots.includes(slot)) break;
+      if (!s.areas.some((x) => x !== a && x.slots.includes(slot))) fail('LAST_AREA', `${z.name} is only in ${a.name}: remove the zone instead`);
+      a.slots = a.slots.filter((x) => x !== slot);
+      log(s, now, actor, `${who} removed ${z.name} from ${a.name}`, 'system');
+      break;
+    }
+    // ----------------------------------------------------------------- Show
+    case 'view': {
+      const z = getZone(s, action.zone);
+      if (z.layout === 'counters') fail('NOTHING_HIDDEN', 'There is nothing hidden there');
+      if (zoneOwner(s, z) === actor && z.kind === 'hand') fail('OWN_HAND', 'That is your own hand');
+      if (s.views.some((v) => v.player === actor && v.zone === z.id)) break;
+      s.views.push({ player: actor!, zone: z.id, at: now });
+      log(s, now, actor, `${who} is viewing ${zoneLabel(s, z)}`, 'action');
+      break;
+    }
+    case 'unview': {
+      const mine = s.views.filter((v) => v.player === actor && (!action.zone || v.zone === action.zone));
+      if (!mine.length) break;
+      s.views = s.views.filter((v) => !mine.includes(v));
+      for (const v of mine) if (s.zones[v.zone]) log(s, now, actor, `${who} stopped viewing ${zoneLabel(s, s.zones[v.zone])}`, 'action');
       break;
     }
     // ------------------------------------------------------- counters/notes
     case 'counterAdd': {
-      const c = { id: nextId(s, 'c'), label: action.label, value: action.value ?? 0 };
+      const c: Counter = { id: nextId(s, 'c'), label: action.label, value: action.value ?? 0 };
+      if (action.zone) {
+        const z = getZone(s, action.zone);
+        if (z.layout !== 'counters') fail('NOT_COUNTER_ZONE', `${z.name} is not a counter zone`);
+        c.zone = z.id;
+      }
       s.counters.push(c);
       log(s, now, actor, `${who} added counter ${c.label}: ${c.value}`, 'action');
       break;
@@ -1326,6 +1515,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.counters = [];
       s.requests = [];
       s.seeRequests = [];
+      s.views = [];
+      s.areaLocks = {};
+      s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
         const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
@@ -1377,7 +1569,18 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         }
       }
       for (const [slot, pool] of Object.entries(pools)) s.zones[deckOf[slot].homeZoneId].cards.push(...pool);
-      for (const c of plan.counters) s.counters.push({ id: nextId(s, 'c'), label: c.label, value: c.value });
+      if (plan.areas?.length) {
+        // areas: the setup's areas in order, each listing its zones (a zone may be in several)
+        s.areas[0].slots = (plan.areas[0].zones ?? []).map((k) => zoneOf[k]).filter(Boolean);
+        for (const pa of plan.areas.slice(1)) s.areas.push({ id: nextId(s, 'a'), name: pa.name, slots: pa.zones.map((k) => zoneOf[k]).filter(Boolean) });
+        const shown = new Set(s.areas.flatMap((a) => a.slots));
+        for (const slot of Object.values(zoneOf)) if (!shown.has(slot)) s.areas[0].slots.push(slot);
+      }
+      for (const c of plan.counters) {
+        const counter: Counter = { id: nextId(s, 'c'), label: c.label, value: c.value };
+        if (c.zone && zoneOf[c.zone] && s.zones[zoneOf[c.zone]]?.layout === 'counters') counter.zone = zoneOf[c.zone];
+        s.counters.push(counter);
+      }
       s.lastSetup = { ...setup };
       if (s.mode === 'turn') s.turn.active = seatOfPlayer(s, s.hostId)?.id ?? null;
       log(s, now, actor, `${who} applied ${setup.name}`, 'system');
@@ -1474,6 +1677,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.seatedOrder = s.seatedOrder.filter((x) => x !== pid);
       s.requests = s.requests.filter((r) => r.from !== pid && r.seatId !== seat.id);
       s.seeRequests = s.seeRequests.filter((r) => r.from !== pid && r.seatId !== seat.id);
+      for (const [a, p] of Object.entries(s.areaLocks)) if (p === pid) delete s.areaLocks[a];
+      s.views = s.views.filter((v) => v.player !== pid && s.zones[v.zone]?.seatId !== seat.id);
       for (const c of Object.values(s.cards)) {
         c.shownTo = c.shownTo.filter((x) => x !== pid);
         c.peekedBy = c.peekedBy.filter((x) => x !== pid);
@@ -1591,6 +1796,9 @@ export class TableEngine {
     // an undo must not bring back a request that has been answered, cancelled or has expired since
     restored.requests = structuredClone(cur.requests);
     restored.seeRequests = structuredClone(cur.seeRequests ?? []);
+    // area locks and Show views are not undone; areas come back with the zones they show
+    restored.areaLocks = structuredClone(cur.areaLocks ?? {});
+    restored.views = structuredClone(cur.views ?? []).filter((v) => restored.zones[v.zone]);
     // Membership may not be rolled back by an undo (it cannot have changed: any seat change clears undo).
     log(restored, ctx.now, actor, `${playerName(restored, actor)} undid their last action`, 'action', undefined, true);
     const touched = new Set([...Object.keys(cur.cards), ...Object.keys(restored.cards)]);

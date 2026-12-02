@@ -231,6 +231,10 @@ export class Viewer {
       canUndo: undoMs > 0,
       undoMsLeft: undoMs,
       lastSetup: s.lastSetup ?? null,
+      areas: s.areas,
+      areaLocks: s.areaLocks,
+      // Show: everyone sees who is looking at which zone (never the cards themselves)
+      views: s.views.map((v) => ({ player: v.player, zone: v.zone, at: v.at })),
     };
   }
 

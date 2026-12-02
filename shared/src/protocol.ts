@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ActionSchema, type Counter, type LogEntry, type Participant, type TableMode, type TableSettings, type ZoneKind, type ZoneLayout, type ZoneWidth } from './table.js';
+import { ActionSchema, type Area, type ZoneViewing, type Counter, type LogEntry, type Participant, type TableMode, type TableSettings, type ZoneKind, type ZoneLayout, type ZoneWidth } from './table.js';
 import type { CardDef } from './cards.js';
 
 export const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -147,6 +147,12 @@ export interface TableView {
   undoMsLeft: number;
   /** The setup last applied here (table-setups: Play again); null when none. */
   lastSetup: { id: string; versionId: string; name: string; slots?: Record<string, string> } | null;
+  /** Areas in tab order; slots are shared zone ids or per-player group ids. */
+  areas: Area[];
+  /** area id -> player editing it. */
+  areaLocks: Record<string, string>;
+  /** Show: who is privately looking at which zone. Everyone gets the full list. */
+  views: ZoneViewing[];
 }
 
 export type AnimView =

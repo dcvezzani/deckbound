@@ -34,7 +34,7 @@ export const SetupZoneSchema = z.object({
   key,
   /** For per-seat zones, `{name}` is replaced by the player's name. */
   name: label,
-  layout: z.enum(['pile', 'spread', 'column', 'free']),
+  layout: z.enum(['pile', 'spread', 'column', 'free', 'counters']),
   width: z.enum(['fit', 'half', 'full']).optional(),
   newRow: z.boolean().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -99,7 +99,9 @@ export interface Plan {
   deals: PlanDeal[];
   /** Fixed deal: exact cards, placed in this order (the slot's other cards go home, unshuffled). */
   fixed?: { slot: string; defId: string; copyNo: number; to: PlanTarget; faceUp: boolean }[];
-  counters: { label: string; value: number }[];
+  counters: { label: string; value: number; zone?: string }[];
+  /** Areas in tab order, each listing zone keys; missing = one area with every zone. */
+  areas?: { name: string; zones: string[] }[];
 }
 
 export type ExpandResult = { ok: true; plan: Plan } | { ok: false; code: string; message: string };

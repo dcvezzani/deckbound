@@ -33,7 +33,10 @@ export async function tableWith(srv: TestServer, host: Client, others: Client[],
   const { tableId } = await host.req({ t: 'table.create', name: 'Test table', ...opts });
   await host.req({ t: 'table.join', tableId });
   for (const o of others) await o.req({ t: 'table.join', tableId, ...(opts.password ? { password: opts.password } : {}) });
-  if (deck) srv.app.tables.get(tableId)!.apply({ type: 'loadDeck', deck }, null);
+  const room = srv.app.tables.get(tableId)!;
+  if (deck) room.apply({ type: 'loadDeck', deck }, null);
+  // areas: zone edits need the area's lock; the host holds the first area's lock in these tests
+  room.apply({ type: 'areaEdit', area: room.state.areas[0].id, on: true }, host.id);
   await new Promise((r) => setTimeout(r, 50));
   return tableId as string;
 }

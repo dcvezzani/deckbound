@@ -26,6 +26,8 @@ export function zoneOwner(state: TableState, zone: Zone): string | null {
 export function canSee(state: TableState, viewer: string | null, card: CardInst, zone: Zone): boolean {
   if (card.shownTo.includes('*')) return true;
   if (viewer && (card.shownTo.includes(viewer) || card.peekedBy.includes(viewer))) return true;
+  // Show: a player looking at a hand or a zone's hidden cards sees them while the view lasts
+  if (viewer && state.views?.some((v) => v.player === viewer && v.zone === zone.id)) return true;
   if (zone.kind === 'hand') return viewer !== null && zoneOwner(state, zone) === viewer;
   return card.faceUp;
 }
@@ -69,4 +71,9 @@ export function playerName(state: TableState, playerId: string | null | undefine
 export function participants(state: TableState): string[] {
   const ids = state.seats.map((s) => s.playerId).filter((p): p is string => !!p);
   return ids.concat(state.spectators.map((s) => s.playerId));
+}
+
+/** The area slot a zone occupies: its own id, or its per-player group. */
+export function slotOf(zone: { id: string; kind: string; group?: string }): string {
+  return zone.kind === 'player' && zone.group ? zone.group : zone.id;
 }

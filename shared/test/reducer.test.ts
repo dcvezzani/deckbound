@@ -83,11 +83,11 @@ describe('move, flip, reorder, pass, gather, counters, zones (2.2)', () => {
     s = run(s, { type: 'counterRemove', counter: c.id }, ALEX.playerId).state;
     expect(s.counters).toHaveLength(0);
   });
-  it('adds, updates and removes zones (host only); non-empty removal needs a destination', () => {
+  it('adds, updates and removes zones (area editor only); non-empty removal needs a destination', () => {
     const { eng, deckZone } = setup();
     let s = run(eng.state, { type: 'zoneAdd', name: 'Discard 2', layout: 'pile' }, ALEX.playerId).state;
     const z = zoneByName(s, 'Discard 2');
-    expect(() => run(s, { type: 'zoneAdd', name: 'X', layout: 'pile' }, SAM.playerId)).toThrow(/host/);
+    expect(() => run(s, { type: 'zoneAdd', name: 'X', layout: 'pile' }, SAM.playerId)).toThrow(/Alex is editing Main/);
     s = run(s, { type: 'zoneUpdate', zone: z.id, name: 'Graveyard', color: '#123456' }, ALEX.playerId).state;
     expect(s.zones[z.id].name).toBe('Graveyard');
     s = run(s, { type: 'move', cards: top(s, deckZone), to: z.id }, ALEX.playerId).state;
