@@ -175,7 +175,7 @@ export function installGestures(hooks: GestureHooks): () => void {
         startScrub(p);
       } else if (z.layout === 'pile' && along) {
         // sliding along a pile fans it out in place, and the fan stays open
-        useDeck.setState({ openPile: z.id });
+        useDeck.setState({ openPile: z.id, openPileAt: { x: p.x0, y: p.y0 } });
         p.mode = 'scrub';
         startScrub(p);
       } else if (canHandle(v, z)) startDrag(p, x, y);
@@ -311,7 +311,9 @@ function cardAt(zEl: HTMLElement, x: number, y: number): HTMLElement | null {
 }
 
 function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
-  const zEl = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(p.zone)}"]`);
+  const zEl =
+    document.querySelector<HTMLElement>(`.dk-fan[data-z="${CSS.escape(p.zone)}"]`) ??
+    document.querySelector<HTMLElement>(`[data-z="${CSS.escape(p.zone)}"]`);
   const el = zEl && cardAt(zEl, x, y);
   if (!el || !zEl) return;
   const h = el.dataset.h!;
@@ -465,6 +467,13 @@ export function lensMove(x: number) {
   const idx = centers.filter((c) => c < rel).length;
   if (idx !== lensIdx) vibrate();
   lensIdx = idx;
+  // floating-fans: the card under the finger shows large in the loupe, as when scrubbing to view
+  let near = -1;
+  centers.forEach((c, i) => {
+    if (near < 0 || Math.abs(c - rel) < Math.abs(centers[near] - rel)) near = i;
+  });
+  const h = near >= 0 ? items[near].querySelector<HTMLElement>('[data-h]')?.dataset.h : undefined;
+  if (h && useDeck.getState().loupe !== h) useDeck.setState({ loupe: h });
   const gap = Math.max(14, Math.min(34, step));
   items.forEach((el, i) => {
     const c = centers[i] + (i < idx ? -gap / 2 : gap / 2);
@@ -493,7 +502,7 @@ async function endDrag(drop: boolean) {
   scrolling = 0;
   cancelAnimationFrame(raf);
   document.body.classList.remove('dk-dragging');
-  useDeck.setState({ drag: null, lens: null, map: null });
+  useDeck.setState({ drag: null, lens: null, map: null, loupe: null });
   const v = view();
   if (!d || !drop || !d.hover || !v) return;
   const [k, id] = splitKey(d.hover);

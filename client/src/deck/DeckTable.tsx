@@ -362,6 +362,7 @@ export function DeckTable({ view }: { view: TableView }) {
       <Ghost view={view} />
       <Loupe view={view} />
       <Lens view={view} />
+      <PileFan view={view} />
       <AreaMap view={view} seat={seen} />
       <DeckSheets view={view} seat={seen} areaId={area?.id ?? ''} />
       {oldSheet?.kind === 'settings' && (
@@ -621,15 +622,9 @@ function ZoneBox({
   owned?: boolean;
 }) {
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
-  const fanned = useDeck((s) => s.openPile === zone.id) && zone.layout === 'pile' && zone.cards.length > 0;
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
   let body: ReactNode;
-  if (fanned) {
-    // the pile fanned out in place, bottom to top, handled like a spread until a press elsewhere
-    body = (
-      <CardRowView view={view} zone={zone} cards={pileDisplay(zone.cards)} testId={`fan-${zone.name}`} />
-    );
-  } else if (zone.layout === 'pile') {
+  if (zone.layout === 'pile') {
     const top = zone.cards[0];
     body = (
       <div className={`dk-pile${zone.cards.length > 1 ? ' stack' : ''}`} data-testid={`pile-${zone.name}`}>
@@ -666,7 +661,7 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${fanned ? ' fanned' : ''}${owned ? ' owned' : ''}`}
+      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${owned ? ' owned' : ''}`}
       style={
         owned
           ? ({ ['--owner' as string]: view.seats.find((x) => x.id === zone.seatId)?.color } as CSSProperties)
@@ -679,13 +674,7 @@ function ZoneBox({
       <div className="dk-zh">
         <b>{title}</b>
         {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
-        {fanned && <small className="dk-fan-note">bottom → top</small>}
         <Watchers view={view} zone={zone.id} />
-        {fanned && (
-          <button className="dk-mini" onClick={() => closePile()}>
-            Done
-          </button>
-        )}
         {edit && <EditControls zone={zone} edit={edit} />}
       </div>
       {body}
@@ -839,6 +828,42 @@ function Loupe({ view }: { view: TableView }) {
   );
 }
 
+/** Where a floating row opens: under the point, kept on screen (shared by the pile fan and the drop lens). */
+function floatingBox(at: { x: number; y: number } | null) {
+  const w = Math.min(window.innerWidth * 0.94, 760);
+  return at
+    ? {
+        left: Math.max(8, Math.min(window.innerWidth - w - 8, at.x - w / 2)),
+        top: Math.max(8, Math.min(window.innerHeight - 210, at.y - 110)),
+        width: w,
+      }
+    : undefined;
+}
+
+/**
+ * A pile's fan: its cards bottom to top as a row floating over the zones around it, under the finger, like the drop
+ * lens. The pile stays where it is; the fan is handled like a spread until a press elsewhere or Done.
+ */
+function PileFan({ view }: { view: TableView }) {
+  const id = useDeck((s) => s.openPile);
+  const at = useDeck((s) => s.openPileAt);
+  const dragging = useDeck((s) => !!s.drag);
+  const z = id ? view.zones.find((x) => x.id === id && x.layout === 'pile') : undefined;
+  if (!z || !z.cards.length || dragging) return null;
+  return (
+    <div className="dk-fan" data-z={z.id} style={floatingBox(at)} role="region" aria-label={`${zoneTitle(view, z)}, fanned out`}>
+      <div className="dk-lh">
+        <b>{zoneTitle(view, z)}</b>
+        <small>bottom ← → top</small>
+        <button className="dk-mini" onClick={() => closePile()}>
+          Done
+        </button>
+      </div>
+      <CardRowView view={view} zone={z} cards={pileDisplay(z.cards)} testId={`fan-${z.name}`} />
+    </div>
+  );
+}
+
 function Lens({ view }: { view: TableView }) {
   const id = useDeck((s) => s.lens);
   const drag = useDeck((s) => s.drag);
@@ -851,14 +876,7 @@ function Lens({ view }: { view: TableView }) {
   const rest = z.cards.filter((c) => !drag.hs.includes(c.h));
   const shown = z.layout === 'pile' ? pileDisplay(rest) : rest;
   // the lens opens with its row of cards under the finger, kept on screen
-  const w = Math.min(window.innerWidth * 0.94, 760);
-  const pos = at
-    ? {
-        left: Math.max(8, Math.min(window.innerWidth - w - 8, at.x - w / 2)),
-        top: Math.max(8, Math.min(window.innerHeight - 210, at.y - 110)),
-        width: w,
-      }
-    : undefined;
+  const pos = floatingBox(at);
   return (
     <div className="dk-lens" style={pos} data-t={`lens:${z.id}`} aria-label={`Choose where in ${z.name}`}>
       <div className="dk-lh">
@@ -1019,7 +1037,12 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           {z.cards.length > 0 && (
             <button
               onClick={() => {
-                useDeck.setState({ openPile: z.id, sel: { zone: z.id, hs: z.cards.map((c) => c.h) } });
+                const r = document.querySelector(`[data-z="${CSS.escape(z.id)}"]`)?.getBoundingClientRect();
+                useDeck.setState({
+                  openPile: z.id,
+                  openPileAt: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
+                  sel: { zone: z.id, hs: z.cards.map((c) => c.h) },
+                });
                 onClose();
               }}
             >

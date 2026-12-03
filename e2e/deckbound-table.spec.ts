@@ -71,6 +71,8 @@ test('drag + hold opens a lens to choose the spot; Show reveals a hand to the vi
     700,
     async () => {
       await expect(alex.getByLabel('Choose where in Discard')).toBeVisible();
+    // the card under the finger shows large, as when scrubbing to view
+    await expect(alex.getByTestId('loupe')).toBeVisible();
       const row = (await alex.locator('.dk-lens-row').boundingBox())!;
       await alex.mouse.move(row.x + 4, row.y + 60, { steps: 4 });
     },
@@ -336,14 +338,18 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('4');
   await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(4);
 
-  // slide along the pile: it fans out bottom to top and stays open after lifting
+  // slide along the pile: it fans out bottom to top, floating over the zones around it, and stays open after lifting
   const top = await center(alex, alex.getByTestId('pile-Discard').locator('[data-h]'));
+  const tableBefore = await alex.getByRole('region', { name: 'Table' }).boundingBox();
   await alex.mouse.move(top.x, top.y);
   await alex.mouse.down();
   await alex.mouse.move(top.x + 40, top.y + 2, { steps: 6 });
   await alex.mouse.up();
   const fan = alex.getByTestId('fan-Discard').locator('[data-h]');
   await expect(fan).toHaveCount(4);
+  // no zone moved: the fan floats
+  expect(await alex.getByRole('region', { name: 'Table' }).boundingBox()).toEqual(tableBefore);
+  await expect(alex.getByTestId('pile-Discard')).toBeVisible();
   // flip the third card from the top (second from the left) from the fan
   const third = fan.nth(1);
   await expect(third).not.toHaveAttribute('aria-label', 'Face-down card');
@@ -354,7 +360,7 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await expect(fan.nth(0)).not.toHaveAttribute('aria-label', 'Face-down card');
   await expect(fan.nth(2)).not.toHaveAttribute('aria-label', 'Face-down card');
   // a press elsewhere folds it back
-  await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await alex.getByRole('button', { name: 'Main', exact: true }).click();
   await expect(alex.getByTestId('fan-Discard')).toHaveCount(0);
 
   // Flip top card turns over only the top card
