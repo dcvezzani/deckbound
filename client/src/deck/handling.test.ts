@@ -49,3 +49,64 @@ describe('fisheye', () => {
     expect(fisheyeScale(300)).toBe(1);
   });
 });
+
+import {
+  fanRows,
+  loupePlacement,
+  readFullViewMode,
+  saveFullViewMode,
+  stepIndex,
+  telescopeRole,
+} from './handling';
+
+describe('telescoping', () => {
+  it('shows the focus whole, its three neighbours on each side wide, and the rest compressed', () => {
+    expect(telescopeRole(10, 10)).toBe('focus');
+    expect(telescopeRole(7, 10)).toBe('near');
+    expect(telescopeRole(13, 10)).toBe('near');
+    expect(telescopeRole(6, 10)).toBe('far');
+    expect(telescopeRole(3, null)).toBe('far');
+  });
+});
+
+describe('fan rows', () => {
+  it('keeps up to 20 cards in one row and wraps more into rows of 13', () => {
+    expect(fanRows(Array.from({ length: 20 }, (_, i) => i))).toHaveLength(1);
+    const rows = fanRows(Array.from({ length: 52 }, (_, i) => i));
+    expect(rows.map((r) => r.length)).toEqual([13, 13, 13, 13]);
+    expect(rows[1][0]).toBe(13);
+    expect(fanRows(Array.from({ length: 30 }, (_, i) => i)).map((r) => r.length)).toEqual([13, 13, 4]);
+  });
+});
+
+describe('large card placement', () => {
+  it('goes on the side with more room and shrinks to fit', () => {
+    const nearTop = loupePlacement({ top: 120, bottom: 260 }, 800);
+    expect(nearTop.top).toBeGreaterThanOrEqual(260);
+    expect(nearTop.width).toBe(150);
+    const nearBottom = loupePlacement({ top: 600, bottom: 700 }, 800);
+    expect(nearBottom.top + nearBottom.width * 1.4).toBeLessThanOrEqual(600);
+    const tight = loupePlacement({ top: 100, bottom: 700 }, 800);
+    expect(tight.width).toBeLessThan(150);
+  });
+});
+
+describe('full view', () => {
+  it('steps through a zone and stops at its ends', () => {
+    expect(stepIndex(1, 5, 1)).toBe(2);
+    expect(stepIndex(4, 5, 1)).toBe(4);
+    expect(stepIndex(0, 5, -1)).toBe(0);
+  });
+  it('remembers the mode on this device, defaulting to the whole card', () => {
+    localStorage.clear();
+    expect(readFullViewMode()).toBe('card');
+    saveFullViewMode('details');
+    expect(readFullViewMode()).toBe('details');
+    const orig = Storage.prototype.getItem;
+    Storage.prototype.getItem = () => {
+      throw new Error('blocked');
+    };
+    expect(readFullViewMode()).toBe('card');
+    Storage.prototype.getItem = orig;
+  });
+});

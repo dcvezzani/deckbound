@@ -50,6 +50,12 @@ interface DeckUI {
   map: 'tap' | 'drag' | null;
   /** The card shown large while scrubbing. */
   loupe: string | null;
+  /** Where the large card goes: above or below the scrubbed cards, sized to the room there. */
+  loupeBox: { top: number; width: number } | null;
+  /** Telescoping focus: the card the cards of its row spread around; it stays after the finger lifts. */
+  focus: { zone: string; h: string } | null;
+  /** While cards are selected: scrubbing paints the selection (on) or only telescopes and magnifies (off). */
+  paint: boolean;
   sheet: DeckSheet | null;
   toasts: Toast[];
   setSheet(s: DeckSheet | null): void;
@@ -70,6 +76,9 @@ export const useDeck = create<DeckUI>((set, get) => ({
   openPileAt: null,
   map: null,
   loupe: null,
+  loupeBox: null,
+  focus: null,
+  paint: true,
   sheet: null,
   toasts: [],
   setSheet: (sheet) => set({ sheet }),
@@ -91,6 +100,9 @@ export function resetDeckUI() {
     openPile: null,
     map: null,
     loupe: null,
+    loupeBox: null,
+    focus: null,
+    paint: true,
     sheet: null,
   });
 }

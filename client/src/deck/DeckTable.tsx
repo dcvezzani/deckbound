@@ -10,8 +10,8 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { closePile, installGestures, lensMove } from './gestures';
-import { pileDisplay } from './handling';
-import { CardInfoSheet } from './CardInfo';
+import { fanRows, pileDisplay, telescopeRole } from './handling';
+import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
 import {
@@ -124,6 +124,10 @@ export function DeckTable({ view }: { view: TableView }) {
   const chipHold = (seat: string) => useDeck.getState().setSheet({ kind: 'turn', seat });
 
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
+  const selecting = st.sel.hs.length > 0;
+  useEffect(() => {
+    if (selecting) setDrawer(null);
+  }, [selecting]);
   const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
   const seenHand = viewingOther ? handOf(view, seen) : undefined;
   const sel = st.sel;
@@ -288,6 +292,30 @@ export function DeckTable({ view }: { view: TableView }) {
         )}
       </div>
 
+      {myHand && !view.me.spectator ? (
+        <section
+          className={`dk-dock dk-px${st.drag?.hover === `zone:${myHand.id}` ? ' hot' : ''}`}
+          data-z={myHand.id}
+          data-t={`zone:${myHand.id}`}
+          aria-label="Your hand"
+        >
+          <div className="dk-zh">
+            <b>{viewingOther ? `Your hand (viewing ${seatName(view, seen)})` : 'Your hand'}</b>
+            <span>{myHand.cards.length}</span>
+            <Watchers view={view} zone={myHand.id} />
+            {viewingOther && (
+              <button className="dk-mini" onClick={() => useDeck.setState({ viewSeat: null })}>
+                Back to your view
+              </button>
+            )}
+          </div>
+          <CardRowView view={view} zone={myHand} />
+        </section>
+      ) : (
+        view.me.spectator && <div className="dk-banner dk-px">You are watching. Hands stay hidden.</div>
+      )}
+
+      {/* the selection toolbar takes the bottom tabs' place at the same height, so nothing moves */}
       {selected.length > 0 ? (
         <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection">
           <b data-testid="selection-count">{selected.length} selected</b>
@@ -312,53 +340,37 @@ export function DeckTable({ view }: { view: TableView }) {
           {selected.length === 1 && (
             <button onClick={() => st.setSheet({ kind: 'cardInfo', h: selected[0].h })}>Info</button>
           )}
+          <button
+            aria-pressed={st.paint}
+            title="Scrubbing paints the selection while on; while off it only looks, so you can tap a card"
+            onClick={() => useDeck.setState({ paint: !st.paint })}
+          >
+            Paint {st.paint ? 'on' : 'off'}
+          </button>
           <button onClick={() => st.clearSel()}>Clear</button>
         </div>
-      ) : null}
-
-      {myHand && !view.me.spectator ? (
-        <section
-          className={`dk-dock dk-px${st.drag?.hover === `zone:${myHand.id}` ? ' hot' : ''}`}
-          data-z={myHand.id}
-          data-t={`zone:${myHand.id}`}
-          aria-label="Your hand"
-        >
-          <div className="dk-zh">
-            <b>{viewingOther ? `Your hand (viewing ${seatName(view, seen)})` : 'Your hand'}</b>
-            <span>{myHand.cards.length}</span>
-            <Watchers view={view} zone={myHand.id} />
-            {viewingOther && (
-              <button className="dk-mini" onClick={() => useDeck.setState({ viewSeat: null })}>
-                Back to your view
-              </button>
-            )}
-          </div>
-          <CardRowView view={view} zone={myHand} />
-        </section>
       ) : (
-        view.me.spectator && <div className="dk-banner dk-px">You are watching. Hands stay hidden.</div>
+        <nav className="dk-nav dk-px" aria-label="Panels">
+          {(
+            [
+              ['room', 'Room'],
+              ['lobby', 'Lobby'],
+              ['log', 'Log'],
+              ['notes', 'Notes'],
+              ['info', 'Info'],
+            ] as const
+          ).map(([tab, label]) => (
+            <button
+              key={tab}
+              aria-pressed={drawer === tab}
+              onClick={() => setDrawer(drawer === tab ? null : tab)}
+            >
+              {label}
+              <Unread view={view} tab={tab} />
+            </button>
+          ))}
+        </nav>
       )}
-
-      <nav className="dk-nav dk-px" aria-label="Panels">
-        {(
-          [
-            ['room', 'Room'],
-            ['lobby', 'Lobby'],
-            ['log', 'Log'],
-            ['notes', 'Notes'],
-            ['info', 'Info'],
-          ] as const
-        ).map(([tab, label]) => (
-          <button
-            key={tab}
-            aria-pressed={drawer === tab}
-            onClick={() => setDrawer(drawer === tab ? null : tab)}
-          >
-            {label}
-            <Unread view={view} tab={tab} />
-          </button>
-        ))}
-      </nav>
 
       {drawer && <Drawer view={view} tab={drawer} onClose={() => setDrawer(null)} />}
       <DragAids boardRef={boardRef} />
@@ -526,6 +538,9 @@ function CardRowView({
   testId?: string;
 }) {
   const list = cards ?? zone.cards;
+  // telescoping: the card in focus shows whole, its neighbours wide, the rest compressed
+  const focus = useDeck((st) => (st.focus?.zone === zone.id ? st.focus.h : null));
+  const focusIdx = focus ? list.findIndex((c) => c.h === focus) : -1;
   if (!list.length)
     return (
       <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
@@ -533,9 +548,12 @@ function CardRowView({
       </div>
     );
   return (
-    <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
-      {list.map((c) => (
-        <div className="dk-slot" key={c.h}>
+    <div
+      className={`dk-row${focusIdx >= 0 ? ' telescoped' : ''}`}
+      data-testid={testId ?? rowTestId(view, zone)}
+    >
+      {list.map((c, i) => (
+        <div className={`dk-slot ${telescopeRole(i, focusIdx >= 0 ? focusIdx : null)}`} key={c.h}>
           <Card view={view} card={c} />
         </div>
       ))}
@@ -860,10 +878,16 @@ function Ghost({ view }: { view: TableView }) {
 
 function Loupe({ view }: { view: TableView }) {
   const h = useDeck((s) => s.loupe);
+  const box = useDeck((s) => s.loupeBox);
   const c = h ? findCard(view, h)?.card : null;
   if (!c) return null;
   return (
-    <div className="dk-loupe" aria-hidden data-testid="loupe">
+    <div
+      className="dk-loupe"
+      aria-hidden
+      data-testid="loupe"
+      style={box ? ({ top: box.top, ['--card-w' as string]: `${box.width}px` } as CSSProperties) : undefined}
+    >
       <CardFace card={c} decks={view.decks} large upright />
     </div>
   );
@@ -906,7 +930,12 @@ function PileFan({ view }: { view: TableView }) {
           Done
         </button>
       </div>
-      <CardRowView view={view} zone={z} cards={pileDisplay(z.cards)} testId={`fan-${z.name}`} />
+      {/* a big pile wraps into rows of up to 13, read left to right, top to bottom */}
+      <div data-testid={`fan-${z.name}`} className="dk-fan-rows">
+        {fanRows(pileDisplay(z.cards)).map((row, i) => (
+          <CardRowView key={i} view={view} zone={z} cards={row} testId={`fan-${z.name}-row`} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -1024,7 +1053,7 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
     case 'deal':
       return <DealSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'cardInfo':
-      return <CardInfoSheet view={view} h={sheet.h} onClose={close} />;
+      return <FullView view={view} h={sheet.h} onClose={close} />;
     case 'newArea':
       return <NewAreaSheet onClose={close} />;
     case 'renameArea':
@@ -1098,6 +1127,12 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           )}
           {z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flip', cards: [z.cards[0].h] })}>Flip top card</button>
+          )}
+          {z.cards.length > 0 && (
+            <button onClick={() => run({ type: 'flipZone', zone: z.id, face: 'down' })}>All face down</button>
+          )}
+          {z.cards.length > 0 && (
+            <button onClick={() => run({ type: 'flipZone', zone: z.id, face: 'up' })}>All face up</button>
           )}
           {z.cards[0] && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>

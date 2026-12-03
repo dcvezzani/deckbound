@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
-import { Sheet } from '../components/ui';
 import { MetaList } from '../pages/DeckEditor';
 import { seatName } from './store';
+import { readFullViewMode, saveFullViewMode, stepIndex } from './handling';
 
 export interface CardInfoModel {
   card: CardView;
@@ -52,54 +52,128 @@ export function cardInfoModel(view: TableView, h: string): CardInfoModel | null 
   return null;
 }
 
-/** Card info: the card large and upright with everything its deck's author gave it, or only its back and place when hidden. */
-export function CardInfoSheet({ view, h, onClose }: { view: TableView; h: string; onClose: () => void }) {
-  const [full, setFull] = useState(false);
-  const m = cardInfoModel(view, h);
+/**
+ * Full view: one card at a time, either the whole card filling the screen or a small thumbnail with its details;
+ * swipe (or the arrows) to move through the cards of the same zone. The mode last used is remembered on this device.
+ */
+export function FullView({ view, h, onClose }: { view: TableView; h: string; onClose: () => void }) {
+  const [mode, setModeState] = useState<'card' | 'details'>(readFullViewMode);
+  const [cur, setCur] = useState(h);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const m = cardInfoModel(view, cur);
+  const cards = m?.zone.cards ?? [];
+  const i = m ? cards.findIndex((c) => c.h === cur) : -1;
+  const setMode = (v: 'card' | 'details') => {
+    setModeState(v);
+    saveFullViewMode(v);
+  };
+  const step = (dir: 1 | -1) => {
+    if (i < 0) return;
+    const j = stepIndex(i, cards.length, dir);
+    if (j !== i) setCur(cards[j].h);
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') step(1);
+      else if (e.key === 'ArrowLeft') step(-1);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
+  // the card left its zone (or the zone went away): close
+  useEffect(() => {
+    if (!m) onClose();
+  }, [m, onClose]);
   if (!m) return null;
-  const big = (
-    <button className="dk-info-card" aria-label="Show the card full screen" onClick={() => setFull(true)}>
-      <CardFace card={m.card} decks={view.decks} large upright />
-    </button>
-  );
+  const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 150) * 2.5) / 3.5));
+  const title = m.def ? m.def.name : 'Face-down card';
   return (
-    <>
-      <Sheet title={m.def ? m.def.name : 'Face-down card'} onClose={onClose} label="Card info">
-        <div className="dk-info" data-testid="card-info">
-          {big}
-          <div className="dk-info-text">
-            {m.def ? (
-              <>
+    <div
+      className="dk-fullview"
+      role="dialog"
+      aria-label="Card full view"
+      onPointerDown={(e) => {
+        // swipes start inside the view, away from the screen edges (the browser's back gesture)
+        if (e.clientX > 16 && e.clientX < window.innerWidth - 16)
+          start.current = { x: e.clientX, y: e.clientY };
+      }}
+      onPointerUp={(e) => {
+        const s0 = start.current;
+        start.current = null;
+        if (!s0) return;
+        const dx = e.clientX - s0.x;
+        const dy = e.clientY - s0.y;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      }}
+    >
+      <div className="dk-fv-top">
+        <div className="dk-fv-modes" role="group" aria-label="Show">
+          <button aria-pressed={mode === 'card'} onClick={() => setMode('card')}>
+            Card
+          </button>
+          <button aria-pressed={mode === 'details'} onClick={() => setMode('details')}>
+            Details
+          </button>
+        </div>
+        <span className="dk-fv-count">
+          {i + 1} of {cards.length}
+        </span>
+        <button className="dk-fv-close" aria-label="Close full view" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      {mode === 'card' ? (
+        <div className="dk-fv-card">
+          <span data-testid="card-full" style={{ ['--card-w' as string]: `${w}px` } as CSSProperties}>
+            <CardFace card={m.card} decks={view.decks} large upright />
+          </span>
+          {m.def ? (
+            <p className="dk-fv-caption">{title}</p>
+          ) : (
+            <p className="dk-fv-caption" data-testid="hidden-info">
+              {m.where}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="dk-fv-details" data-testid="card-info">
+          <div className="dk-fv-head">
+            <button className="dk-fv-thumb" aria-label="Show the whole card" onClick={() => setMode('card')}>
+              <CardFace card={m.card} decks={view.decks} upright />
+            </button>
+            <div>
+              <h2>{title}</h2>
+              {m.def && (
                 <p className="dk-info-copy">
                   <strong data-testid="copy-of">{m.copy}</strong>
                   {m.deckName && <span className="muted"> · from {m.deckName}</span>}
                 </p>
-                {m.def.description && <p className="dk-info-desc">{m.def.description}</p>}
-                <MetaList def={m.def} />
-                <p className="small-text muted">
-                  {m.where}
-                  {m.faceDown && ' · face down'}
-                </p>
-              </>
-            ) : (
-              <p data-testid="hidden-info">{m.where}</p>
-            )}
+              )}
+            </div>
           </div>
+          {m.def ? (
+            <>
+              {m.def.description && <p className="dk-info-desc">{m.def.description}</p>}
+              <MetaList def={m.def} />
+              <p className="small-text muted">
+                {m.where}
+                {m.faceDown && ' · face down'}
+              </p>
+            </>
+          ) : (
+            <p data-testid="hidden-info">{m.where}</p>
+          )}
         </div>
-      </Sheet>
-      {full && <FullCard view={view} card={m.card} onClose={() => setFull(false)} />}
-    </>
-  );
-}
-
-/** The card as large as the screen allows; a tap returns to card info. */
-function FullCard({ view, card, onClose }: { view: TableView; card: CardView; onClose: () => void }) {
-  const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 32) * 2.5) / 3.5));
-  return (
-    <button className="dk-full" aria-label="Back to card info" onClick={onClose} data-testid="card-full">
-      <span style={{ ['--card-w' as string]: `${w}px` } as CSSProperties}>
-        <CardFace card={card} decks={view.decks} large upright />
-      </span>
-    </button>
+      )}
+      <div className="dk-fv-nav">
+        <button aria-label="Previous card" disabled={i <= 0} onClick={() => step(-1)}>
+          ‹
+        </button>
+        <button aria-label="Next card" disabled={i >= cards.length - 1} onClick={() => step(1)}>
+          ›
+        </button>
+      </div>
+    </div>
   );
 }

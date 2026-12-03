@@ -38,3 +38,54 @@ export function fisheyeScale(dist: number, reach = 90): number {
   const t = Math.max(0, 1 - Math.abs(dist) / reach);
   return 1 + 0.45 * t * t * (3 - 2 * t);
 }
+
+/** Telescoping: how a card sits around the card in focus (the focus itself shows whole, its neighbours wide). */
+export function telescopeRole(index: number, focusIndex: number | null, reach = 3): 'focus' | 'near' | 'far' {
+  if (focusIndex === null || focusIndex < 0) return 'far';
+  if (index === focusIndex) return 'focus';
+  return Math.abs(index - focusIndex) <= reach ? 'near' : 'far';
+}
+
+/** A big pile fans out in rows: more than `over` cards wrap into rows of up to `per`. */
+export function fanRows<T>(cards: T[], over = 20, per = 13): T[][] {
+  if (cards.length <= over) return [cards];
+  const rows: T[][] = [];
+  for (let i = 0; i < cards.length; i += per) rows.push(cards.slice(i, i + per));
+  return rows;
+}
+
+/** Where the large card goes: on the side of `rect` with more room, at most `max` wide (cards are 2.5 : 3.5). */
+export function loupePlacement(rect: { top: number; bottom: number }, viewportH: number, max = 150, gap = 8) {
+  const above = rect.top - gap * 2;
+  const below = viewportH - rect.bottom - gap * 2;
+  const room = Math.max(above, below);
+  const width = Math.max(48, Math.min(max, room / 1.4));
+  const h = width * 1.4;
+  const top =
+    above >= below ? Math.max(gap, rect.top - gap - h) : Math.min(viewportH - h - gap, rect.bottom + gap);
+  return { top, width };
+}
+
+/** Full view: the next card in a zone's order (wrapping is not allowed: it stays at the ends). */
+export function stepIndex(i: number, n: number, dir: 1 | -1): number {
+  return Math.max(0, Math.min(n - 1, i + dir));
+}
+
+const FULL_VIEW_KEY = 'deckbound.fullView';
+
+/** The full view mode last used on this device ('card' by default, also when storage is unavailable). */
+export function readFullViewMode(): 'card' | 'details' {
+  try {
+    return localStorage.getItem(FULL_VIEW_KEY) === 'details' ? 'details' : 'card';
+  } catch {
+    return 'card';
+  }
+}
+
+export function saveFullViewMode(mode: 'card' | 'details') {
+  try {
+    localStorage.setItem(FULL_VIEW_KEY, mode);
+  } catch {
+    /* storage unavailable: the choice lasts until the page reloads */
+  }
+}

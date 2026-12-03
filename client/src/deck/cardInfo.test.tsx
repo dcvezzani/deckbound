@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { TableView } from '@vct/shared';
-import { CardInfoSheet, cardInfoModel } from './CardInfo';
+import { FullView, cardInfoModel } from './CardInfo';
 import { isDoubleTap } from './gestures';
 
 afterEach(cleanup);
+// full view opens in the mode last used on this device: these tests read the details
+beforeEach(() => localStorage.setItem('deckbound.fullView', 'details'));
 
 const view = {
   me: { playerId: 'p-alex', seatId: 's1', isHost: true, spectator: false },
@@ -56,9 +58,9 @@ const view = {
 
 describe('card info', () => {
   it('a visible card shows its name, copy, description, properties and abilities, and where it is', () => {
-    render(<CardInfoSheet view={view} h="hB" onClose={() => {}} />);
+    render(<FullView view={view} h="hB" onClose={() => {}} />);
     const info = screen.getByTestId('card-info');
-    expect(screen.getByRole('dialog', { name: 'Card info' }).textContent).toContain('Goblin');
+    expect(screen.getByRole('dialog', { name: 'Card full view' }).textContent).toContain('Goblin');
     expect(screen.getByTestId('copy-of').textContent).toContain('Copy 2 of 3');
     expect(info.textContent).toContain('Sneaky and quick.');
     expect(info.textContent).toContain('cost');
@@ -70,7 +72,7 @@ describe('card info', () => {
   });
 
   it('a hidden card shows only its back and place: no name, properties or copy number', () => {
-    render(<CardInfoSheet view={view} h="hC" onClose={() => {}} />);
+    render(<FullView view={view} h="hC" onClose={() => {}} />);
     expect(screen.getByTestId('hidden-info').textContent).toContain("In Sam's hand");
     const info = screen.getByTestId('card-info');
     expect(info.textContent).not.toContain('Goblin');

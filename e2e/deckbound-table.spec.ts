@@ -263,50 +263,61 @@ test('take without asking: a card back dragged out of another hand moves at once
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
 
-test('card info: double tap, right-click, Info and Top card info open it; hidden cards reveal nothing; the card goes full screen', async ({
+test('full view: press and hold opens it; Card and Details modes, remembered; swipe through the zone; right-click, Info and Top card info; hidden cards reveal nothing', async ({
   browser,
 }) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
   const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
   await createTable(alex, 'Info table', { deck: 'builtin-standard-52' });
   await joinTable(sam, 'Info table');
-  await deal(alex, 2);
-  await expect(hand(alex)).toHaveCount(2);
-  const info = alex.getByRole('dialog', { name: 'Card info' });
+  await deal(alex, 3);
+  await expect(hand(alex)).toHaveCount(3);
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
 
-  // double tap a hand card: its name and copy show, and it stays unselected
+  // press and hold a hand card: full view opens on the whole card, and the card stays unselected
   const first = hand(alex).first();
   const name = (await first.getAttribute('aria-label'))!;
-  await first.dblclick();
-  await expect(info).toBeVisible();
-  await expect(info.getByRole('heading', { name })).toBeVisible();
+  const c = await center(alex, first);
+  await alex.mouse.move(c.x, c.y);
+  await alex.mouse.down();
+  await alex.waitForTimeout(700);
+  await alex.mouse.up();
+  await expect(fv).toBeVisible();
+  await expect(alex.getByTestId('card-full')).toBeVisible();
+  await expect(fv).toContainText('1 of 3');
+  // details: a thumbnail with the name, copy and place
+  await fv.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(fv.getByRole('heading', { name })).toBeVisible();
   await expect(alex.getByTestId('copy-of')).toHaveText('Copy 1 of 1');
   await expect(alex.getByTestId('card-info')).toContainText('In your hand');
-  // the card fills the screen and a tap returns
-  await alex.getByRole('button', { name: 'Show the card full screen' }).click();
-  await expect(alex.getByTestId('card-full')).toBeVisible();
-  await alex.getByTestId('card-full').click();
-  await expect(alex.getByTestId('card-full')).toHaveCount(0);
-  await info.getByRole('button', { name: 'Close' }).click();
+  // swipe left: the next card of the hand, still in details
+  const box = (await fv.boundingBox())!;
+  await alex.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await alex.mouse.down();
+  await alex.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 6 });
+  await alex.mouse.up();
+  await expect(fv).toContainText('2 of 3');
+  await expect(fv.getByRole('heading', { name })).toHaveCount(0);
+  await fv.getByRole('button', { name: 'Close full view' }).click();
   await expect(alex.getByTestId('selection-count')).toHaveCount(0);
 
-  // Info from the toolbar with one card selected
+  // the mode is remembered: Info from the toolbar opens in details
   await hand(alex).last().click();
   await alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Info' }).click();
-  await expect(info).toBeVisible();
-  await info.getByRole('button', { name: 'Close' }).click();
+  await expect(alex.getByTestId('card-info')).toBeVisible();
+  await fv.getByRole('button', { name: 'Close full view' }).click();
 
   // a card back in another player's hand: only its place
   await alex.getByTestId('seat-Sam').click();
   await alex.getByTestId('row-other-hand').locator('[data-h]').first().click({ button: 'right' });
   await expect(alex.getByTestId('hidden-info')).toHaveText("In Sam's hand");
   await expect(alex.getByTestId('copy-of')).toHaveCount(0);
-  await info.getByRole('button', { name: 'Close' }).click();
+  await fv.getByRole('button', { name: 'Close full view' }).click();
 
   // Top card info on the face-down deck pile reveals nothing either
   await alex.getByTestId('pile-Standard 52').click();
   await alex.getByRole('button', { name: 'Top card info' }).click();
-  await expect(alex.getByTestId('hidden-info')).toHaveText('Standard 52, card 1 of 48');
+  await expect(alex.getByTestId('hidden-info')).toHaveText('Standard 52, card 1 of 46');
   await Promise.all([c1.close(), c2.close()]);
 });
 
@@ -621,4 +632,71 @@ test("by player: several per-player zones shown at once, compact, one row per pl
       .locator('[data-h]'),
   ).toHaveCount(1);
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('double tap flips; All face down; the hand stays put when selecting; Paint off looks without painting; telescoping focus; a full deck fans out in rows', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Select table', { deck: 'builtin-standard-52' });
+  const deckPile = alex.getByTestId('pile-Standard 52');
+  // a full deck fans out in four rows of 13
+  const top = await center(alex, deckPile.locator('[data-h]'));
+  await alex.mouse.move(top.x, top.y);
+  await alex.mouse.down();
+  await alex.mouse.move(top.x + 40, top.y + 2, { steps: 6 });
+  await alex.mouse.up();
+  await expect(alex.locator('.dk-fan .dk-fan-rows > .dk-row')).toHaveCount(4);
+  await alex.getByRole('button', { name: 'Main', exact: true }).click();
+  // double tap the face-down deck: its top card flips face up
+  await deckPile.locator('[data-h]').dblclick();
+  await expect(deckPile.locator('[data-h]')).not.toHaveAttribute('aria-label', 'Face-down card');
+  // All face down turns it back
+  await deckPile.click();
+  await alex.getByRole('button', { name: 'All face down' }).click();
+  await expect(deckPile.locator('[data-h]')).toHaveAttribute('aria-label', 'Face-down card');
+
+  // a 30-card hand
+  await deal(alex, 30, { justMe: true });
+  await expect(hand(alex)).toHaveCount(30);
+  // selecting does not move the hand: the toolbar takes the bottom tabs' place
+  const before = (await alex.getByRole('region', { name: 'Your hand' }).boundingBox())!;
+  await hand(alex).nth(2).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await expect(alex.getByRole('navigation', { name: 'Panels' })).toHaveCount(0);
+  const after = (await alex.getByRole('region', { name: 'Your hand' }).boundingBox())!;
+  expect(after.y).toBe(before.y);
+
+  // Paint off: a scrub only looks; the card left in focus shows whole and can be tapped
+  await alex.getByRole('button', { name: 'Paint on' }).click();
+  await expect(alex.getByRole('button', { name: 'Paint off' })).toBeVisible();
+  const row = (await alex.getByTestId('row-hand').boundingBox())!;
+  const y = row.y + row.height - 20;
+  await alex.mouse.move(row.x + 60, y);
+  await alex.mouse.down();
+  await alex.mouse.move(row.x + 180, y, { steps: 12 });
+  await alex.waitForTimeout(250);
+  await alex.mouse.up();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  const focus = alex.getByTestId('row-hand').locator('.dk-slot.focus [data-h]');
+  await expect(focus).toHaveCount(1);
+  // the neighbour after the focus is wide enough to tap
+  const next = alex.getByTestId('row-hand').locator('.dk-slot.focus + .dk-slot.near [data-h]');
+  const nextName = await next.getAttribute('aria-label');
+  const nb = (await next.boundingBox())!;
+  await alex.mouse.click(nb.x + 8, nb.y + nb.height / 2);
+  await expect(alex.getByTestId('selection-count')).toHaveText('2 selected');
+  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(2);
+  await expect(alex.getByTestId('row-hand').locator(`.dk-sel[aria-label="${nextName}"]`)).toHaveCount(1);
+  // double tap a hand card flips it and leaves the selection alone
+  const flipMe = hand(alex).nth(25);
+  await expect(flipMe).toHaveClass(/known-down/);
+  // aim at its visible strip: the cards on top of it cover the rest
+  const fb = (await flipMe.boundingBox())!;
+  await alex.mouse.dblclick(fb.x + 3, fb.y + fb.height / 2);
+  await expect(flipMe).not.toHaveClass(/known-down/);
+  await expect(alex.getByTestId('selection-count')).toHaveText('2 selected');
+  await alex.getByRole('button', { name: 'Clear' }).click();
+  await expect(alex.getByRole('navigation', { name: 'Panels' })).toBeVisible();
+  await ctx.close();
 });

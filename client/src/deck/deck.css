@@ -9,7 +9,7 @@
   position: relative;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto auto auto auto auto 1fr auto auto auto;
+  grid-template-rows: auto auto auto auto auto 1fr auto auto;
   background: radial-gradient(120% 80% at 50% 25%, #165a41, var(--felt));
   color: var(--dk-ink);
   padding-top: env(safe-area-inset-top, 0px);
@@ -1016,4 +1016,149 @@ body.dk-dragging {
 }
 .dk-zone.compact .dk-col {
   min-height: calc(var(--card-w) * 1.4);
+}
+/* telescoping: the focus whole, its neighbours wide, the rest compressed */
+.dk-row.telescoped .dk-slot {
+  min-width: 2px;
+}
+.dk-row.telescoped .dk-slot.near {
+  flex: 0 0 calc(var(--card-w) * 0.65);
+}
+.dk-row.telescoped .dk-slot.focus {
+  flex: 0 0 calc(var(--card-w) + 6px);
+}
+.dk-row .dk-slot {
+  transition: flex-basis 0.12s ease-out;
+}
+.dk-fan-rows {
+  display: grid;
+  gap: 4px;
+}
+.dk-fan-rows .dk-row {
+  min-height: calc(var(--card-w) * 1.4 + 6px);
+  padding-top: 6px;
+}
+/* the selection toolbar sits in the bottom tabs' row, at the same height */
+.dk-selbar {
+  min-height: 48px;
+  padding-block: 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  background: rgba(0, 0, 0, 0.4);
+}
+.dk-selbar button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--gold-ink) !important;
+  border-color: var(--gold);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-row .dk-slot {
+    transition: none;
+  }
+}
+/* full view */
+.dk-fullview {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: rgba(6, 18, 13, 0.97);
+  color: var(--dk-ink, #eef5ef);
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  touch-action: pan-y;
+}
+.dk-fv-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dk-fv-modes {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.dk-fv-modes button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+.dk-fv-modes button[aria-pressed='true'] {
+  background: #f2c14e;
+  color: #241a00;
+}
+.dk-fv-count {
+  margin-left: auto;
+  color: #b4cbbd;
+  font-size: 14px;
+}
+.dk-fv-close {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+}
+.dk-fv-card {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+.dk-fv-caption {
+  margin: 0;
+  color: #b4cbbd;
+}
+.dk-fv-details {
+  overflow: auto;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 14px;
+  margin-top: 10px;
+  -webkit-user-select: text;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.dk-fv-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.dk-fv-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.dk-fv-thumb {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  --card-w: 64px;
+  cursor: zoom-in;
+}
+.dk-fv-nav {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+.dk-fv-nav button {
+  min-width: 64px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: inherit;
+  font-size: 26px;
+}
+.dk-fv-nav button:disabled {
+  opacity: 0.3;
 }

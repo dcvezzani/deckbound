@@ -11,10 +11,13 @@
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useDeck } from './store';
-import { displayToPileIndex, dragSet, fisheyeScale } from './handling';
+import { displayToPileIndex, dragSet, fisheyeScale, loupePlacement } from './handling';
 
 export const HOLD_MS = 500;
-const PREVIEW_MS = 420;
+/** card-full-view: pressing and holding still on a card opens it in full view. */
+const FULL_VIEW_MS = 500;
+/** Telescoping: the focus re-centres on the finger when it rests this long. */
+const REST_MS = 150;
 const SLOP = 8;
 const PULL = 45;
 
@@ -91,12 +94,16 @@ export function installGestures(hooks: GestureHooks): () => void {
   const down = (e: PointerEvent) => {
     if (e.button > 0 || useDeck.getState().drag || useDeck.getState().sheet) return;
     const t = e.target as Element | null;
-    if (!t || t.closest('.overlay, .dk-map, .sheet, .dk-drawer')) return;
+    if (!t || t.closest('.overlay, .dk-map, .sheet, .dk-drawer, .dk-fullview')) return;
     const v = view();
     if (!v) return;
     // a pile's open fan folds back on a press anywhere outside it (the selection toolbar keeps it open)
     const open = useDeck.getState().openPile;
     if (open && !t.closest(`[data-z="${CSS.escape(open)}"], .dk-selbar`)) closePile();
+    // the telescoping focus stays until a press outside its zone
+    const focus = useDeck.getState().focus;
+    if (focus && !t.closest(`[data-z="${CSS.escape(focus.zone)}"], .dk-selbar`))
+      useDeck.setState({ focus: null });
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {
       const seat = chip.dataset.chip!;
@@ -126,13 +133,14 @@ export function installGestures(hooks: GestureHooks): () => void {
         paint: null,
         last: null,
       };
+      // card-full-view: holding still (sliding first scrubs instead) opens the card in full view
       p.timer = window.setTimeout(() => {
         if (press === p && p.mode === 'pending') {
-          p.mode = 'scrub';
-          startScrub(p);
-          scrubAt(p, p.x0, p.y0);
+          press = null;
+          vibrate();
+          hooks.onInfo(p.h);
         }
-      }, PREVIEW_MS);
+      }, FULL_VIEW_MS);
       press = p;
       return;
     }
@@ -265,11 +273,16 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
   if (!v || !z) return;
   const st = useDeck.getState();
   // card-info: a double tap restores the selection as it was before the first tap and opens the card's info
+  // pile-and-spread-selection: a double tap flips (a pile's top card, or the tapped card where the player may),
+  // and leaves the selection as it was before the first tap
   if (isDoubleTap(lastTap, tap)) {
     clearTimeout(pileTimer);
     useDeck.setState({ sel: lastTap!.sel });
     lastTap = null;
-    return hooks.onInfo(h);
+    const target = z.layout === 'pile' && !pileOpen(z) ? z.cards[0]?.h : h;
+    const mayFlip = !v.me.spectator && (z.kind === 'shared' || z.seatId === v.me.seatId);
+    if (target && mayFlip) void useTable.getState().send({ type: 'flip', cards: [target] });
+    return;
   }
   lastTap = { ...tap, sel: st.sel };
   if (z.layout === 'pile' && !pileOpen(z)) {
@@ -281,12 +294,18 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
   if (!canHandle(v, z)) return;
   const hs = st.sel.zone === zoneId ? st.sel.hs : [];
   const next = hs.includes(h) ? hs.filter((x) => x !== h) : [...hs, h];
-  useDeck.setState({ sel: next.length ? { zone: zoneId, hs: next } : { zone: null, hs: [] } });
+  // a new selection starts with Paint on
+  useDeck.setState({
+    sel: next.length ? { zone: zoneId, hs: next } : { zone: null, hs: [] },
+    ...(hs.length ? {} : { paint: true }),
+  });
 }
 
 function startScrub(p: Extract<Press, { kind: 'card' }>) {
   const st = useDeck.getState();
-  p.paint = st.sel.zone === p.zone && st.sel.hs.length ? (st.sel.hs.includes(p.h) ? 'off' : 'on') : null;
+  // Paint off: the scrub only telescopes and magnifies, so a card can then be tapped
+  p.paint =
+    st.paint && st.sel.zone === p.zone && st.sel.hs.length ? (st.sel.hs.includes(p.h) ? 'off' : 'on') : null;
   p.last = null;
 }
 
@@ -295,12 +314,26 @@ function startScrub(p: Extract<Press, { kind: 'card' }>) {
  * neighbours, so what is drawn on top is not what the finger is over): the last slot that starts before the finger.
  */
 function cardAt(zEl: HTMLElement, x: number, y: number): HTMLElement | null {
-  const slots = [...zEl.querySelectorAll<HTMLElement>('.dk-slot, .dk-cslot')];
+  // a fan of a big pile has several rows: the finger works in the row nearest to it
+  const rows = [...zEl.querySelectorAll<HTMLElement>('.dk-row')];
+  let scope: HTMLElement = zEl;
+  if (rows.length > 1) {
+    let best = Infinity;
+    for (const r of rows) {
+      const b = r.getBoundingClientRect();
+      const d = y < b.top ? b.top - y : y > b.bottom ? y - b.bottom : 0;
+      if (d < best) {
+        best = d;
+        scope = r;
+      }
+    }
+  }
+  const slots = [...scope.querySelectorAll<HTMLElement>('.dk-slot, .dk-cslot')];
   if (!slots.length) return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-h]') ?? null;
   const vertical = slots[0].classList.contains('dk-cslot');
   // a scrub follows the finger along the row (or down the column) wherever it drifts across it, as a fan that opens
   // below the finger does; only leaving the row's ends by a wide margin stops it
-  const zr = zEl.getBoundingClientRect();
+  const zr = scope.getBoundingClientRect();
   if (vertical ? y < zr.top - 60 || y > zr.bottom + 60 : x < zr.left - 40 || x > zr.right + 40) return null;
   let hit: HTMLElement | null = null;
   for (const sl of slots) {
@@ -318,12 +351,19 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   if (!el || !zEl) return;
   const h = el.dataset.h!;
   p.cur = h;
-  fisheye(zEl, x, y);
+  const row = el.closest<HTMLElement>('.dk-row, .dk-col') ?? zEl;
+  fisheye(row, x, y);
+  if (p.last === null) {
+    // the large card goes on the side of the scrubbed row with more room, so it never covers it
+    // (measured around the whole zone or fan, so a big pile's other rows stay visible too)
+    useDeck.setState({ loupeBox: loupePlacement(zEl.getBoundingClientRect(), window.innerHeight) });
+  }
   if (h !== p.last) {
     p.last = h;
     vibrate();
     useDeck.setState({ loupe: h });
   }
+  telescopeTo(p, h);
   if (p.paint) {
     const st = useDeck.getState();
     const has = st.sel.hs.includes(h);
@@ -333,6 +373,26 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
       useDeck.setState({ sel: hs.length ? { zone: p.zone, hs } : { zone: null, hs: [] } });
     }
   }
+}
+
+let restTimer = 0;
+/**
+ * Telescoping: the focus starts under the finger and re-centres there when the finger rests or leaves the wide
+ * neighbourhood (moving it on every card would slide the cards under the finger). It stays after the finger lifts.
+ */
+function telescopeTo(p: Extract<Press, { kind: 'card' }>, h: string) {
+  const v = view();
+  const z = v && zoneById(v, p.zone);
+  if (!z || z.layout === 'column' || z.layout === 'free') return;
+  const f = useDeck.getState().focus;
+  const idx = (x: string) => z.cards.findIndex((c) => c.h === x);
+  if (!f || f.zone !== p.zone || Math.abs(idx(h) - idx(f.h)) > 3)
+    useDeck.setState({ focus: { zone: p.zone, h } });
+  clearTimeout(restTimer);
+  restTimer = window.setTimeout(() => {
+    if (press === p && p.mode === 'scrub' && useDeck.getState().focus?.h !== p.cur)
+      useDeck.setState({ focus: { zone: p.zone, h: p.cur } });
+  }, REST_MS);
 }
 
 /** Folds a pile's open fan back (and drops a selection made in it). */
@@ -473,7 +533,8 @@ export function lensMove(x: number) {
     if (near < 0 || Math.abs(c - rel) < Math.abs(centers[near] - rel)) near = i;
   });
   const h = near >= 0 ? items[near].querySelector<HTMLElement>('[data-h]')?.dataset.h : undefined;
-  if (h && useDeck.getState().loupe !== h) useDeck.setState({ loupe: h });
+  if (h && useDeck.getState().loupe !== h)
+    useDeck.setState({ loupe: h, loupeBox: loupePlacement(row.getBoundingClientRect(), window.innerHeight) });
   const gap = Math.max(14, Math.min(34, step));
   items.forEach((el, i) => {
     const c = centers[i] + (i < idx ? -gap / 2 : gap / 2);
