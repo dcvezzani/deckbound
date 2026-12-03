@@ -604,14 +604,38 @@ describe('hands-while-viewing: hand transfers are announced', () => {
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, ALEX.playerId, ctx());
     expect(eng.state.log.at(-1)!.announce).toBeUndefined();
     const samHand = hand(eng.state, SAM.playerId);
-    eng.dispatch({ type: 'move', cards: [samHand.cards[0]], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: [samHand.cards[0]], to: hand(eng.state, ALEX.playerId).id },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(eng.state.log.at(-1)!.announce).toBe(true);
-    eng.dispatch({ type: 'move', cards: [hand(eng.state, ALEX.playerId).cards[0]], to: hand(eng.state, SAM.playerId).id }, ALEX.playerId, ctx());
+    eng.dispatch(
+      {
+        type: 'move',
+        cards: [hand(eng.state, ALEX.playerId).cards[0]],
+        to: hand(eng.state, SAM.playerId).id,
+      },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(eng.state.log.at(-1)!.text).toMatch(/^Alex passed .+ to Sam$/);
     expect(eng.state.log.at(-1)!.announce).toBe(true);
-    eng.dispatch({ type: 'draw', zone: hand(eng.state, SAM.playerId).id, count: 1, from: 'random' }, ALEX.playerId, ctx());
+    eng.dispatch(
+      { type: 'draw', zone: hand(eng.state, SAM.playerId).id, count: 1, from: 'random' },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(eng.state.log.at(-1)!.announce).toBe(true);
-    eng.dispatch({ type: 'move', cards: [hand(eng.state, ALEX.playerId).cards[0]], to: zoneByName(eng.state, 'Table').id }, ALEX.playerId, ctx());
+    eng.dispatch(
+      {
+        type: 'move',
+        cards: [hand(eng.state, ALEX.playerId).cards[0]],
+        to: zoneByName(eng.state, 'Table').id,
+      },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(eng.state.log.at(-1)!.announce).toBeUndefined();
   });
 });

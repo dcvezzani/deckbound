@@ -6,15 +6,24 @@ import { settle } from './table-helpers';
 const call = (page: Page, method: string, url: string, body?: unknown) =>
   page.evaluate(
     async ({ method, url, body }) => {
-      const h = { authorization: `Bearer ${sessionStorage.getItem('vct.token')}`, 'content-type': 'application/json' };
-      const r = await fetch(url, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+      const h = {
+        authorization: `Bearer ${sessionStorage.getItem('vct.token')}`,
+        'content-type': 'application/json',
+      };
+      const r = await fetch(url, {
+        method,
+        headers: h,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
       return r.json();
     },
     { method, url, body },
   );
 async function privateDeck(page: Page, name: string) {
   const d = await call(page, 'POST', '/api/decks', { name });
-  await call(page, 'POST', `/api/decks/${d.id}/draft/ops`, { ops: [{ op: 'add', card: { name: 'Blank', count: 60, metadata: {} } }] });
+  await call(page, 'POST', `/api/decks/${d.id}/draft/ops`, {
+    ops: [{ op: 'add', card: { name: 'Blank', count: 60, metadata: {} } }],
+  });
   await call(page, 'POST', `/api/decks/${d.id}/save`, {});
   return d.id as string;
 }
@@ -36,9 +45,14 @@ async function setupWithDeck(page: Page, name: string, deckId: string) {
   });
   return s.id as string;
 }
-const zoneOrder = (page: Page) => page.locator('.dk-board section.dk-zone').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+const zoneOrder = (page: Page) =>
+  page
+    .locator('.dk-board section.dk-zone')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
 
-test('publish with a deck warning; another player finds, opens read-only, clones, follows the link and reports (2.1)', async ({ browser }) => {
+test('publish with a deck warning; another player finds, opens read-only, clones, follows the link and reports (2.1)', async ({
+  browser,
+}) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
   const deckId = await privateDeck(alex, 'Alex deck');
   const id = await setupWithDeck(alex, 'Rummy club', deckId);
@@ -76,7 +90,9 @@ test('publish with a deck warning; another player finds, opens read-only, clones
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test("built-in Klondike for a solo host; Sam applies Alex's public setup choosing his own deck; Play again (2.2)", async ({ browser }) => {
+test("built-in Klondike for a solo host; Sam applies Alex's public setup choosing his own deck; Play again (2.2)", async ({
+  browser,
+}) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
   const deckId = await privateDeck(alex, 'Alex deck');
   const id = await setupWithDeck(alex, 'Melds', deckId);
@@ -86,12 +102,18 @@ test("built-in Klondike for a solo host; Sam applies Alex's public setup choosin
   await createTable(alex, `Solo ${Date.now() % 100000}`);
   await alex.getByRole('button', { name: 'Table settings' }).click();
   await alex.getByRole('button', { name: 'Apply setup…' }).click();
-  await alex.getByLabel('Built-in setups').locator('li', { hasText: 'Klondike' }).getByRole('button', { name: 'Choose' }).click();
+  await alex
+    .getByLabel('Built-in setups')
+    .locator('li', { hasText: 'Klondike' })
+    .getByRole('button', { name: 'Choose' })
+    .click();
   alex.once('dialog', (d) => d.accept());
   await alex.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(alex.getByRole('dialog')).toHaveCount(0);
   await settle(alex);
-  await expect.poll(() => zoneOrder(alex)).toEqual(['Stock', 'Waste', 'F1', 'F2', 'F3', 'F4', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7']);
+  await expect
+    .poll(() => zoneOrder(alex))
+    .toEqual(['Stock', 'Waste', 'F1', 'F2', 'F3', 'F4', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7']);
   for (let k = 1; k <= 7; k++) await expect(alex.getByTestId(`row-P${k}`).locator('[data-h]')).toHaveCount(k);
 
   // Sam hosts and applies Alex's public setup from the gallery search
@@ -100,7 +122,11 @@ test("built-in Klondike for a solo host; Sam applies Alex's public setup choosin
   await sam.getByRole('button', { name: 'Table settings' }).click();
   await sam.getByRole('button', { name: 'Apply setup…' }).click();
   await sam.getByLabel('Search public setups').fill('melds');
-  await sam.getByLabel('Public setups').locator('li', { hasText: 'Melds' }).getByRole('button', { name: 'Choose' }).click();
+  await sam
+    .getByLabel('Public setups')
+    .locator('li', { hasText: 'Melds' })
+    .getByRole('button', { name: 'Choose' })
+    .click();
   await expect(sam.getByText("The setup's own deck isn't available to you; choose one.")).toBeVisible();
   await expect(sam.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
   await sam.locator('#slot-s1').selectOption({ label: 'Standard 52' });
@@ -117,12 +143,16 @@ test("built-in Klondike for a solo host; Sam applies Alex's public setup choosin
   await expect(sam.getByRole('dialog')).toHaveCount(0);
   await settle(sam);
   await sam.getByRole('button', { name: 'Log', exact: true }).click();
-  await expect(sam.getByLabel('Table log').locator('li').filter({ hasText: 'Sam applied Melds' })).toHaveCount(2);
+  await expect(
+    sam.getByLabel('Table log').locator('li').filter({ hasText: 'Sam applied Melds' }),
+  ).toHaveCount(2);
   await expect(sam.locator('.toast').filter({ hasText: 'choose another' })).toHaveCount(0);
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('Use at my table also works on your own setup; disabled with a hint while unsaved (2.3)', async ({ browser }) => {
+test('Use at my table also works on your own setup; disabled with a hint while unsaved (2.3)', async ({
+  browser,
+}) => {
   const { ctx, page } = await newPlayer(browser, 'Alex', PHONE);
   const id = await setupWithDeck(page, 'Own game', 'builtin-standard-52');
   await page.goto(`/setups/${id}`);

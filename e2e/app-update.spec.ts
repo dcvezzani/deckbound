@@ -33,9 +33,14 @@ const sentinel = (page: Page) =>
 const waitingWorker = (page: Page) =>
   page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting);
 const handNames = (page: Page) =>
-  page.getByTestId('row-hand').locator('[data-h]').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
+  page
+    .getByTestId('row-hand')
+    .locator('[data-h]')
+    .evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
 
-test('at a table: the notice appears without a reload; Reload returns to the same table and hand on the new version', async ({ browser }) => {
+test('at a table: the notice appears without a reload; Reload returns to the same table and hand on the new version', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await onboard(page, 'Alex');
@@ -64,7 +69,9 @@ test('at a table: the notice appears without a reload; Reload returns to the sam
   await ctx.close();
 });
 
-test('in the lobby: a busy dialog waits, and closing it applies the update automatically', async ({ browser }) => {
+test('in the lobby: a busy dialog waits, and closing it applies the update automatically', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await onboard(page, 'Alex');
@@ -73,7 +80,9 @@ test('in the lobby: a busy dialog waits, and closing it applies the update autom
   await page.locator('#tname').fill('Half typed');
   await mark(page);
   await deploy(page);
-  await expect(page.getByRole('status').filter({ hasText: 'A new version is available' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('status').filter({ hasText: 'A new version is available' })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.waitForTimeout(2500);
   expect(await sentinel(page)).toBe('old-page');
   await expect(page.locator('#tname')).toHaveValue('Half typed');
@@ -92,7 +101,9 @@ test('leaving a table for the lobby applies a waiting update', async ({ browser 
   await controlled(page);
   await mark(page);
   await deploy(page);
-  await expect(page.getByRole('status').filter({ hasText: 'A new version is available' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('status').filter({ hasText: 'A new version is available' })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.getByRole('button', { name: 'Back to lobby' }).click();
   await expect.poll(() => sentinel(page), { timeout: 10_000 }).toBeNull();
   await expect(page).toHaveURL(/\/$/);

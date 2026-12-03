@@ -11,7 +11,9 @@ async function addGuest(page: Page, name: string) {
   await page.keyboard.press('Escape');
 }
 
-test('Switch player hands a shared phone to a guest and back in real-time mode; others see "shared phone", not "away"', async ({ browser }) => {
+test('Switch player hands a shared phone to a guest and back in real-time mode; others see "shared phone", not "away"', async ({
+  browser,
+}) => {
   test.setTimeout(90_000);
   const dave = await newPlayer(browser, 'Dave', PHONE);
   const remy = await newPlayer(browser, 'Remy', PHONE);

@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { newPlayer, createTable, joinTable, PHONE } from './helpers';
 
-test('two players exchange lobby messages; script stays inert; unread badges; lobby chat from a table', async ({ browser }) => {
+test('two players exchange lobby messages; script stays inert; unread badges; lobby chat from a table', async ({
+  browser,
+}) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
   const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
   await alex.getByRole('tab', { name: 'Chat' }).click();
@@ -26,7 +28,9 @@ test('two players exchange lobby messages; script stays inert; unread badges; lo
   await alex.getByRole('tab', { name: 'Tables' }).click();
   await createTable(alex, 'Hearts night');
   await alex.getByRole('button', { name: 'Lobby', exact: true }).click();
-  await expect(alex.getByRole('region', { name: 'lobby panel' }).getByText('anyone up for spades?')).toBeVisible();
+  await expect(
+    alex.getByRole('region', { name: 'lobby panel' }).getByText('anyone up for spades?'),
+  ).toBeVisible();
   await alex.getByLabel('Message the lobby').fill('need one more for hearts');
   await alex.getByRole('button', { name: 'Send' }).click();
   await expect(sam.getByTestId('chat-msg').filter({ hasText: 'need one more for hearts' })).toBeVisible();

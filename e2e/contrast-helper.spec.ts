@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { lowContrast } from './contrast';
 
-test('contrast helper reports white-on-white text, faint placeholders and invisible control boundaries', async ({ page }) => {
+test('contrast helper reports white-on-white text, faint placeholders and invisible control boundaries', async ({
+  page,
+}) => {
   await page.setContent(`
     <body style="background:#0f3d2e;color:#fff;margin:0">
       <div style="color:#fff">readable on felt</div>

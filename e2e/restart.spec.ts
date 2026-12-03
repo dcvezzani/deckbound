@@ -106,6 +106,8 @@ test('kill and restart the server mid-game: every client reconnects to identical
     await alex.locator('#dk-zn').fill('Scores');
     await alex.locator('#dk-zl').selectOption('counters');
     await alex.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(alex.getByTestId('zone-added')).toContainText('Added');
+    await alex.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
     await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
     await alex.getByLabel('New counter in Scores').fill('Alex score');
     await alex.getByRole('button', { name: 'Add', exact: true }).click();

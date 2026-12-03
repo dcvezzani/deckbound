@@ -77,3 +77,37 @@ export function participants(state: TableState): string[] {
 export function slotOf(zone: { id: string; kind: string; group?: string }): string {
   return zone.kind === 'player' && zone.group ? zone.group : zone.id;
 }
+
+/**
+ * per-player-zones-in-areas: what an area slot shows.
+ * - `<shared zone id>`: that zone
+ * - `<group>`: the copy of the seat whose side is being viewed
+ * - `<group>:*`: every seat's copy, together
+ * - `<group>:<seatId>`: that seat's copy (the copy's own zone id)
+ */
+export type ParsedSlot = { kind: 'viewed' | 'all' | 'seat'; group: string; seatId?: string } | { kind: 'zone'; zone: string };
+
+export function parseSlot(slot: string, zones: Record<string, { kind: string }> | { id: string; kind: string }[]): ParsedSlot {
+  const i = slot.indexOf(':');
+  if (i < 0) {
+    const z = Array.isArray(zones) ? zones.find((x) => x.id === slot) : zones[slot];
+    return z && z.kind === 'shared' ? { kind: 'zone', zone: slot } : { kind: 'viewed', group: slot };
+  }
+  const group = slot.slice(0, i);
+  const rest = slot.slice(i + 1);
+  return rest === '*' ? { kind: 'all', group } : { kind: 'seat', group, seatId: rest };
+}
+
+/** The shared zone id or per-player group a slot belongs to (any form). */
+export function slotGroup(slot: string): string {
+  const i = slot.indexOf(':');
+  return i < 0 ? slot : slot.slice(0, i);
+}
+
+/** The slot string for a zone shown as the viewed copy, every copy, or one seat's copy. */
+export function slotFor(zone: { id: string; kind: string; group?: string }, copies: string = 'viewed'): string {
+  if (zone.kind !== 'player' || !zone.group) return zone.id;
+  if (copies === 'all') return `${zone.group}:*`;
+  if (copies !== 'viewed') return perPlayerZoneId(zone.group, copies);
+  return zone.group;
+}

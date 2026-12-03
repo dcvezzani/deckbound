@@ -337,11 +337,15 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
 export function closePile() {
   const st = useDeck.getState();
   if (!st.openPile) return;
-  useDeck.setState({ openPile: null, ...(st.sel.zone === st.openPile ? { sel: { zone: null, hs: [] } } : {}) });
+  useDeck.setState({
+    openPile: null,
+    ...(st.sel.zone === st.openPile ? { sel: { zone: null, hs: [] } } : {}),
+  });
 }
 
 let fishZone: HTMLElement | null = null;
-const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () =>
+  typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Grows the cards near the finger in the scrubbed row or column (measured from their unscaled slots). */
 function fisheye(zoneEl: HTMLElement, x: number, y: number) {
@@ -352,7 +356,9 @@ function fisheye(zoneEl: HTMLElement, x: number, y: number) {
     // measured at the middle of the card's visible strip (its slot), the same place cardAt hit-tests
     const slot = card.parentElement!.getBoundingClientRect();
     const vertical = card.parentElement!.classList.contains('dk-cslot');
-    const d = vertical ? slot.top + Math.min(slot.height, card.offsetHeight) / 2 - y : slot.left + Math.min(slot.width, card.offsetWidth) / 2 - x;
+    const d = vertical
+      ? slot.top + Math.min(slot.height, card.offsetHeight) / 2 - y
+      : slot.left + Math.min(slot.width, card.offsetWidth) / 2 - x;
     const s = fisheyeScale(d);
     card.style.scale = s > 1.001 ? s.toFixed(3) : '';
     card.style.zIndex = s > 1.001 ? String(Math.round(s * 100)) : '';

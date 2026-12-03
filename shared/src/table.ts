@@ -283,6 +283,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     perPlayer: z.boolean().optional(),
     /** The area it is placed in; missing = the first area. */
     area: id.optional(),
+    /** One per player: which copies the area shows ('viewed' by default, 'all', or one seat id). */
+    copies: z.string().min(1).max(100).optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
@@ -300,7 +302,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('zoneRemove'), zone: id, moveTo: id.optional() }),
   /** Place a shared zone at `index` among the shared zones (hand zones keep their slots). */
-  z.object({ type: z.literal('zoneMove'), zone: id, index: z.number().int().min(0), area: id.optional() }),
+  /** `slot`: the exact area slot to move (a per-player zone can be in an area more than once). */
+  z.object({ type: z.literal('zoneMove'), zone: id, index: z.number().int().min(0), area: id.optional(), slot: z.string().max(200).optional() }),
   // --- areas (editing needs the area's lock: areaEdit on)
   z.object({ type: z.literal('areaAdd'), name: z.string().min(1).max(40) }),
   z.object({ type: z.literal('areaUpdate'), area: id, name: z.string().min(1).max(40) }),
@@ -308,9 +311,9 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('areaMove'), area: id, index: z.number().int().min(0) }),
   z.object({ type: z.literal('areaEdit'), area: id, on: z.boolean() }),
   /** Also show an existing zone in another area (for example a counter zone). */
-  z.object({ type: z.literal('slotAdd'), area: id, zone: id }),
+  z.object({ type: z.literal('slotAdd'), area: id, zone: id, copies: z.string().min(1).max(100).optional() }),
   /** Stop showing a zone in an area (it must still be in another area). */
-  z.object({ type: z.literal('slotRemove'), area: id, zone: id }),
+  z.object({ type: z.literal('slotRemove'), area: id, zone: id, slot: z.string().max(200).optional() }),
   // --- Show: look at a hand or a zone's face-down cards; everyone is notified, no permission needed
   z.object({ type: z.literal('view'), zone: id }),
   z.object({ type: z.literal('unview'), zone: id.optional() }),

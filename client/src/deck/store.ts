@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TableView, ZoneView } from '@vct/shared';
+import { parseSlot, type TableView, type ZoneView } from '@vct/shared';
 
 /** Sheets owned by the Deckbound table screen (deck, setup and settings sheets still use the shared `useUI` store). */
 export type DeckSheet =
@@ -10,7 +10,7 @@ export type DeckSheet =
   | { kind: 'addZone' }
   | { kind: 'addExisting' }
   | { kind: 'zoneEdit'; zone: string }
-  | { kind: 'zoneRemove'; zone: string }
+  | { kind: 'zoneRemove'; zone: string; slot?: string }
   | { kind: 'newArea' }
   | { kind: 'renameArea' }
   | { kind: 'cardInfo'; h: string }
@@ -106,22 +106,46 @@ export function currentArea(view: TableView, area: string | null) {
   return view.areas.find((a) => a.id === area) ?? view.areas[0];
 }
 
-/** The zones an area shows for the given seat, in order (per-player slots resolve to that seat's copy). */
-export function areaZones(view: TableView, areaId: string | null, seat: string | null): ZoneView[] {
+/** One entry of an area: a zone (a shared zone, the viewed seat's copy, or one seat's pinned copy) or every seat's copies together. */
+export type AreaItem =
+  | { kind: 'zone'; slot: string; zone: ZoneView; owned: boolean }
+  | { kind: 'group'; slot: string; name: string; zones: ZoneView[] };
+
+/** What an area shows for the given seat, in order (see parseSlot for the slot forms). */
+export function areaItems(view: TableView, areaId: string | null, seat: string | null): AreaItem[] {
   const a = currentArea(view, areaId);
   if (!a) return [];
-  const out: ZoneView[] = [];
+  const seatIdx = new Map(view.seats.map((s, i) => [s.id, i]));
+  const out: AreaItem[] = [];
   for (const slot of a.slots) {
-    const shared = view.zones.find((z) => z.id === slot && z.kind === 'shared');
-    if (shared) {
-      out.push(shared);
+    const p = parseSlot(slot, view.zones);
+    if (p.kind === 'zone') {
+      const z = view.zones.find((x) => x.id === p.zone);
+      if (z) out.push({ kind: 'zone', slot, zone: z, owned: false });
       continue;
     }
-    const copies = view.zones.filter((z) => z.kind === 'player' && z.group === slot);
-    const z = copies.find((c) => c.seatId === seat) ?? copies[0];
-    if (z) out.push(z);
+    const copies = view.zones
+      .filter((z) => z.kind === 'player' && z.group === p.group)
+      .sort((x, y) => (seatIdx.get(x.seatId!) ?? 0) - (seatIdx.get(y.seatId!) ?? 0));
+    if (!copies.length) continue;
+    if (p.kind === 'all') out.push({ kind: 'group', slot, name: copies[0].name, zones: copies });
+    else if (p.kind === 'seat') {
+      const z = copies.find((c) => c.seatId === p.seatId);
+      if (z) out.push({ kind: 'zone', slot, zone: z, owned: true });
+    } else
+      out.push({
+        kind: 'zone',
+        slot,
+        zone: copies.find((c) => c.seatId === seat) ?? copies[0],
+        owned: false,
+      });
   }
   return out;
+}
+
+/** Every zone an area shows for the given seat, in order (every-copy blocks expanded). */
+export function areaZones(view: TableView, areaId: string | null, seat: string | null): ZoneView[] {
+  return areaItems(view, areaId, seat).flatMap((it) => (it.kind === 'group' ? it.zones : [it.zone]));
 }
 
 export const handOf = (view: TableView, seatId: string | null | undefined) =>

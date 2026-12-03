@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { onboard, createTable, draw, handCards, PHONE } from './helpers';
 
-test('two tabs in one browser are different players at one table; reload and offline keep identities', async ({ browser }) => {
+test('two tabs in one browser are different players at one table; reload and offline keep identities', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext(PHONE);
   // Network-drop simulation: Chromium's offline emulation does not cut open WebSockets, so route them.
   let offline = false;
@@ -20,7 +22,11 @@ test('two tabs in one browser are different players at one table; reload and off
   await sam.goto('/');
   await expect(sam.getByRole('button', { name: 'Continue as Alex' })).toBeVisible();
   await onboard(sam, 'Sam');
-  await sam.getByTestId('table-row').filter({ hasText: 'Debug table' }).getByRole('button', { name: 'Join' }).click();
+  await sam
+    .getByTestId('table-row')
+    .filter({ hasText: 'Debug table' })
+    .getByRole('button', { name: 'Join' })
+    .click();
   await sam.getByRole('button', { name: 'Take a seat' }).click();
   await expect(sam.getByTestId('seat-Alex')).toBeVisible();
   await expect(alex.getByTestId('seat-Sam')).toBeVisible();
@@ -55,7 +61,9 @@ test('two tabs in one browser are different players at one table; reload and off
   await ctx.close();
 });
 
-test('a duplicated tab does not silently share the player; continuing as the same player takes over', async ({ browser }) => {
+test('a duplicated tab does not silently share the player; continuing as the same player takes over', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
   await onboard(a, 'Alex');
@@ -87,7 +95,9 @@ test('the app is installable as a PWA', async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto('/');
-  await page.waitForFunction(() => navigator.serviceWorker?.controller !== undefined && navigator.serviceWorker.ready.then(() => true));
+  await page.waitForFunction(
+    () => navigator.serviceWorker?.controller !== undefined && navigator.serviceWorker.ready.then(() => true),
+  );
   await page.evaluate(() => navigator.serviceWorker.ready);
   const manifest = await (await page.request.get('/manifest.webmanifest')).json();
   expect(manifest).toMatchObject({ name: 'Deckbound', display: 'standalone' });

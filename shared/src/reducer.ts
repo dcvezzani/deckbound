@@ -17,7 +17,7 @@ import {
   type Zone,
   DEFAULT_IDLE_DAYS,
 } from './table.js';
-import { boardSlots, canSee, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotOf, zoneOwner } from './visibility.js';
+import { boardSlots, canSee, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
 export interface Rng {
@@ -242,13 +242,14 @@ function removeSeat(s: TableState, seatId: string) {
   s.seats = s.seats.filter((x) => x.id !== seatId);
   for (const z of own) delete s.zones[z.id];
   s.zoneOrder = s.zoneOrder.filter((z) => z !== zid && s.zones[z]);
+  pruneAreaRefs(s); // a slot showing this seat's copy goes with it
   s.vacated = s.vacated.filter((v) => v.seatId !== seatId);
   if (s.turn.active === seatId) s.turn.active = null;
 }
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; perPlayer?: boolean; area?: string },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; perPlayer?: boolean; area?: string; copies?: string },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -284,7 +285,8 @@ function addZone(
     const copies = s.seats.map((seat) => ({ ...structuredClone(z), id: perPlayerZoneId(id, seat.id), kind: 'player' as const, seatId: seat.id, group: id }));
     for (const c of copies) s.zones[c.id] = c;
     s.zoneOrder.splice(at, 0, ...copies.map((c) => c.id));
-    placeSlot(s, id, o.area, place);
+    if (o.copies && o.copies !== 'viewed' && o.copies !== 'all' && !s.seats.some((x) => x.id === o.copies)) fail('NO_SEAT', 'That seat no longer exists');
+    placeSlot(s, slotFor(copies[0], o.copies), o.area, place);
     return copies[0];
   }
   s.zoneOrder.splice(at, 0, id);
@@ -308,16 +310,21 @@ function placeSlot(s: TableState, slot: string, areaId: string | undefined, plac
   a.slots.splice(at, 0, slot);
 }
 
-/** Areas that show `zone`. */
+/** Areas that show `zone`, in any form (for a per-player zone: its viewed copy, every copy or any one copy). */
 export function areasOf(s: TableState, zone: Zone): Area[] {
-  const slot = slotOf(zone);
-  return s.areas.filter((a) => a.slots.includes(slot));
+  const g = slotOf(zone);
+  return s.areas.filter((a) => a.slots.some((sl) => slotGroup(sl) === g));
 }
 
-/** Drops slots, views and counters that refer to zones that no longer exist. */
+/** Drops slots (of every form), views and counters that refer to zones that no longer exist. */
 function pruneAreaRefs(s: TableState) {
   const live = new Set(Object.values(s.zones).map(slotOf));
-  for (const a of s.areas) a.slots = a.slots.filter((sl) => live.has(sl));
+  const keep = (sl: string) => {
+    if (!live.has(slotGroup(sl))) return false;
+    // one seat's copy goes when that copy does (the seat left the table)
+    return !sl.includes(':') || sl.endsWith(':*') || !!s.zones[sl];
+  };
+  for (const a of s.areas) a.slots = a.slots.filter(keep);
   s.views = s.views.filter((v) => s.zones[v.zone]);
 }
 
@@ -1137,7 +1144,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (picked.kind === 'hand') fail('HAND_ZONE', 'Hands are not arranged on the board');
       if (action.area) {
         const a = s.areas.find((x) => x.id === action.area) ?? fail('NO_AREA', 'That area is gone');
-        const slot = slotOf(picked);
+        const slot = action.slot && slotGroup(action.slot) === slotOf(picked) ? action.slot : slotOf(picked);
         const from = a.slots.indexOf(slot);
         if (from < 0) fail('NOT_IN_AREA', `${picked.name} is not in ${a.name}`);
         const to = Math.min(action.index, a.slots.length - 1);
@@ -1204,7 +1211,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (s.areas.length === 1) fail('LAST_AREA', 'A table needs at least one area');
       s.areas = s.areas.filter((x) => x !== a);
       // zones only shown in the removed area move to the first area, so nothing is lost
-      for (const slot of a.slots) if (!s.areas.some((x) => x.slots.includes(slot))) s.areas[0].slots.push(slot);
+      for (const slot of a.slots)
+        if (!s.areas.some((x) => x.slots.some((sl) => slotGroup(sl) === slotGroup(slot)))) s.areas[0].slots.push(slot);
       delete s.areaLocks[a.id];
       log(s, now, actor, `${who} removed the area ${a.name}`, 'system');
       break;
@@ -1238,18 +1246,22 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const a = getArea(s, action.area);
       const z = getZone(s, action.zone);
       if (z.kind === 'hand') fail('HAND_ZONE', 'Hands are not arranged on the board');
-      const slot = slotOf(z);
+      if (action.copies && action.copies !== 'viewed' && action.copies !== 'all' && !s.seats.some((x) => x.id === action.copies)) fail('NO_SEAT', 'That seat no longer exists');
+      const slot = slotFor(z, action.copies);
       if (a.slots.includes(slot)) fail('IN_AREA', `${z.name} is already in ${a.name}`);
       a.slots.push(slot);
-      log(s, now, actor, `${who} added ${z.name} to ${a.name}`, 'system');
+      const how = slot.endsWith(':*') ? "every player's " : slot.includes(':') ? `${playerName(s, s.seats.find((x) => x.id === slot.split(':')[1])?.playerId)}'s ` : '';
+      log(s, now, actor, `${who} added ${how}${z.name} to ${a.name}`, 'system');
       break;
     }
     case 'slotRemove': {
       const a = getArea(s, action.area);
       const z = getZone(s, action.zone);
-      const slot = slotOf(z);
+      const slot = action.slot && slotGroup(action.slot) === slotOf(z) ? action.slot : slotOf(z);
       if (!a.slots.includes(slot)) break;
-      if (!s.areas.some((x) => x !== a && x.slots.includes(slot))) fail('LAST_AREA', `${z.name} is only in ${a.name}: remove the zone instead`);
+      const g = slotGroup(slot);
+      const elsewhere = s.areas.some((x) => x.slots.some((sl) => slotGroup(sl) === g && (x !== a || sl !== slot)));
+      if (!elsewhere) fail('LAST_AREA', `${z.name} is only in ${a.name}: remove the zone instead`);
       a.slots = a.slots.filter((x) => x !== slot);
       log(s, now, actor, `${who} removed ${z.name} from ${a.name}`, 'system');
       break;

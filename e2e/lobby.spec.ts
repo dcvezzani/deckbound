@@ -4,7 +4,9 @@ import { newPlayer, createTable, joinTable, PHONE } from './helpers';
 const PHONE_360 = { ...PHONE, viewport: { width: 360, height: 740 } };
 
 async function assertMobileFriendly(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
   expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(0);
   const small = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button, [role=tab], input, select')]
@@ -20,7 +22,9 @@ async function assertMobileFriendly(page: Page) {
   expect(small, 'touch targets ≥ 44px').toEqual([]);
 }
 
-test('mobile lobby at 360×740: tabs, create table (only name required), open seating, join flows', async ({ browser }) => {
+test('mobile lobby at 360×740: tabs, create table (only name required), open seating, join flows', async ({
+  browser,
+}) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE_360);
   await assertMobileFriendly(alex);
   await alex.getByRole('tab', { name: /Players/ }).click();
@@ -48,7 +52,9 @@ test('mobile lobby at 360×740: tabs, create table (only name required), open se
   await kim.getByRole('tab', { name: /Players/ }).click();
   await expect(kim.getByLabel('Online players').getByText('at Quick Game')).toHaveCount(2);
   await kim.getByRole('tab', { name: 'Tables' }).click();
-  await expect(kim.getByTestId('table-row').filter({ hasText: 'Quick Game' })).toContainText('2 players, open seating');
+  await expect(kim.getByTestId('table-row').filter({ hasText: 'Quick Game' })).toContainText(
+    '2 players, open seating',
+  );
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
 

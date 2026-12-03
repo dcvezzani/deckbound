@@ -11,7 +11,7 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Run `npm run lint`, `npm test` and `npm run test:e2e` and verify all pass
+- [x] 3.1 Run `npm run lint`, `npm test` and `npm run test:e2e` and verify all pass
 
 ## Workflow follow-up
 

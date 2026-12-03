@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { displayToPileIndex, dragSet, fisheyeScale, pileDisplay } from './handling';
 
-const zone = (layout: 'pile' | 'column' | 'spread', hs: string[]) => ({ layout, cards: hs.map((h) => ({ h, faceUp: true, known: true })) });
+const zone = (layout: 'pile' | 'column' | 'spread', hs: string[]) => ({
+  layout,
+  cards: hs.map((h) => ({ h, faceUp: true, known: true })),
+});
 
 describe('pile display', () => {
   it('shows a pile bottom to top and maps insertion points back to pile indexes (0 = top)', () => {
@@ -20,7 +23,11 @@ describe('what a drag carries', () => {
     expect(dragSet(col, '10', [], false)).toEqual(['10']);
   });
   it('a selected card carries the selection in zone order', () => {
-    expect(dragSet(zone('column', ['K', 'Q', 'J', '10']), 'J', ['10', 'K', 'J'], false)).toEqual(['K', 'J', '10']);
+    expect(dragSet(zone('column', ['K', 'Q', 'J', '10']), 'J', ['10', 'K', 'J'], false)).toEqual([
+      'K',
+      'J',
+      '10',
+    ]);
     expect(dragSet(zone('spread', ['a', 'b', 'c']), 'c', ['c', 'a'], false)).toEqual(['a', 'c']);
   });
   it('a closed pile gives its top card or its selection; an open pile gives the pressed card', () => {

@@ -182,3 +182,61 @@ describe('Show: viewing hidden cards without asking', () => {
     expect(s.views).toEqual([]);
   });
 });
+
+describe('per-player zones in areas: viewed copy, every copy, one seat', () => {
+  const table = () => {
+    const { eng } = setup([SAM, KIM]);
+    let s = run(eng.state, { type: 'areaAdd', name: 'Banks' }, ALEX.playerId).state;
+    const banks = s.areas.find((a) => a.name === 'Banks')!.id;
+    s = run(s, { type: 'areaEdit', area: banks, on: true }, ALEX.playerId).state;
+    return { s, banks, main: s.areas[0].id };
+  };
+  it('zoneAdd and slotAdd place the viewed copy, every copy, or one seat copy', () => {
+    const t = table();
+    let s = t.s;
+    const { banks, main } = t;
+    s = run(
+      s,
+      { type: 'zoneAdd', name: 'Bank', layout: 'column', perPlayer: true, area: banks, copies: 'all' },
+      ALEX.playerId,
+    ).state;
+    const bank = zoneByName(s, 'Bank');
+    expect(s.areas.find((a) => a.id === banks)!.slots).toEqual([`${bank.group}:*`]);
+    s = run(s, { type: 'slotAdd', area: main, zone: bank.id }, ALEX.playerId).state;
+    const samSeat = s.seats.find((x) => x.playerId === SAM.playerId)!.id;
+    s = run(s, { type: 'slotAdd', area: main, zone: bank.id, copies: samSeat }, ALEX.playerId).state;
+    expect(s.areas[0].slots).toEqual(expect.arrayContaining([bank.group, `${bank.group}:${samSeat}`]));
+    expect(s.log.at(-1)!.text).toBe("Alex added Sam's Bank to Main");
+    expect(() => run(s, { type: 'slotAdd', area: main, zone: bank.id }, ALEX.playerId)).toThrow(
+      /already in Main/,
+    );
+    // moving and removing address the exact slot
+    s = run(
+      s,
+      { type: 'zoneMove', zone: bank.id, area: main, index: 0, slot: `${bank.group}:${samSeat}` },
+      ALEX.playerId,
+    ).state;
+    expect(s.areas[0].slots[0]).toBe(`${bank.group}:${samSeat}`);
+    s = run(s, { type: 'slotRemove', area: main, zone: bank.id, slot: bank.group! }, ALEX.playerId).state;
+    expect(s.areas[0].slots).toContain(`${bank.group}:${samSeat}`);
+    expect(s.areas[0].slots).not.toContain(bank.group);
+  });
+  it("a seat's pinned copy goes when the seat does; removing the zone removes every form", () => {
+    const t = table();
+    let s = t.s;
+    const { banks, main } = t;
+    s = run(
+      s,
+      { type: 'zoneAdd', name: 'Bank', layout: 'column', perPlayer: true, area: banks, copies: 'all' },
+      ALEX.playerId,
+    ).state;
+    const bank = zoneByName(s, 'Bank');
+    const kimSeat = s.seats.find((x) => x.playerId === KIM.playerId)!.id;
+    s = run(s, { type: 'slotAdd', area: main, zone: bank.id, copies: kimSeat }, ALEX.playerId).state;
+    s = run(s, { type: 'seatLeave', playerId: KIM.playerId, reason: 'left' }, null).state;
+    expect(s.areas[0].slots).not.toContain(`${bank.group}:${kimSeat}`);
+    expect(s.areas.find((a) => a.id === banks)!.slots).toEqual([`${bank.group}:*`]);
+    s = run(s, { type: 'zoneRemove', zone: bank.id }, ALEX.playerId).state;
+    expect(s.areas.flatMap((a) => a.slots).some((sl) => sl.startsWith(bank.group!))).toBe(false);
+  });
+});

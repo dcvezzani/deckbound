@@ -806,15 +806,85 @@ body.dk-dragging {
   padding: 16px;
   cursor: zoom-out;
 }
-.dk-zone.fanned { flex: 1 1 100%; border-style: solid; border-color: rgba(255, 255, 255, 0.45); }
-.dk-fan-note { color: var(--dk-mute); font-size: 12px; }
-.dk-slot > .card { transform-origin: 50% 100%; }
-.dk-cslot > .card { transform-origin: 0 50%; }
-.dk-cslot { position: relative; }
-.dk-zone.fanned .dk-slot { min-width: 2px; }
-.dk-fieldset { border: 0; padding: 0; margin: 12px 0 0; }
-.dk-fieldset legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
-.dk-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
-.dk-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--control-line); border-radius: 999px; cursor: pointer; }
-.dk-toggle.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-.dk-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.dk-zone.fanned {
+  flex: 1 1 100%;
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.dk-fan-note {
+  color: var(--dk-mute);
+  font-size: 12px;
+}
+.dk-slot > .card {
+  transform-origin: 50% 100%;
+}
+.dk-cslot > .card {
+  transform-origin: 0 50%;
+}
+.dk-cslot {
+  position: relative;
+}
+.dk-zone.fanned .dk-slot {
+  min-width: 2px;
+}
+.dk-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.dk-fieldset legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.dk-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dk-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.dk-toggle.on {
+  background: var(--ink);
+  color: var(--panel);
+  border-color: var(--ink);
+}
+.dk-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dk-group {
+  flex: 1 1 100%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 14px;
+  padding: 8px 10px 10px;
+  display: grid;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.1);
+}
+.dk-group > .dk-zh span {
+  color: var(--dk-mute);
+}
+.dk-zone.owned {
+  border-left: 6px solid var(--owner, #888);
+  border-style: solid;
+}
+.dk-existing {
+  display: grid;
+  gap: 12px;
+}
+.dk-existing-row {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}

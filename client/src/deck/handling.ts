@@ -16,10 +16,16 @@ export function displayToPileIndex(i: number, n: number): number {
  * a selected card carries the selection (in zone order); an unselected column card carries itself and every card
  * cascaded on top of it (a solitaire run); a closed pile gives its top card (or its selection); otherwise just the card.
  */
-export function dragSet(zone: Pick<ZoneView, 'layout' | 'cards'>, pressed: string, selected: string[], pileOpen: boolean): string[] {
+export function dragSet(
+  zone: Pick<ZoneView, 'layout' | 'cards'>,
+  pressed: string,
+  selected: string[],
+  pileOpen: boolean,
+): string[] {
   const hs = zone.cards.map((c) => c.h);
   if (selected.includes(pressed)) return hs.filter((h) => selected.includes(h));
-  if (zone.layout === 'pile' && !pileOpen) return selected.length ? hs.filter((h) => selected.includes(h)) : hs.slice(0, 1);
+  if (zone.layout === 'pile' && !pileOpen)
+    return selected.length ? hs.filter((h) => selected.includes(h)) : hs.slice(0, 1);
   if (zone.layout === 'column') {
     const k = hs.indexOf(pressed);
     if (k >= 0) return hs.slice(k);

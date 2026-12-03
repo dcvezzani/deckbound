@@ -1,6 +1,11 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-export const PHONE = { viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 };
+export const PHONE = {
+  viewport: { width: 375, height: 740 },
+  hasTouch: true,
+  isMobile: true,
+  deviceScaleFactor: 1,
+};
 
 /** Completes onboarding on a fresh page (or a page showing the identity picker). */
 export async function onboard(page: Page, name: string) {
@@ -14,14 +19,22 @@ export async function onboard(page: Page, name: string) {
   await expect(page.getByRole('button', { name: '+ New table' })).toBeVisible();
 }
 
-export async function newPlayer(browser: Browser, name: string, opts: Parameters<Browser['newContext']>[0] = {}) {
+export async function newPlayer(
+  browser: Browser,
+  name: string,
+  opts: Parameters<Browser['newContext']>[0] = {},
+) {
   const ctx = await browser.newContext(opts);
   const page = await ctx.newPage();
   await onboard(page, name);
   return { ctx, page };
 }
 
-export async function createTable(page: Page, name: string, opts: { deck?: string; seats?: string; password?: string } = {}) {
+export async function createTable(
+  page: Page,
+  name: string,
+  opts: { deck?: string; seats?: string; password?: string } = {},
+) {
   await page.getByRole('button', { name: '+ New table' }).click();
   await page.locator('#tname').fill(name);
   if (opts.seats) await page.locator('#tseats').selectOption(opts.seats);
@@ -33,7 +46,11 @@ export async function createTable(page: Page, name: string, opts: { deck?: strin
   return page.url().split('/t/')[1];
 }
 
-export async function joinTable(page: Page, tableName: string, opts: { password?: string; spectate?: boolean } = {}) {
+export async function joinTable(
+  page: Page,
+  tableName: string,
+  opts: { password?: string; spectate?: boolean } = {},
+) {
   await page.goto('/');
   const row = page.getByTestId('table-row').filter({ hasText: tableName });
   await row.getByRole('button', { name: /Join|Open/ }).click();

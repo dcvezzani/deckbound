@@ -2,9 +2,14 @@ import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import { newPlayer } from './helpers';
 
-const png = (color: string) => sharp({ create: { width: 250, height: 350, channels: 3, background: color } }).png().toBuffer();
+const png = (color: string) =>
+  sharp({ create: { width: 250, height: 350, channels: 3, background: color } })
+    .png()
+    .toBuffer();
 
-test('image library: bulk import, rename, pick a front, create cards from images, delete rules, privacy', async ({ browser }) => {
+test('image library: bulk import, rename, pick a front, create cards from images, delete rules, privacy', async ({
+  browser,
+}) => {
   const { ctx, page } = await newPlayer(browser, 'Alex');
   await page.getByRole('button', { name: 'Decks' }).click();
   await page.getByRole('button', { name: 'Images' }).click();
@@ -38,7 +43,10 @@ test('image library: bulk import, rename, pick a front, create cards from images
   await page.getByRole('button', { name: '+ Add card' }).click();
   await page.locator('#cname').fill('Knight');
   await page.getByRole('button', { name: 'Choose from images…' }).first().click();
-  await page.getByRole('dialog', { name: 'Choose from images' }).getByRole('button', { name: 'Use Red Knight' }).click();
+  await page
+    .getByRole('dialog', { name: 'Choose from images' })
+    .getByRole('button', { name: 'Use Red Knight' })
+    .click();
   await expect(page.getByAltText('front', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByTestId('card-row')).toHaveCount(1);

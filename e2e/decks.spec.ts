@@ -3,7 +3,9 @@ import sharp from 'sharp';
 import { newPlayer } from './helpers';
 
 async function png(color: string, w = 500, h = 700) {
-  return sharp({ create: { width: w, height: h, channels: 3, background: color } }).png().toBuffer();
+  return sharp({ create: { width: w, height: h, channels: 3, background: color } })
+    .png()
+    .toBuffer();
 }
 
 async function newDeck(page: Page, name: string) {
@@ -13,12 +15,20 @@ async function newDeck(page: Page, name: string) {
   await expect(page.getByRole('heading', { name })).toBeVisible();
 }
 
-async function addCard(page: Page, name: string, count: number, meta: [string, string, string][] = [], art?: Buffer) {
+async function addCard(
+  page: Page,
+  name: string,
+  count: number,
+  meta: [string, string, string][] = [],
+  art?: Buffer,
+) {
   await page.getByRole('button', { name: '+ Add card' }).click();
   await page.locator('#cname').fill(name);
   await page.locator('#ccount').fill(String(count));
   if (art) {
-    await page.getByLabel('Upload front').setInputFiles({ name: 'art.png', mimeType: 'image/png', buffer: art });
+    await page
+      .getByLabel('Upload front')
+      .setInputFiles({ name: 'art.png', mimeType: 'image/png', buffer: art });
     await expect(page.getByAltText('front preview')).toBeVisible(); // preview before saving
     await page.getByRole('button', { name: 'Use this front' }).click();
     await expect(page.getByAltText('front', { exact: true })).toBeVisible();
@@ -37,7 +47,17 @@ async function addCard(page: Page, name: string, count: number, meta: [string, s
 test('create a deck with 2 cards, custom metadata, abilities and art (8.3)', async ({ browser }) => {
   const { ctx, page } = await newPlayer(browser, 'Alex');
   await newDeck(page, 'Space Fleet');
-  await addCard(page, 'Cruiser', 2, [['cost', 'number', '3'], ['faction', 'text', 'Terran'], ['tags', 'list', 'ship, capital']], await png('#3366cc'));
+  await addCard(
+    page,
+    'Cruiser',
+    2,
+    [
+      ['cost', 'number', '3'],
+      ['faction', 'text', 'Terran'],
+      ['tags', 'list', 'ship, capital'],
+    ],
+    await png('#3366cc'),
+  );
   await page.getByRole('button', { name: '+ Add card' }).click();
   await page.locator('#cname').fill('Fighter');
   await page.locator('#ccount').fill('0');
@@ -58,12 +78,20 @@ test('create a deck with 2 cards, custom metadata, abilities and art (8.3)', asy
   await expect(page.getByText('2 definitions · 6 cards')).toBeVisible();
   const res = await page.evaluate(async () => {
     const id = location.pathname.split('/').pop();
-    const r = await fetch(`/api/decks/${id}`, { headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` } });
+    const r = await fetch(`/api/decks/${id}`, {
+      headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` },
+    });
     return r.json();
   });
-  expect(res.content.cards[0]).toMatchObject({ name: 'Cruiser', count: 2, metadata: { cost: 3, faction: 'Terran', tags: ['ship', 'capital'] } });
+  expect(res.content.cards[0]).toMatchObject({
+    name: 'Cruiser',
+    count: 2,
+    metadata: { cost: 3, faction: 'Terran', tags: ['ship', 'capital'] },
+  });
   expect(res.content.cards[0].frontImageId).toMatch(/^[a-f0-9]{64}$/);
-  expect(res.content.cards[1].abilities).toEqual([{ trigger: 'On Play', effect: 'Draw Card', value: 2, target: 'Self' }]);
+  expect(res.content.cards[1].abilities).toEqual([
+    { trigger: 'On Play', effect: 'Draw Card', value: 2, target: 'Self' },
+  ]);
   await ctx.close();
 });
 
@@ -98,7 +126,9 @@ test('unsaved edits survive a reload; discard restores the saved version (8.2)',
   await ctx.close();
 });
 
-test('gallery: B finds A’s public deck, clones and edits it; A’s deck is unchanged; lifecycle (8.1)', async ({ browser }) => {
+test('gallery: B finds A’s public deck, clones and edits it; A’s deck is unchanged; lifecycle (8.1)', async ({
+  browser,
+}) => {
   const { ctx: c1, page: a } = await newPlayer(browser, 'Alex');
   a.on('dialog', (d) => d.accept());
   await newDeck(a, 'Tarot Major');
@@ -153,7 +183,9 @@ test('gallery: B finds A’s public deck, clones and edits it; A’s deck is unc
   await expect(a.getByText('No archived decks.')).toBeVisible();
   // Sam's clone survives
   await b.goto('/decks');
-  await expect(b.getByLabel('My decks').getByTestId('deck-row').filter({ hasText: 'Cloned from Tarot Major by Alex' })).toBeVisible();
+  await expect(
+    b.getByLabel('My decks').getByTestId('deck-row').filter({ hasText: 'Cloned from Tarot Major by Alex' }),
+  ).toBeVisible();
   await Promise.all([c1.close(), c2.close()]);
 });
 
@@ -176,7 +208,9 @@ test('export and re-import a deck; a text-only card renders its name (8.4)', asy
   await expect(page.getByTestId('card-row')).toHaveCount(2);
   await expect(page.getByTestId('card-row').first()).toContainText(/Text Only Card\s*×2/);
   await page.goto('/decks');
-  await expect(page.getByLabel('My decks').getByTestId('deck-row').filter({ hasText: 'Portable' })).toHaveCount(2);
+  await expect(
+    page.getByLabel('My decks').getByTestId('deck-row').filter({ hasText: 'Portable' }),
+  ).toHaveCount(2);
   await ctx.close();
 });
 
@@ -224,7 +258,10 @@ test('card-form-remember: pinned fields and Save & add another build a run of ca
   await page.getByRole('button', { name: 'Cancel' }).click();
 
   // Editing an existing card shows no pins and leaves remembered values alone.
-  await rows.first().getByRole('button', { name: /^Goblin Archer/ }).click();
+  await rows
+    .first()
+    .getByRole('button', { name: /^Goblin Archer/ })
+    .click();
   await expect(page.getByLabel(/^Pin /)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Save & add another' })).toHaveCount(0);
   await page.locator('#ccount').fill('5');

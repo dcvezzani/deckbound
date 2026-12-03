@@ -48,12 +48,23 @@ export async function lowContrast(page: Page, opts: { fallbackBg?: string } = {}
       return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.1;
     };
     const excluded = (el: Element) => !!el.closest('[data-h], .gen-back, img');
-    const describe = (el: Element) => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`;
-    const out: { kind: 'text' | 'placeholder' | 'boundary'; element: string; text: string; ratio: number; required: number }[] = [];
+    const describe = (el: Element) =>
+      `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`;
+    const out: {
+      kind: 'text' | 'placeholder' | 'boundary';
+      element: string;
+      text: string;
+      ratio: number;
+      required: number;
+    }[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('body *')) {
       if (excluded(el) || !visible(el)) continue;
       const cs = getComputedStyle(el);
-      const isField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && (el as HTMLInputElement).type !== 'checkbox' && (el as HTMLInputElement).type !== 'radio' && (el as HTMLInputElement).type !== 'color';
+      const isField =
+        ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) &&
+        (el as HTMLInputElement).type !== 'checkbox' &&
+        (el as HTMLInputElement).type !== 'radio' &&
+        (el as HTMLInputElement).type !== 'color';
       const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       const bg = bgOf(el);
       if (ownText || (isField && ((el as HTMLInputElement).value || el.tagName === 'SELECT'))) {
@@ -61,11 +72,25 @@ export async function lowContrast(page: Page, opts: { fallbackBg?: string } = {}
         const large = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
         const required = large ? 3 : 4.5;
         const r = ratio(cs.color, bg);
-        if (r < required) out.push({ kind: 'text', element: describe(el), text: (el.textContent || (el as HTMLInputElement).value || '').trim().slice(0, 30), ratio: +r.toFixed(2), required });
+        if (r < required)
+          out.push({
+            kind: 'text',
+            element: describe(el),
+            text: (el.textContent || (el as HTMLInputElement).value || '').trim().slice(0, 30),
+            ratio: +r.toFixed(2),
+            required,
+          });
       }
       if (isField && (el as HTMLInputElement).placeholder && !(el as HTMLInputElement).value) {
         const r = ratio(getComputedStyle(el, '::placeholder').color, bg);
-        if (r < 3) out.push({ kind: 'placeholder', element: describe(el), text: (el as HTMLInputElement).placeholder, ratio: +r.toFixed(2), required: 3 });
+        if (r < 3)
+          out.push({
+            kind: 'placeholder',
+            element: describe(el),
+            text: (el as HTMLInputElement).placeholder,
+            ratio: +r.toFixed(2),
+            required: 3,
+          });
       }
       // Boundary of interactive controls (WCAG 1.4.11): the control must be distinguishable by its
       // background against its surroundings, or by its border.
@@ -73,12 +98,19 @@ export async function lowContrast(page: Page, opts: { fallbackBg?: string } = {}
         const outer = bgOf(el.parentElement);
         const own = opaque(cs.backgroundColor) ? cs.backgroundColor : outer;
         const byFill = ratio(own, outer);
-        const hasBorder = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && opaque(cs.borderTopColor);
+        const hasBorder =
+          parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && opaque(cs.borderTopColor);
         const byBorder = hasBorder ? ratio(cs.borderTopColor, outer) : 0;
         // text-only buttons without fill/border are links: their label contrast is what matters
         const textOnly = !opaque(cs.backgroundColor) && !hasBorder;
         if (!textOnly && Math.max(byFill, byBorder) < 3)
-          out.push({ kind: 'boundary', element: describe(el), text: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30), ratio: +Math.max(byFill, byBorder).toFixed(2), required: 3 });
+          out.push({
+            kind: 'boundary',
+            element: describe(el),
+            text: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30),
+            ratio: +Math.max(byFill, byBorder).toFixed(2),
+            required: 3,
+          });
       }
     }
     return out;

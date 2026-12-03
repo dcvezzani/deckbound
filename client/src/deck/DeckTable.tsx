@@ -15,6 +15,7 @@ import { CardInfoSheet } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
 import {
+  areaItems,
   areaZones,
   currentArea,
   handOf,
@@ -48,7 +49,8 @@ export function DeckTable({ view }: { view: TableView }) {
   const seen = shownSeatOf(view, st.viewSeat);
   const viewingOther = !!seen && seen !== view.me.seatId;
   const area = currentArea(view, st.area);
-  const zones = areaZones(view, area?.id ?? null, seen);
+  const items = areaItems(view, area?.id ?? null, seen);
+  const zones = items.flatMap((it) => (it.kind === 'group' ? it.zones : [it.zone]));
   const myHand = handOf(view, view.me.seatId);
   const editing = !!area && view.areaLocks[area.id] === view.me.playerId;
   const boardRef = useRef<HTMLDivElement>(null);
@@ -259,17 +261,22 @@ export function DeckTable({ view }: { view: TableView }) {
       <div className="dk-board dk-px" ref={boardRef}>
         {seenHand && <OtherHand view={view} hand={seenHand} />}
         <div className="dk-zones">
-          {zones.map((z, i) => (
-            <ZoneBox
-              key={z.id}
-              view={view}
-              zone={z}
-              index={i}
-              count={zones.length}
-              editing={editing}
-              areaId={area?.id ?? ''}
-            />
-          ))}
+          {items.map((it, i) => {
+            const edit =
+              editing && area
+                ? {
+                    areaId: area.id,
+                    slot: it.slot,
+                    index: area.slots.indexOf(it.slot),
+                    count: area.slots.length,
+                  }
+                : null;
+            return it.kind === 'group' ? (
+              <GroupBlock key={it.slot} view={view} zones={it.zones} name={it.name} edit={edit} />
+            ) : (
+              <ZoneBox key={`${it.slot}#${i}`} view={view} zone={it.zone} edit={edit} owned={it.owned} />
+            );
+          })}
         </div>
         {!zones.length && (
           <p className="dk-empty">
@@ -521,7 +528,17 @@ function rowTestId(view: TableView, zone: ZoneView) {
   return `row-${zone.name}`;
 }
 
-function CardRowView({ view, zone, cards, testId }: { view: TableView; zone: ZoneView; cards?: CardView[]; testId?: string }) {
+function CardRowView({
+  view,
+  zone,
+  cards,
+  testId,
+}: {
+  view: TableView;
+  zone: ZoneView;
+  cards?: CardView[];
+  testId?: string;
+}) {
   const list = cards ?? zone.cards;
   if (!list.length)
     return (
@@ -540,29 +557,96 @@ function CardRowView({ view, zone, cards, testId }: { view: TableView; zone: Zon
   );
 }
 
+/** Where a zone sits in the area being edited: the edit buttons move or remove exactly this slot. */
+interface SlotEdit {
+  areaId: string;
+  slot: string;
+  index: number;
+  count: number;
+}
+
+function EditControls({ zone, edit, name }: { zone: ZoneView; edit: SlotEdit; name?: string }) {
+  const setSheet = useDeck((s) => s.setSheet);
+  const label = name ?? zone.name;
+  const move = (to: number) =>
+    act({ type: 'zoneMove', zone: zone.id, area: edit.areaId, index: to, slot: edit.slot });
+  return (
+    <span className="dk-zx">
+      <button
+        aria-label={`Move ${label} earlier`}
+        disabled={edit.index === 0}
+        onClick={() => move(edit.index - 1)}
+      >
+        ←
+      </button>
+      <button
+        aria-label={`Move ${label} later`}
+        disabled={edit.index === edit.count - 1}
+        onClick={() => move(edit.index + 1)}
+      >
+        →
+      </button>
+      <button aria-label={`Edit ${label}`} onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id })}>
+        ✎
+      </button>
+      <button
+        aria-label={`Remove ${label}`}
+        onClick={() => setSheet({ kind: 'zoneRemove', zone: zone.id, slot: edit.slot })}
+      >
+        ×
+      </button>
+    </span>
+  );
+}
+
+/** Every player's copy of a per-player zone, kept together: one row per seat, each marked with that player's color. */
+function GroupBlock({
+  view,
+  zones,
+  name,
+  edit,
+}: {
+  view: TableView;
+  zones: ZoneView[];
+  name: string;
+  edit: SlotEdit | null;
+}) {
+  return (
+    <section className="dk-group" aria-label={`Every player's ${name}`}>
+      <div className="dk-zh">
+        <b>{name}</b>
+        <span>every player</span>
+        {edit && <EditControls zone={zones[0]} edit={edit} name={name} />}
+      </div>
+      {zones.map((z) => (
+        <ZoneBox key={z.id} view={view} zone={z} edit={null} owned />
+      ))}
+    </section>
+  );
+}
+
 function ZoneBox({
   view,
   zone,
-  index,
-  count,
-  editing,
-  areaId,
+  edit,
+  owned = false,
 }: {
   view: TableView;
   zone: ZoneView;
-  index: number;
-  count: number;
-  editing: boolean;
-  areaId: string;
+  /** Set while the area is being edited. */
+  edit: SlotEdit | null;
+  /** One player's copy shown as theirs (pinned, or a row of an every-player block): their color strip and name. */
+  owned?: boolean;
 }) {
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
-  const setSheet = useDeck((s) => s.setSheet);
   const fanned = useDeck((s) => s.openPile === zone.id) && zone.layout === 'pile' && zone.cards.length > 0;
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
   let body: ReactNode;
   if (fanned) {
     // the pile fanned out in place, bottom to top, handled like a spread until a press elsewhere
-    body = <CardRowView view={view} zone={zone} cards={pileDisplay(zone.cards)} testId={`fan-${zone.name}`} />;
+    body = (
+      <CardRowView view={view} zone={zone} cards={pileDisplay(zone.cards)} testId={`fan-${zone.name}`} />
+    );
   } else if (zone.layout === 'pile') {
     const top = zone.cards[0];
     body = (
@@ -600,7 +684,12 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${fanned ? ' fanned' : ''}`}
+      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${fanned ? ' fanned' : ''}${owned ? ' owned' : ''}`}
+      style={
+        owned
+          ? ({ ['--owner' as string]: view.seats.find((x) => x.id === zone.seatId)?.color } as CSSProperties)
+          : undefined
+      }
       data-z={zone.id}
       {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}
@@ -615,36 +704,7 @@ function ZoneBox({
             Done
           </button>
         )}
-        {editing && (
-          <span className="dk-zx">
-            <button
-              aria-label={`Move ${zone.name} earlier`}
-              disabled={index === 0}
-              onClick={() => act({ type: 'zoneMove', zone: zone.id, area: areaId, index: index - 1 })}
-            >
-              ←
-            </button>
-            <button
-              aria-label={`Move ${zone.name} later`}
-              disabled={index === count - 1}
-              onClick={() => act({ type: 'zoneMove', zone: zone.id, area: areaId, index: index + 1 })}
-            >
-              →
-            </button>
-            <button
-              aria-label={`Edit ${zone.name}`}
-              onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id })}
-            >
-              ✎
-            </button>
-            <button
-              aria-label={`Remove ${zone.name}`}
-              onClick={() => setSheet({ kind: 'zoneRemove', zone: zone.id })}
-            >
-              ×
-            </button>
-          </span>
-        )}
+        {edit && <EditControls zone={zone} edit={edit} />}
       </div>
       {body}
     </section>
@@ -905,13 +965,15 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
     case 'mode':
       return <ModeSheet view={view} onClose={close} />;
     case 'addZone':
-      return <AddZoneSheet areaId={areaId} onClose={close} />;
+      return <AddZoneSheet view={view} areaId={areaId} onClose={close} />;
     case 'addExisting':
       return <AddExistingSheet view={view} areaId={areaId} seat={seat} onClose={close} />;
     case 'zoneEdit':
       return <ZoneEditSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'zoneRemove':
-      return <ZoneRemoveSheet view={view} zoneId={sheet.zone} areaId={areaId} onClose={close} />;
+      return (
+        <ZoneRemoveSheet view={view} zoneId={sheet.zone} slot={sheet.slot} areaId={areaId} onClose={close} />
+      );
     case 'deal':
       return <DealSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'cardInfo':
@@ -982,7 +1044,9 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
               Select all
             </button>
           )}
-          {z.cards.length > 0 && <button onClick={() => run({ type: 'flip', cards: [z.cards[0].h] })}>Flip top card</button>}
+          {z.cards.length > 0 && (
+            <button onClick={() => run({ type: 'flip', cards: [z.cards[0].h] })}>Flip top card</button>
+          )}
           {z.cards[0] && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
               Top card info
@@ -1068,7 +1132,9 @@ function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           </div>
         </fieldset>
         <p className="muted small-text">
-          {to.length ? `${total} card${total === 1 ? '' : 's'} from ${z.cards.length}` : 'Choose who gets cards'}
+          {to.length
+            ? `${total} card${total === 1 ? '' : 's'} from ${z.cards.length}`
+            : 'Choose who gets cards'}
         </p>
         <div className="actions">
           <button type="button" onClick={onClose}>
@@ -1183,26 +1249,57 @@ function Confirm({
   );
 }
 
-function AddZoneSheet({ areaId, onClose }: { areaId: string; onClose: () => void }) {
+/** Which copies of a per-player zone an area shows: the viewed player's, every player's, or one player's. */
+function CopiesChoice({
+  view,
+  value,
+  onChange,
+  id,
+}: {
+  view: TableView;
+  value: string;
+  onChange: (v: string) => void;
+  id: string;
+}) {
+  return (
+    <>
+      <label htmlFor={id}>Show in this area</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="viewed">The copy of the player whose side is shown</option>
+        <option value="all">Every player&apos;s copy, side by side</option>
+        {view.seats
+          .filter((x) => x.playerId)
+          .map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}&apos;s copy
+            </option>
+          ))}
+      </select>
+    </>
+  );
+}
+
+function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
   const [name, setName] = useState('');
   const [layout, setLayout] = useState<ZoneLayout>('spread');
   const [perPlayer, setPerPlayer] = useState(false);
+  const [copies, setCopies] = useState('viewed');
+  const [added, setAdded] = useState('');
   return (
     <Sheet title="Add a zone" onClose={onClose}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          if (
-            await act({
-              type: 'zoneAdd',
-              name: name.trim(),
-              layout,
-              area: areaId,
-              ...(perPlayer ? { perPlayer: true } : {}),
-            })
-          )
-            onClose();
+          const ok = await act({
+            type: 'zoneAdd',
+            name: name.trim(),
+            layout,
+            area: areaId,
+            ...(perPlayer ? { perPlayer: true, copies } : {}),
+          });
+          // the sheet stays open with its entries, so similar zones can be added one after another
+          if (ok) setAdded(`Added ${name.trim()}`);
         }}
       >
         <label htmlFor="dk-zn">Name</label>
@@ -1211,7 +1308,7 @@ function AddZoneSheet({ areaId, onClose }: { areaId: string; onClose: () => void
           value={name}
           maxLength={40}
           placeholder="e.g. Discard"
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => (setName(e.target.value), setAdded(''))}
           autoFocus
         />
         <label htmlFor="dk-zl">Kind</label>
@@ -1226,9 +1323,13 @@ function AddZoneSheet({ areaId, onClose }: { areaId: string; onClose: () => void
           <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
           per player (each player gets their own)
         </label>
+        {perPlayer && <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-zc" />}
+        <p className="small-text" role="status" data-testid="zone-added">
+          {added}
+        </p>
         <div className="actions">
           <button type="button" onClick={onClose}>
-            Cancel
+            Done
           </button>
           <button className="primary" disabled={!name.trim()}>
             Add
@@ -1250,23 +1351,43 @@ function AddExistingSheet({
   seat: string | null;
   onClose: () => void;
 }) {
-  const here = new Set(areaZones(view, areaId, seat).map((z) => z.id));
+  const [copies, setCopies] = useState<Record<string, string>>({});
+  const here = new Set(view.areas.find((a) => a.id === areaId)?.slots ?? []);
   const others = view.areas
     .filter((a) => a.id !== areaId)
     .flatMap((a) => areaZones(view, a.id, seat).map((z) => ({ z, a })))
-    .filter(({ z }, i, all) => !here.has(z.id) && all.findIndex((x) => x.z.id === z.id) === i);
+    .filter(({ z }, i, all) => all.findIndex((x) => (x.z.group ?? x.z.id) === (z.group ?? z.id)) === i)
+    // a shared zone already here is done; a per-player zone can be shown here in another form
+    .filter(({ z }) => z.kind === 'player' || !here.has(z.id));
   return (
     <Sheet title="Show a zone from another area" onClose={onClose}>
-      <p className="muted">It stays the same zone: changes show in every area it's in.</p>
+      <p className="muted">It stays the same zone: changes show in every area it&apos;s in.</p>
       {!others.length && <p>Every zone is already here.</p>}
-      <div className="actions">
+      <div className="dk-existing">
         {others.map(({ z, a }) => (
-          <button
-            key={z.id}
-            onClick={async () => (await act({ type: 'slotAdd', area: areaId, zone: z.id })) && onClose()}
-          >
-            {z.kind === 'player' ? z.name : z.name} <small className="muted">({a.name})</small>
-          </button>
+          <div key={z.id} className="dk-existing-row">
+            <b>{z.name}</b> <small className="muted">({a.name})</small>
+            {z.kind === 'player' && (
+              <CopiesChoice
+                view={view}
+                id={`dk-copies-${z.id}`}
+                value={copies[z.id] ?? 'viewed'}
+                onChange={(v) => setCopies((c) => ({ ...c, [z.id]: v }))}
+              />
+            )}
+            <button
+              onClick={async () =>
+                (await act({
+                  type: 'slotAdd',
+                  area: areaId,
+                  zone: z.id,
+                  ...(z.kind === 'player' ? { copies: copies[z.id] ?? 'viewed' } : {}),
+                })) && onClose()
+              }
+            >
+              Show {z.name} here
+            </button>
+          </div>
         ))}
       </div>
     </Sheet>
@@ -1325,19 +1446,26 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
 function ZoneRemoveSheet({
   view,
   zoneId,
+  slot: slotArg,
   areaId,
   onClose,
 }: {
   view: TableView;
   zoneId: string;
+  slot?: string;
   areaId: string;
   onClose: () => void;
 }) {
   const z = view.zones.find((x) => x.id === zoneId);
   const [dest, setDest] = useState('');
   if (!z) return null;
-  const slot = z.kind === 'player' ? z.group! : z.id;
-  const elsewhere = view.areas.filter((a) => a.id !== areaId && a.slots.includes(slot));
+  const group = z.kind === 'player' ? z.group! : z.id;
+  const slot = slotArg ?? group;
+  const ofGroup = (sl: string) => (sl.includes(':') ? sl.slice(0, sl.indexOf(':')) : sl) === group;
+  // anywhere else this zone shows, in any form, besides this exact slot
+  const elsewhere = view.areas.filter((a) =>
+    a.slots.some((sl) => ofGroup(sl) && (a.id !== areaId || sl !== slot)),
+  );
   const copies = z.kind === 'player' ? view.zones.filter((x) => x.group === z.group) : [z];
   const cards = copies.reduce((n, c) => n + c.cards.length, 0);
   const targets = view.zones.filter(
@@ -1351,7 +1479,9 @@ function ZoneRemoveSheet({
           <div className="actions">
             <button
               className="primary"
-              onClick={async () => (await act({ type: 'slotRemove', area: areaId, zone: z.id })) && onClose()}
+              onClick={async () =>
+                (await act({ type: 'slotRemove', area: areaId, zone: z.id, slot })) && onClose()
+              }
             >
               Remove from this area only
             </button>

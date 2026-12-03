@@ -1,12 +1,25 @@
 import { expect, type Page } from '@playwright/test';
 
 /** Creates and saves a deck through the API from inside the page (uses the tab's token). */
-export async function makeDeck(page: Page, name: string, cards: { name: string; count: number; metadata?: Record<string, unknown> }[]) {
+export async function makeDeck(
+  page: Page,
+  name: string,
+  cards: { name: string; count: number; metadata?: Record<string, unknown> }[],
+) {
   return page.evaluate(
     async ({ name, cards }) => {
-      const h = { authorization: `Bearer ${sessionStorage.getItem('vct.token')}`, 'content-type': 'application/json' };
-      const d = await (await fetch('/api/decks', { method: 'POST', headers: h, body: JSON.stringify({ name }) })).json();
-      await fetch(`/api/decks/${d.id}/draft/ops`, { method: 'POST', headers: h, body: JSON.stringify({ ops: cards.map((c) => ({ op: 'add', card: { metadata: {}, ...c } })) }) });
+      const h = {
+        authorization: `Bearer ${sessionStorage.getItem('vct.token')}`,
+        'content-type': 'application/json',
+      };
+      const d = await (
+        await fetch('/api/decks', { method: 'POST', headers: h, body: JSON.stringify({ name }) })
+      ).json();
+      await fetch(`/api/decks/${d.id}/draft/ops`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({ ops: cards.map((c) => ({ op: 'add', card: { metadata: {}, ...c } })) }),
+      });
       await fetch(`/api/decks/${d.id}/save`, { method: 'POST', headers: h, body: '{}' });
       return d.id as string;
     },
@@ -17,10 +30,17 @@ export async function makeDeck(page: Page, name: string, cards: { name: string; 
 export type Pt = { x: number; y: number };
 
 /** Synthetic touch gestures through CDP (Playwright has no touch-move API). */
-export async function touchPath(page: Page, points: Pt[], opts: { stepMs?: number; holdMs?: number; release?: boolean } = {}) {
+export async function touchPath(
+  page: Page,
+  points: Pt[],
+  opts: { stepMs?: number; holdMs?: number; release?: boolean } = {},
+) {
   const cdp = await page.context().newCDPSession(page);
   const step = opts.stepMs ?? 20;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: points[0].x, y: points[0].y }] });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: points[0].x, y: points[0].y }],
+  });
   if (opts.holdMs) await page.waitForTimeout(opts.holdMs);
   for (const p of points.slice(1)) {
     await page.waitForTimeout(step);
@@ -35,7 +55,10 @@ export async function touchPath(page: Page, points: Pt[], opts: { stepMs?: numbe
 
 /** Interpolated points between a and b. */
 export function line(a: Pt, b: Pt, n = 8): Pt[] {
-  return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }));
+  return Array.from({ length: n + 1 }, (_, i) => ({
+    x: a.x + ((b.x - a.x) * i) / n,
+    y: a.y + ((b.y - a.y) * i) / n,
+  }));
 }
 
 /** For each card in a row, a point where that card is visibly on top (what a finger would tap). */
@@ -69,7 +92,9 @@ export async function stripCenters(page: Page, testId: string): Promise<Pt[]> {
         if (y < 2 || y > window.innerHeight - 2) continue;
         let runStart: number | null = null;
         for (let x = Math.max(2, r.left); x <= Math.min(window.innerWidth - 2, r.right) + 1; x += 1) {
-          const on = x <= Math.min(window.innerWidth - 2, r.right) && document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-h]') === c;
+          const on =
+            x <= Math.min(window.innerWidth - 2, r.right) &&
+            document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-h]') === c;
           if (on && runStart === null) runStart = x;
           if (!on && runStart !== null) {
             const w = x - 1 - runStart;
@@ -84,7 +109,10 @@ export async function stripCenters(page: Page, testId: string): Promise<Pt[]> {
 }
 
 export async function handles(page: Page, testId: string): Promise<string[]> {
-  return page.getByTestId(testId).locator('[data-h]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.h!));
+  return page
+    .getByTestId(testId)
+    .locator('[data-h]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.h!));
 }
 
 export async function lastLog(page: Page) {
