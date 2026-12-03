@@ -98,6 +98,8 @@ export interface LogView {
   text: string;
   kind: LogEntry['kind'];
   cardAction?: boolean;
+  /** hands-while-viewing: show this entry to everyone as a prominent notice. */
+  announce?: true;
 }
 
 /** player-views: a participant viewing another seat's table. */

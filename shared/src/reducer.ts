@@ -733,6 +733,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
     }
     log(s, now, actor, text, 'action', priv, true);
+    // hands-while-viewing: a move into or out of someone else's hand is announced to everyone
+    if (toOther || (takenFrom && takenFrom.kind === 'hand')) s.log[s.log.length - 1].announce = true;
   };
 
   switch (action.type) {

@@ -115,6 +115,8 @@ export interface LogEntry {
   kind: 'action' | 'system' | 'turn';
   /** Card-action entries can be hidden by players who turn off card-action messages in room chat. */
   cardAction?: boolean;
+  /** hands-while-viewing: cards moved into or out of another player's hand; every participant is told prominently. */
+  announce?: true;
 }
 
 /** card-rotation: a card turns in eight 45° steps. */

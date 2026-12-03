@@ -112,8 +112,8 @@ export function DeckTable({ view }: { view: TableView }) {
       if (e.actor === view.me.playerId) continue;
       // (Show has its own lasting banner, so viewing is not repeated here)
       if (e.kind === 'system' || e.kind === 'turn') useDeck.getState().toast(e.text, e.kind === 'system');
-      // take-cards-without-asking: the player taken from is told prominently
-      else if (/ took .* from your /.test(e.text)) useDeck.getState().toast(e.text, true);
+      // hands-while-viewing: cards moved into or out of someone else's hand are announced to everyone
+      else if (e.announce) useDeck.getState().toast(e.text, true);
     }
     lastLog.current = last;
   }, [view.log, view.me.playerId]);
@@ -477,11 +477,13 @@ function Banners({
 }
 
 function OtherHand({ view, hand }: { view: TableView; hand: ZoneView }) {
+  const hot = useDeck((s) => s.drag?.hover === `zone:${hand.id}`);
   const viewing = view.views.some((v) => v.player === view.me.playerId && v.zone === hand.id);
   return (
     <section
-      className="dk-zone k-hand other"
+      className={`dk-zone k-hand other${hot ? ' hot' : ''}`}
       data-z={hand.id}
+      data-t={`zone:${hand.id}`}
       aria-label={`${seatName(view, hand.seatId)}'s hand`}
     >
       <div className="dk-zh">

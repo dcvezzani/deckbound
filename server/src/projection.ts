@@ -147,6 +147,7 @@ export class Viewer {
     const text = e.privateText?.[this.playerId] ?? e.text;
     const v: LogView = { id: e.id, at: e.at, actor: e.actor, text, kind: e.kind };
     if (e.cardAction) v.cardAction = true;
+    if (e.announce) v.announce = true;
     return v;
   }
 

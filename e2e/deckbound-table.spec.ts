@@ -405,3 +405,27 @@ test('Deal sheet: draw several (Just me), deal to one player, and be told when t
   await expect(alex.getByTestId('pile-Standard 52').locator('[data-h]')).toHaveCount(0);
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
+
+test("hands while viewing: drop into another player's hand row; every transfer is announced to everyone", async ({ browser }) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally');
+  const { ctx: c3, page: fred } = await newPlayer(browser, 'Fred');
+  await createTable(dave, 'Give table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Give table');
+  await joinTable(fred, 'Give table');
+  await deal(dave, 2);
+  await expect(hand(sally)).toHaveCount(2);
+  // Dave, viewing Sally's side, drops a card from his hand onto her hand row: it lands at the end
+  await dave.getByTestId('seat-Sally').click();
+  const given = await hand(dave).first().getAttribute('aria-label');
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: "Sally's hand" })));
+  await expect(hand(sally)).toHaveCount(3);
+  await expect(hand(sally).last()).toHaveAttribute('aria-label', given!);
+  await expect(fred.getByText(/^Dave passed .+ to Sally$/)).toBeVisible();
+  await expect(sally.getByText(/^Dave passed you /)).toBeVisible();
+  // a take is announced to everyone too; Fred learns no hidden card
+  await drag(dave, dave.getByTestId('row-other-hand').locator('[data-h]').first(), await center(dave, dave.getByRole('region', { name: 'Your hand' })));
+  await expect(fred.getByText("Dave took 1 card from Sally's hand")).toBeVisible();
+  await expect(sally.getByText(/^Dave took .+ from your hand$/)).toBeVisible();
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
+});
