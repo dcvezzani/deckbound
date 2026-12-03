@@ -14,7 +14,7 @@ Every-player zones that follow each other in an area SHALL be shown together, by
 - **THEN** each player has one row with their P1 to P7 side by side as compact columns
 
 ### Requirement: Editing an area's zones
-While editing an area, the editor SHALL be able to add a zone to it (with a name, a kind, compact or not, and optionally one per player), show zones from other areas in it, move its zones earlier or later, and edit a zone's name, kind, compact setting, width and new-row setting. When adding or showing a per-player zone, the editor SHALL choose which copies the area shows. Showing zones from other areas SHALL allow choosing several at once, with one copies choice for the per-player ones. The Add zone sheet SHALL stay open after adding a zone, keeping its entries, until the editor closes it.
+While editing an area, the editor SHALL be able to add a zone to it (with a name, a kind, compact or not, and optionally one per player), show zones from other areas in it, move its zones earlier or later, and edit a zone's name, kind, compact setting, width and new-row setting. When adding or showing a per-player zone, the editor SHALL choose which copies the area shows. The Add zone sheet SHALL stay open after adding a zone, keeping its entries, until the editor closes it.
 
 #### Scenario: Add a zone to the area being edited
 - **WHEN** Alex, editing Characters, adds a spread named Heroes
@@ -23,6 +23,11 @@ While editing an area, the editor SHALL be able to add a zone to it (with a name
 #### Scenario: Add similar zones quickly
 - **WHEN** the editor adds a column named P1, changes the name to P2 and adds again
 - **THEN** both columns are in the area and the sheet is still open showing P2 and Column
+
+## ADDED Requirements
+
+### Requirement: Showing several zones at once
+When showing zones from other areas, the editor SHALL be able to choose several zones at once, with one copies choice applying to the per-player ones, and add them together in their source order.
 
 #### Scenario: Show several zones at once
 - **WHEN** the editor of Full public ticks P1, P2 and P3 from Tableaus, chooses every player's copy and confirms
