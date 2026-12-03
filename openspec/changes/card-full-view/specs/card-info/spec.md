@@ -16,12 +16,20 @@ Pressing and holding a card without moving SHALL open it in full view; sliding i
 - **WHEN** a player presses an unselected card in their hand and holds still
 - **THEN** full view opens for that card and the card is still unselected
 
+#### Scenario: Double tap
+- **WHEN** a player double-taps a card in their hand
+- **THEN** full view does not open (a double tap flips the card; see card-handling)
+
 ### Requirement: Full-screen card
 In full view, swiping left or right SHALL show the previous or next card of the same zone, in the zone's order, staying in full view and in the same mode. Cards the player cannot see SHALL appear as backs with only their position. A close button SHALL leave full view.
 
 #### Scenario: Look through a hand
 - **WHEN** a player opens the second card of their hand in full view and swipes left
 - **THEN** full view shows the third card of the hand
+
+#### Scenario: Look closely at artwork
+- **WHEN** a player opens a card in full view in Card mode
+- **THEN** the card fills the screen
 
 ## ADDED Requirements
 
