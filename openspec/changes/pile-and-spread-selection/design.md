@@ -1,0 +1,27 @@
+# Design
+
+## Context
+
+Rows today lay out cards in flex slots that shrink to fit (`.dk-slot`), with magnification applied by `scale` and hit-testing from the unscaled slots (`cardAt` in `client/src/deck/gestures.ts`). The pile fan is a floating row (`PileFan`). The selection toolbar is its own grid row between the board and the hand dock.
+
+## Goals / Non-Goals
+
+**Goals:** precise taps and paints in rows of 50+ cards on a phone; a way to scrub without painting while selecting; no layout shifts from selecting.
+
+**Non-Goals:** changing columns or free zones; telescoping in the drop lens (it already has its own layout).
+
+## Decisions
+
+- **Telescoping is a layout, not a scale.** A pure function `telescope(n, focus, width, cardW)` returns each card's left position: cards within ±3 of the focus get a wide step (about 0.65 × card width, with the focus card's full width visible), the rest share the remaining width evenly. Rows render cards absolutely positioned from it; hit-testing uses the same positions, so what the finger sees is what it hits. Magnification (`scale`) still applies on top for the cards nearest the finger.
+- **Focus follows the finger, then stays.** During a scrub the focus is the card under the finger; to keep it stable, the layout re-centres on the finger only when it rests (about 150 ms) or reaches the edge of the wide region, as thirsty_bottle's pile lens did. On lift the focus is kept in UI state `focus: { zone, h }`; a tap outside the zone or a new scrub elsewhere clears it.
+- **Rows for big piles.** `PileFan` splits more than 20 cards into rows of up to 13 (bottom to top across rows); each row is its own telescoping row sharing the zone id, so hit-testing considers the row under the finger.
+- **Paint toggle.** UI state `paint: boolean` (default on, reset to on when a new selection starts). The toolbar shows Paint as a pressed toggle. With Paint off, a scrub in the selection's zone telescopes and previews only.
+- **Loupe placement.** When a scrub starts, measure the scrubbed zone's rectangle; place the loupe above it if there is more room above, else below, sized to min(150 px wide, the room available).
+- **Toolbar in the tabs row.** The bottom tabs and the selection toolbar render in the same fixed-height row; selecting swaps the contents. The open drawer closes when a selection starts.
+- **Double tap.** In `tapCard`, a double tap sends `flip` for the pile's top card, or for the tapped card when the player may flip it (not another player's hand), and restores the prior selection. Card info moves to press and hold (`card-full-view`).
+- **All face down / up.** Pile sheet buttons send `flipZone` with `face`.
+
+## Risks / Trade-offs
+
+- [Re-centring while moving can feel jumpy] → re-centre only on rest or at the wide region's edge, and animate positions briefly.
+- [Paint off may be forgotten] → the toggle is visible in the toolbar whenever there is a selection, and resets on each new selection.
