@@ -812,3 +812,9 @@ body.dk-dragging {
 .dk-cslot > .card { transform-origin: 0 50%; }
 .dk-cslot { position: relative; }
 .dk-zone.fanned .dk-slot { min-width: 2px; }
+.dk-fieldset { border: 0; padding: 0; margin: 12px 0 0; }
+.dk-fieldset legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.dk-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--control-line); border-radius: 999px; cursor: pointer; }
+.dk-toggle.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dk-toggle input { position: absolute; opacity: 0; pointer-events: none; }

@@ -15,10 +15,16 @@ const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
   return { x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 };
 };
 
-async function deal(p: Page, n: number) {
+async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string } = {}) {
   await p.getByTestId('pile-Standard 52').click();
+  await p.getByRole('button', { name: 'Deal…' }).click();
   await p.locator('#dk-deal').fill(String(n));
-  await p.getByRole('button', { name: 'Deal', exact: true }).click();
+  if (opts.justMe) await p.getByRole('button', { name: 'Just me' }).click();
+  if (opts.only) {
+    for (const box of await p.getByRole('dialog').getByRole('checkbox').all()) if (await box.isChecked()) await box.uncheck({ force: true });
+    await p.getByRole('dialog').getByText(opts.only, { exact: true }).click();
+  }
+  await p.getByRole('dialog').getByRole('button', { name: 'Deal', exact: true }).click();
 }
 
 /** Mouse drag: press a card, pull it up, travel to `to`, optionally hold there, release. */
@@ -377,4 +383,25 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(1);
   await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('3');
   await ctx.close();
+});
+
+test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({ browser }) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim');
+  await createTable(alex, 'Deal table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Deal table');
+  await joinTable(kim, 'Deal table');
+  await deal(alex, 3, { justMe: true });
+  await expect(hand(alex)).toHaveCount(3);
+  await expect(hand(sam)).toHaveCount(0);
+  await deal(alex, 2, { only: 'Sam' });
+  await expect(hand(sam)).toHaveCount(2);
+  await expect(hand(kim)).toHaveCount(0);
+  await expect(hand(alex)).toHaveCount(3);
+  // 47 left: dealing 16 each to all three runs out after 47
+  await deal(alex, 16);
+  await expect(alex.getByText('ran out after 47 cards')).toBeVisible();
+  await expect(alex.getByTestId('pile-Standard 52').locator('[data-h]')).toHaveCount(0);
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
 });

@@ -36,8 +36,8 @@ const LAYOUT_NAMES: Record<ZoneLayout, string> = {
 };
 
 async function act(action: Action) {
+  // the table store already shows the server's error or notice for every action
   const ack = await useTable.getState().send(action);
-  if (!ack.ok && ack.error) useApp.getState().toast(ack.error);
   return ack.ok;
 }
 
@@ -910,6 +910,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <ZoneEditSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'zoneRemove':
       return <ZoneRemoveSheet view={view} zoneId={sheet.zone} areaId={areaId} onClose={close} />;
+    case 'deal':
+      return <DealSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'cardInfo':
       return <CardInfoSheet view={view} h={sheet.h} onClose={close} />;
     case 'newArea':
@@ -921,10 +923,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
 
 function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
   const z = view.zones.find((x) => x.id === zoneId);
-  const [count, setCount] = useState(1);
   if (!z) return null;
   const hidden = z.cards.some((c) => !c.known);
-  const seated = view.seats.filter((s) => s.playerId).map((s) => s.id);
   const myHand = handOf(view, view.me.seatId);
   const ro = view.me.spectator;
   const run = (a: Action) => {
@@ -961,6 +961,9 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
               Draw 1
             </button>
           )}
+          {z.cards.length > 0 && view.seats.some((s) => s.playerId) && (
+            <button onClick={() => useDeck.getState().setSheet({ kind: 'deal', zone: z.id })}>Deal…</button>
+          )}
           {z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flipZone', zone: z.id })}>Turn over</button>
           )}
@@ -985,30 +988,95 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           )}
         </div>
       )}
-      {!ro && z.cards.length > 0 && seated.length > 0 && (
-        <form
-          className="row"
-          style={{ marginTop: 12 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            run({ type: 'deal', zone: z.id, count, seats: seated, face: 'down' });
-          }}
-        >
+    </Sheet>
+  );
+}
+
+/** Deal: how many cards each chosen player gets, who gets them, face down or up. "Draw 3" is Just me with 3. */
+function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+  const z = view.zones.find((x) => x.id === zoneId);
+  const seated = view.seats.filter((s) => s.playerId);
+  const [count, setCount] = useState(1);
+  const [to, setTo] = useState<string[]>(() => seated.map((s) => s.id));
+  const [face, setFace] = useState<'down' | 'up'>('down');
+  if (!z) return null;
+  const toggle = (id: string) => setTo((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
+  const me = view.me.seatId;
+  const total = count * to.length;
+  return (
+    <Sheet title={`Deal from ${zoneTitle(view, z)}`} onClose={onClose}>
+      <form
+        className="dk-deal"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!to.length) return;
+          if (await act({ type: 'deal', zone: z.id, count, seats: to, face })) onClose();
+        }}
+      >
+        <div className="row">
           <label htmlFor="dk-deal" className="grow">
-            Deal to each player
+            Cards each
           </label>
+          <button type="button" aria-label="Fewer cards" onClick={() => setCount((c) => Math.max(1, c - 1))}>
+            −
+          </button>
           <input
             id="dk-deal"
             type="number"
             min={1}
-            max={Math.max(1, Math.floor(z.cards.length / seated.length))}
+            max={500}
             value={count}
-            onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
-            style={{ width: 80 }}
+            onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+            style={{ width: 72, textAlign: 'center' }}
           />
-          <button className="primary">Deal</button>
-        </form>
-      )}
+          <button type="button" aria-label="More cards" onClick={() => setCount((c) => Math.min(500, c + 1))}>
+            +
+          </button>
+        </div>
+        <fieldset className="dk-fieldset">
+          <legend>To</legend>
+          <div className="dk-toggles">
+            {seated.map((s) => (
+              <label key={s.id} className={`dk-toggle${to.includes(s.id) ? ' on' : ''}`}>
+                <input type="checkbox" checked={to.includes(s.id)} onChange={() => toggle(s.id)} />
+                {s.id === me ? `${s.name} (you)` : s.name}
+              </label>
+            ))}
+          </div>
+          <div className="row" style={{ marginTop: 6 }}>
+            <button type="button" onClick={() => setTo(seated.map((s) => s.id))}>
+              Everyone
+            </button>
+            {me && (
+              <button type="button" onClick={() => setTo([me])}>
+                Just me
+              </button>
+            )}
+          </div>
+        </fieldset>
+        <fieldset className="dk-fieldset">
+          <legend>Face</legend>
+          <div className="dk-toggles">
+            {(['down', 'up'] as const).map((f) => (
+              <label key={f} className={`dk-toggle${face === f ? ' on' : ''}`}>
+                <input type="radio" name="dk-face" checked={face === f} onChange={() => setFace(f)} />
+                Face {f}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small-text">
+          {to.length ? `${total} card${total === 1 ? '' : 's'} from ${z.cards.length}` : 'Choose who gets cards'}
+        </p>
+        <div className="actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!to.length}>
+            Deal
+          </button>
+        </div>
+      </form>
     </Sheet>
   );
 }

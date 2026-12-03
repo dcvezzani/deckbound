@@ -10,7 +10,6 @@
  */
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
-import { useApp } from '../store/app';
 import { useDeck } from './store';
 import { displayToPileIndex, dragSet, fisheyeScale } from './handling';
 
@@ -524,9 +523,7 @@ async function endDrag(drop: boolean) {
   }
   if (!action) return;
   useDeck.getState().clearSel();
-  const ack = await useTable.getState().send(action);
-  if (!ack.ok && ack.error) useApp.getState().toast(ack.error);
-  else if (ack.notice) useApp.getState().toast(ack.notice);
+  await useTable.getState().send(action); // the table store shows any error or notice
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(0.92, n));

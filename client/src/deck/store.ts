@@ -13,7 +13,8 @@ export type DeckSheet =
   | { kind: 'zoneRemove'; zone: string }
   | { kind: 'newArea' }
   | { kind: 'renameArea' }
-  | { kind: 'cardInfo'; h: string };
+  | { kind: 'cardInfo'; h: string }
+  | { kind: 'deal'; zone: string };
 
 export interface DragInfo {
   hs: string[];

@@ -83,8 +83,9 @@ test('kill and restart the server mid-game: every client reconnects to identical
     await alex.getByTestId('pile-Standard 52').click();
     await alex.getByRole('button', { name: 'Shuffle' }).click();
     await alex.getByTestId('pile-Standard 52').click();
+    await alex.getByRole('button', { name: 'Deal…' }).click();
     await alex.locator('#dk-deal').fill('13');
-    await alex.getByRole('button', { name: 'Deal', exact: true }).click();
+    await alex.getByRole('dialog').getByRole('button', { name: 'Deal', exact: true }).click();
     for (const p of pages) {
       await expect(p.getByTestId('row-hand').locator('[data-h]')).toHaveCount(13);
       await settle(p);
