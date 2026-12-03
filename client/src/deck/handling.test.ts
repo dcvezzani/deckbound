@@ -133,3 +133,25 @@ describe('telescope layout', () => {
     expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(0.001);
   });
 });
+
+import { jogIndex, momentumSteps } from './handling';
+
+describe('full view jog and momentum', () => {
+  it('moves one card per 40 px of travel, undoes steps when dragging back, and stops at the ends', () => {
+    expect(jogIndex(0, -160, 10)).toBe(4);
+    expect(jogIndex(0, -39, 10)).toBe(0);
+    expect(jogIndex(4, 80, 10)).toBe(2);
+    expect(jogIndex(8, -400, 10)).toBe(9);
+    expect(jogIndex(1, 400, 10)).toBe(0);
+  });
+  it('keeps going after a hard flick, slowing down; a slow release does not', () => {
+    expect(momentumSteps(0.5)).toEqual([]);
+    const hard = momentumSteps(3);
+    expect(hard.length).toBeGreaterThanOrEqual(10);
+    expect(hard.length).toBeLessThanOrEqual(15);
+    for (let i = 1; i < hard.length; i++) expect(hard[i]).toBeGreaterThan(hard[i - 1]);
+    const light = momentumSteps(-1.1);
+    expect(light.length).toBeGreaterThan(0);
+    expect(light.length).toBeLessThan(hard.length);
+  });
+});

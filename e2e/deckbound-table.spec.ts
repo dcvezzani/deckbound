@@ -28,6 +28,28 @@ async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string 
   await p.getByRole('dialog').getByRole('button', { name: 'Deal', exact: true }).click();
 }
 
+/** A slow sideways drag (about 0.4 px/ms): jogs through cards in full view without momentum. */
+async function slowDrag(p: Page, from: { x: number; y: number }, dx: number, before?: () => Promise<void>) {
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  const n = Math.ceil(Math.abs(dx) / 8);
+  for (let i = 1; i <= n; i++) {
+    await p.mouse.move(from.x + (dx * i) / n, from.y);
+    await p.waitForTimeout(20);
+  }
+  if (before) await before();
+  await p.waitForTimeout(150);
+  await p.mouse.up();
+}
+
+/** A fast flick: the cards keep moving after release. */
+async function flick(p: Page, from: { x: number; y: number }, dx: number) {
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  await p.mouse.move(from.x + dx, from.y, { steps: 4 });
+  await p.mouse.up();
+}
+
 /** Mouse drag: press a card, pull it up, travel to `to`, optionally hold there, release. */
 async function drag(
   p: Page,
@@ -45,6 +67,53 @@ async function drag(
   if (after) await after();
   await p.mouse.up();
 }
+
+test('the drop lens starts at the default spot: the top of a pile (an earlier scrub is forgotten) and the end of a spread', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Lens start table', { deck: 'builtin-standard-52' });
+  const deckPile = alex.getByTestId('pile-Standard 52');
+  await deal(alex, 4, { justMe: true });
+  await expect(hand(alex)).toHaveCount(4);
+  // scrub the deck's fan to its middle, release, then tap outside it
+  const top = await center(alex, deckPile.locator('[data-h]'));
+  await alex.mouse.move(top.x, top.y);
+  await alex.mouse.down();
+  await alex.mouse.move(top.x + 40, top.y + 2, { steps: 6 });
+  await alex.mouse.up();
+  const fan = (await alex.getByTestId('fan-Standard 52').boundingBox())!;
+  const fy = fan.y + fan.height - 40;
+  await alex.mouse.move(fan.x + fan.width / 2 - 20, fy);
+  await alex.mouse.down();
+  await alex.mouse.move(fan.x + fan.width / 2, fy, { steps: 6 });
+  await alex.mouse.up();
+  await alex.getByRole('button', { name: 'Main', exact: true }).click();
+  await expect(alex.locator('.dk-fan')).toHaveCount(0);
+
+  // hold a hand card over the deck until the lens opens; a tiny wobble, then release: it goes on top
+  const played = await hand(alex).first().getAttribute('aria-label');
+  const at = await center(alex, deckPile);
+  await drag(alex, hand(alex).first(), at, 700, async () => {
+    await expect(alex.getByLabel('Choose where in Standard 52')).toBeVisible();
+    await alex.mouse.move(at.x + 3, at.y + 2, { steps: 2 });
+  });
+  await expect(deckPile.locator('[data-h]')).toHaveAttribute('aria-label', played!);
+
+  // a spread: the lens starts at its end
+  const table = alex.getByRole('region', { name: 'Table' });
+  await drag(alex, hand(alex).first(), await center(alex, table));
+  await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
+  const last = await hand(alex).first().getAttribute('aria-label');
+  const tat = await center(alex, table);
+  await drag(alex, hand(alex).first(), tat, 700, async () => {
+    await expect(alex.getByLabel('Choose where in Table')).toBeVisible();
+    await alex.mouse.move(tat.x - 3, tat.y + 2, { steps: 2 });
+  });
+  await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(2);
+  await expect(alex.getByTestId('row-Table').locator('[data-h]').last()).toHaveAttribute('aria-label', last!);
+  await ctx.close();
+});
 
 test('drag + hold opens a lens to choose the spot; Show reveals a hand to the viewer only and tells everyone', async ({
   browser,
@@ -292,10 +361,7 @@ test('full view: press and hold opens it; Card and Details modes, remembered; sw
   await expect(alex.getByTestId('card-info')).toContainText('In your hand');
   // swipe left: the next card of the hand, still in details
   const box = (await fv.boundingBox())!;
-  await alex.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
-  await alex.mouse.down();
-  await alex.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 6 });
-  await alex.mouse.up();
+  await slowDrag(alex, { x: box.x + box.width * 0.7, y: box.y + box.height / 2 }, -60);
   await expect(fv).toContainText('2 of 3');
   await expect(fv.getByRole('heading', { name })).toHaveCount(0);
   await fv.getByRole('button', { name: 'Close full view' }).click();
@@ -319,6 +385,78 @@ test('full view: press and hold opens it; Card and Details modes, remembered; sw
   await alex.getByRole('button', { name: 'Top card info' }).click();
   await expect(alex.getByTestId('hidden-info')).toHaveText('Standard 52, card 1 of 46');
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('full view: drag to jog through cards, flick for momentum, a touch stops it; tap the sides in Card mode only', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Jog table', { deck: 'builtin-standard-52' });
+  await deal(alex, 20, { justMe: true });
+  await expect(hand(alex)).toHaveCount(20);
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  const count = fv.locator('.dk-fv-count');
+  const c = await center(alex, hand(alex).first());
+  await alex.mouse.move(c.x, c.y);
+  await alex.mouse.down();
+  await alex.waitForTimeout(700);
+  await alex.mouse.up();
+  await expect(count).toHaveText('1 of 20');
+  const box = (await fv.boundingBox())!;
+  const mid = { x: box.x + box.width * 0.75, y: box.y + box.height / 2 };
+
+  // a slow drag of 160 px moves four cards before the finger lifts, and none after
+  await slowDrag(alex, mid, -160, async () => {
+    await expect(count).toHaveText('5 of 20');
+  });
+  await alex.waitForTimeout(400);
+  await expect(count).toHaveText('5 of 20');
+  // dragging back undoes steps
+  await slowDrag(alex, { x: box.x + box.width * 0.3, y: mid.y }, 80);
+  await expect(count).toHaveText('3 of 20');
+
+  // tap the right third, the left third, the middle
+  await alex.mouse.click(box.x + box.width * 0.85, mid.y);
+  await expect(count).toHaveText('4 of 20');
+  await alex.mouse.click(box.x + box.width * 0.15, mid.y);
+  await expect(count).toHaveText('3 of 20');
+  await alex.mouse.click(box.x + box.width * 0.5, mid.y);
+  await alex.waitForTimeout(200);
+  await expect(count).toHaveText('3 of 20');
+
+  // a fast flick keeps going after release, then stops
+  await flick(alex, mid, -150);
+  await expect
+    .poll(async () => parseInt((await count.textContent())!), { timeout: 3000 })
+    .toBeGreaterThanOrEqual(9);
+  let settled = '';
+  await expect
+    .poll(
+      async () => {
+        const t = (await count.textContent())!;
+        const same = t === settled;
+        settled = t;
+        return same;
+      },
+      { intervals: [500, 500, 500, 500] },
+    )
+    .toBe(true);
+  // a touch stops the momentum and is not a tap (a tap on the right third would step forward)
+  const before = parseInt(settled);
+  await flick(alex, { x: box.x + box.width * 0.3, y: mid.y }, 150);
+  await alex.waitForTimeout(120);
+  await alex.mouse.click(box.x + box.width * 0.85, mid.y);
+  const stopped = (await count.textContent())!;
+  expect(parseInt(stopped)).toBeLessThan(before);
+  await alex.waitForTimeout(800);
+  await expect(count).toHaveText(stopped);
+
+  // Details mode has no tap zones
+  await fv.getByRole('button', { name: 'Details', exact: true }).click();
+  await alex.mouse.click(box.x + box.width * 0.85, mid.y);
+  await alex.waitForTimeout(200);
+  await expect(count).toHaveText(stopped);
+  await ctx.close();
 });
 
 test('piles fan out to look through, select, flip and move; Select all moves a whole pile; columns scrub and move runs', async ({

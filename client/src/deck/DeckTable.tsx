@@ -976,14 +976,15 @@ function Lens({ view }: { view: TableView }) {
   const id = useDeck((s) => s.lens);
   const drag = useDeck((s) => s.drag);
   const z = id ? view.zones.find((x) => x.id === id) : undefined;
+  const at = useDeck((s) => s.lensAt);
+  // laid out again when the lens moves (it shifts to put its row's end under the finger) or its cards change
   useLayoutEffect(() => {
     if (z && drag) lensMove(drag.x);
-  }, [z?.id, z?.cards.length]);
-  const at = useDeck((s) => s.lensAt);
+  }, [z?.id, z?.cards.length, at?.x]);
   if (!z || !drag) return null;
   const rest = z.cards.filter((c) => !drag.hs.includes(c.h));
   const shown = z.layout === 'pile' ? pileDisplay(rest) : rest;
-  // the lens opens with its row of cards under the finger, kept on screen
+  // the lens opens with the end of its row under the finger (the default drop spot), kept on screen
   const pos = floatingBox(at);
   return (
     <div className="dk-lens" style={pos} data-t={`lens:${z.id}`} aria-label={`Choose where in ${z.name}`}>

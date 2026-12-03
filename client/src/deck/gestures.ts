@@ -55,6 +55,9 @@ type Press =
 let press: Press | null = null;
 let holdTimer = 0;
 let lensIdx = 0;
+/** Where the lens opened: its marker stays at the default spot (the row's right end) until the finger moves away. */
+let lensHold: { x: number } | null = null;
+const LENS_HOLD_PX = 8;
 let scrolling = 0;
 let raf = 0;
 
@@ -503,8 +506,12 @@ function openTarget(key: string) {
     if (z && z.layout !== 'free' && z.layout !== 'counters') {
       vibrate();
       lensIdx = 0;
+      lensHold = { x: d.x };
       useDeck.setState({ lens: id, lensAt: { x: d.x, y: d.y } });
-      requestAnimationFrame(() => lensMove(useDeck.getState().drag?.x ?? 0));
+      requestAnimationFrame(() => {
+        alignLens(d.x, d.y);
+        lensMove(useDeck.getState().drag?.x ?? d.x);
+      });
     }
   } else if (k === 'seat') vibrate();
 }
@@ -514,10 +521,8 @@ const splitKey = (key: string): [string, string] => {
   return i < 0 ? [key, ''] : [key.slice(0, i), key.slice(i + 1)];
 };
 
-/** Lays out the lens around the finger: cards near it grow, a gap and a marker show where the card will land. */
-export function lensMove(x: number) {
-  const row = document.querySelector<HTMLElement>('.dk-lens-row');
-  if (!row) return;
+/** Where the lens's cards sit in its row (centred), measured from the row. */
+function lensGeometry(row: HTMLElement) {
   const r = row.getBoundingClientRect();
   const items = [...row.querySelectorAll<HTMLElement>('.dk-lens-card')];
   const n = items.length;
@@ -525,9 +530,32 @@ export function lensMove(x: number) {
   const step = n > 1 ? Math.min(cw + 8, (r.width - cw - 40) / (n - 1)) : 0;
   const total = step * Math.max(0, n - 1) + cw;
   const left0 = (r.width - total) / 2;
+  return { r, items, n, cw, step, total, left0 };
+}
+
+/**
+ * The lens opens with the default drop spot under the finger: the right end of its row (a pile's top, the end of a
+ * spread, column or hand). Shifts the lens so the row's end lands at the finger (it stays on screen).
+ */
+function alignLens(x: number, y: number) {
+  const row = document.querySelector<HTMLElement>('.dk-lens-row');
+  const at = useDeck.getState().lensAt;
+  if (!row || !at) return;
+  const { r, left0, total } = lensGeometry(row);
+  const end = r.left + left0 + total;
+  useDeck.setState({ lensAt: { x: at.x + (x - end), y } });
+}
+
+/** Lays out the lens around the finger: cards near it grow, a gap and a marker show where the card will land. */
+export function lensMove(x: number) {
+  const row = document.querySelector<HTMLElement>('.dk-lens-row');
+  if (!row) return;
+  const { r, items, n, cw, step, left0 } = lensGeometry(row);
   const rel = x - r.left;
   const centers = items.map((_, i) => left0 + i * step + cw / 2);
-  const idx = centers.filter((c) => c < rel).length;
+  // the marker starts at the default spot and follows the finger once it moves away from where the lens opened
+  if (lensHold && Math.abs(x - lensHold.x) > LENS_HOLD_PX) lensHold = null;
+  const idx = lensHold ? n : centers.filter((c) => c < rel).length;
   if (idx !== lensIdx) vibrate();
   lensIdx = idx;
   // floating-fans: the card under the finger shows large in the loupe, as when scrubbing to view

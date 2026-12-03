@@ -133,3 +133,30 @@ export function telescopeLayout(
   for (let i = 0; i < n - 1; i++) left.push(left[i] + steps[i]);
   return { left, strip: [...steps, cardW] };
 }
+
+/** Full view jog: px of sideways travel per card. */
+export const JOG_PX = 40;
+/** Full view: release speed (px/ms) from which the cards keep moving after the finger lifts. */
+export const FLICK_SPEED = 1;
+
+/**
+ * Full view jog: the card shown while dragging, from the card shown when the finger went down and how far it has
+ * travelled (dragging left shows later cards). Measured from the start, so dragging back undoes steps; clamped to the
+ * zone's ends.
+ */
+export function jogIndex(start: number, dx: number, n: number, px = JOG_PX): number {
+  return Math.max(0, Math.min(n - 1, start + Math.trunc(-dx / px)));
+}
+
+/**
+ * Full view momentum: the delays (ms) between the steps that follow a flick released at `speed` px/ms. A faster
+ * flick starts with shorter delays; each delay grows until it passes `cutoff`, where the cards stop.
+ */
+export function momentumSteps(speed: number, opts: { grow?: number; cutoff?: number } = {}): number[] {
+  const { grow = 1.25, cutoff = 350 } = opts;
+  const v = Math.abs(speed);
+  if (v < FLICK_SPEED) return [];
+  const delays: number[] = [];
+  for (let d = Math.max(30, Math.min(200, 120 / v)); d <= cutoff; d *= grow) delays.push(Math.round(d));
+  return delays;
+}

@@ -15,7 +15,7 @@
 - **One gesture state machine.** On pointer down: if momentum is running, stop it and mark the press as consumed (no tap). On move: past 10 px sideways (and more sideways than vertical) the press becomes a jog. A jog keeps the start x and the start index; the index shown is `start + trunc(-dx / JOG_PX)`, clamped through `stepIndex`-style clamping, with `JOG_PX = 40`. Absolute from the start, not accumulated per move, so moving back undoes steps exactly. Each change of index vibrates.
 - **Release velocity from recent samples.** Keep the last ~100 ms of pointer samples; velocity = dx / dt over that window. On lift:
   - if the jog never stepped and |dx| > 50 px: step one card (today's swipe), then apply momentum only when the speed is high;
-  - if |v| >= FLICK (about 0.8 px/ms): start momentum;
+  - if |v| >= FLICK (about 1 px/ms): start momentum;
   - otherwise stop where it is.
 - **Momentum as decaying stepping.** A pure helper `momentumSteps(v)` returns the delays between steps: the first delay comes from the speed (fast = short), and each delay grows by a constant factor (about 1.25) until it passes a cutoff (about 350 ms). A timer chain steps through those delays, stopping at the ends. A hard flick yields about 10-15 steps; a just-over-threshold flick yields 2-3. Pure, so it is unit-tested without timers.
 - **Tap zones from the pointer-up position.** A press that moved under 10 px and was not consumed is a tap. In Card mode only, x < width/3 steps back and x > 2*width/3 steps forward. Taps on buttons (mode toggle, close, ‹ ›) are excluded by checking the target. The 16 px edge strips are ignored as today.
