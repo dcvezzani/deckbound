@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useNavigate } from 'react-router-dom';
 import type { Action, CardView, TableView, ZoneLayout, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
-import { getSocket, useApp } from '../store/app';
+import { getSocket, switchPerson, useApp } from '../store/app';
 import { CardFace } from '../components/Card';
 import { Chat } from '../components/Chat';
 import { Sheet } from '../components/ui';
@@ -120,14 +120,7 @@ export function DeckTable({ view }: { view: TableView }) {
     lastLog.current = last;
   }, [view.log, view.me.playerId]);
 
-  const chipHold = (seat: string) => {
-    const v = useTable.getState().view;
-    if (!v || v.me.spectator) return;
-    if (v.mode !== 'turn') return useDeck.getState().toast('Turns are only used in turn-based mode');
-    if (v.turn.active === seat && seat !== v.me.seatId)
-      return useDeck.getState().toast(`It's already ${seatName(v, seat)}'s turn`);
-    useDeck.getState().setSheet({ kind: 'turn', seat });
-  };
+  const chipHold = (seat: string) => useDeck.getState().setSheet({ kind: 'turn', seat });
 
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
   const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
@@ -155,17 +148,6 @@ export function DeckTable({ view }: { view: TableView }) {
           {view.mode === 'turn' ? 'Turn-based' : 'Real-time'}
         </button>
         {view.canUndo && <UndoButton ms={view.undoMsLeft} version={view.version} />}
-        {/* shared phone: whoever holds it can hand it to another person on it (the covers hide every hand first) */}
-        {phonePeople(view.id).length > 1 && (
-          <button
-            className="dk-pill"
-            aria-label="Switch player"
-            data-testid="switch-player"
-            onClick={() => useShared.getState().setCover({ kind: 'pick' })}
-          >
-            Switch
-          </button>
-        )}
         <button
           className="dk-icon"
           aria-label="Table settings"
@@ -961,7 +943,7 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
     case 'peek':
       return <PeekSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'turn':
-      return <TurnSheet view={view} seat={sheet.seat} onClose={close} />;
+      return <PlayerMenu view={view} seat={sheet.seat} onClose={close} />;
     case 'mode':
       return <ModeSheet view={view} onClose={close} />;
     case 'addZone':
@@ -1174,29 +1156,88 @@ function PeekSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
   );
 }
 
-function TurnSheet({ view, seat, onClose }: { view: TableView; seat: string; onClose: () => void }) {
+/**
+ * The player menu (hold a chip): everything about that player in one place. Turn changes still ask for confirmation;
+ * on a shared phone it switches the phone to that person behind the pass cover.
+ */
+function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; onClose: () => void }) {
+  const [confirm, setConfirm] = useState<'done' | 'turn' | null>(null);
+  const s = view.seats.find((x) => x.id === seat);
+  if (!s) return null;
   const mine = seat === view.me.seatId;
+  const viewing = useDeck.getState().viewSeat === seat && !mine;
+  const turnMode = view.mode === 'turn';
   const myTurn = view.turn.active === view.me.seatId;
-  if (mine && myTurn)
+  const people = phonePeople(view.id);
+  const person = people.find((p) => p.id === s.playerId);
+  const meId = view.me.playerId;
+  const hand = handOf(view, seat);
+  const showing = !!hand && view.views.some((v) => v.player === meId && v.zone === hand.id);
+  if (confirm === 'done')
+    return (
+      <Confirm title="End your turn?" body="The turn passes to the next player." label="I'm done" onClose={onClose} onYes={() => act({ type: 'endTurn' })} />
+    );
+  if (confirm === 'turn') {
+    const now = view.turn.active === view.me.seatId ? 'your' : `${seatName(view, view.turn.active)}'s`;
     return (
       <Confirm
-        title="End your turn?"
-        body="The turn passes to the next player."
-        label="I'm done"
+        title={`Make it ${mine ? 'your' : `${s.name}'s`} turn?`}
+        body={`It's ${now} turn now. Everyone will be notified.`}
+        label="Make it their turn"
         onClose={onClose}
-        onYes={() => act({ type: 'endTurn' })}
+        onYes={() => act({ type: 'setActive', seat })}
       />
     );
-  const who = mine ? 'your' : `${seatName(view, seat)}'s`;
-  const now = view.turn.active === view.me.seatId ? 'your' : `${seatName(view, view.turn.active)}'s`;
+  }
+  const go = (f: () => void) => () => {
+    f();
+    onClose();
+  };
   return (
-    <Confirm
-      title={`Make it ${who} turn?`}
-      body={`It's ${now} turn now. Everyone will be notified.`}
-      label="Make it their turn"
-      onClose={onClose}
-      onYes={() => act({ type: 'setActive', seat })}
-    />
+    <Sheet title={mine ? `${s.name} (you)` : s.name} onClose={onClose} label={`${s.name}'s menu`}>
+      <p className="muted small-text">
+        {s.handCount} card{s.handCount === 1 ? '' : 's'} in hand
+        {turnMode && view.turn.active === seat ? ' · their turn' : ''}
+      </p>
+      <div className="dk-menu">
+        {mine ? (
+          useDeck.getState().viewSeat && (
+            <button onClick={go(() => useDeck.setState({ viewSeat: null }))}>Back to my side</button>
+          )
+        ) : viewing ? (
+          <button onClick={go(() => useDeck.setState({ viewSeat: null }))}>Back to my side</button>
+        ) : (
+          <button onClick={go(() => useDeck.setState({ viewSeat: seat, sel: { zone: null, hs: [] } }))}>See {s.name}&apos;s side</button>
+        )}
+        {!mine && !view.me.spectator && hand && (
+          <button
+            onClick={go(() => {
+              useDeck.setState({ viewSeat: seat });
+              void act(showing ? { type: 'unview', zone: hand.id } : { type: 'view', zone: hand.id });
+            })}
+          >
+            {showing ? `Hide ${s.name}'s hand` : `Show ${s.name}'s hand`}
+          </button>
+        )}
+        {turnMode && !view.me.spectator && mine && myTurn && <button onClick={() => setConfirm('done')}>I&apos;m done</button>}
+        {turnMode && !view.me.spectator && view.turn.active !== seat && (
+          <button onClick={() => setConfirm('turn')}>{mine ? 'Make it my turn' : `Make it ${s.name}'s turn`}</button>
+        )}
+        {person && person.id !== meId && (
+          <button
+            onClick={go(() => {
+              useShared.getState().setCover({ kind: 'pass', personId: person.id });
+              switchPerson(person);
+            })}
+          >
+            Switch the phone to {s.name}
+          </button>
+        )}
+        {mine && people.length > 1 && (
+          <button onClick={go(() => useShared.getState().setCover({ kind: 'pick' }))}>Who&apos;s playing?</button>
+        )}
+      </div>
+    </Sheet>
   );
 }
 

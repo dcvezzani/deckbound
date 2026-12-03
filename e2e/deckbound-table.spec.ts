@@ -204,6 +204,9 @@ test('turns: Next passes the turn; holding a chip makes it that player’s turn 
   await settle(alex);
   const chip = await center(alex, alex.getByTestId('seat-Alex'));
   await touchPath(alex, [chip], { holdMs: 750 });
+  // the player menu opens; making it my turn still asks first
+  await expect(alex.getByRole('dialog', { name: "Alex's menu" })).toBeVisible();
+  await alex.getByRole('button', { name: 'Make it my turn' }).click();
   await expect(alex.getByRole('dialog', { name: 'Make it your turn?' })).toBeVisible();
   await alex.getByRole('button', { name: 'Make it their turn' }).click();
   await expect(sam.getByTestId('turn-bar')).toHaveText(/Alex's turn/);
@@ -515,5 +518,30 @@ test("per-player zones in areas: every player's copies together with their color
   await sally.getByRole('button', { name: 'Show Bank here' }).click();
   await expect(sally.getByRole('region', { name: "Dave's Bank" })).toBeVisible();
   await expect(dave.getByText("Sally added Dave's Bank to Rivals")).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
+});
+
+test("player menu: holding a chip offers that player's side, Show their hand and turn actions", async ({ browser }) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally', PHONE);
+  await createTable(dave, 'Menu table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Menu table');
+  await deal(dave, 2);
+  await dave.getByTestId('mode-chip').click();
+  await dave.getByRole('button', { name: 'Switch' }).click();
+  await settle(dave);
+  const chip = await center(dave, dave.getByTestId('seat-Sally'));
+  await touchPath(dave, [chip], { holdMs: 750 });
+  const menu = dave.getByRole('dialog', { name: "Sally's menu" });
+  await expect(menu.getByRole('button', { name: "See Sally's side" })).toBeVisible();
+  await expect(menu.getByRole('button', { name: "Show Sally's hand" })).toBeVisible();
+  await menu.getByRole('button', { name: "Make it Sally's turn" }).click();
+  await dave.getByRole('button', { name: 'Make it their turn' }).click();
+  await expect(sally.getByTestId('turn-bar')).toHaveText(/Your turn/);
+  // Show from the menu goes to her side with her hand shown
+  await touchPath(dave, [chip], { holdMs: 750 });
+  await dave.getByRole('dialog', { name: "Sally's menu" }).getByRole('button', { name: "Show Sally's hand" }).click();
+  await expect(dave.getByTestId('row-other-hand').locator('[data-h]').first()).not.toHaveAttribute('aria-label', 'Face-down card');
+  await expect(sally.getByText('Dave is viewing your hand')).toBeVisible();
   await Promise.all([c1.close(), c2.close()]);
 });

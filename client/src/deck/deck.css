@@ -888,3 +888,5 @@ body.dk-dragging {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
 }
+.dk-menu { display: grid; gap: 8px; margin-top: 8px; }
+.dk-menu button { min-height: 48px; text-align: left; padding: 0 16px; border-radius: 12px; border: 1px solid var(--control-line); background: var(--panel-2); color: var(--ink); font-weight: 600; }
