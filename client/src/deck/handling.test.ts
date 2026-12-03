@@ -50,14 +50,7 @@ describe('fisheye', () => {
   });
 });
 
-import {
-  fanRows,
-  loupePlacement,
-  readFullViewMode,
-  saveFullViewMode,
-  stepIndex,
-  telescopeRole,
-} from './handling';
+import { loupePlacement, readFullViewMode, saveFullViewMode, stepIndex, telescopeRole } from './handling';
 
 describe('telescoping', () => {
   it('shows the focus whole, its three neighbours on each side wide, and the rest compressed', () => {
@@ -66,16 +59,6 @@ describe('telescoping', () => {
     expect(telescopeRole(13, 10)).toBe('near');
     expect(telescopeRole(6, 10)).toBe('far');
     expect(telescopeRole(3, null)).toBe('far');
-  });
-});
-
-describe('fan rows', () => {
-  it('keeps up to 20 cards in one row and wraps more into rows of 13', () => {
-    expect(fanRows(Array.from({ length: 20 }, (_, i) => i))).toHaveLength(1);
-    const rows = fanRows(Array.from({ length: 52 }, (_, i) => i));
-    expect(rows.map((r) => r.length)).toEqual([13, 13, 13, 13]);
-    expect(rows[1][0]).toBe(13);
-    expect(fanRows(Array.from({ length: 30 }, (_, i) => i)).map((r) => r.length)).toEqual([13, 13, 4]);
   });
 });
 

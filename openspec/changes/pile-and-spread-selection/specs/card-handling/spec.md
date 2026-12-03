@@ -13,22 +13,7 @@ Once at least one card in a zone is selected, scrubbing in that zone SHALL paint
 - **WHEN** a player with two cards selected turns Paint off, scrubs across a large spread and taps the card left in focus
 - **THEN** only that card is added to the selection
 
-### Requirement: Looking through a pile
-Pressing a pile and sliding sideways SHALL fan the pile out floating over the neighbouring zones, under the finger, the way the drop lens opens, without moving any zone: bottom card first and top card last, showing each card the player can see face up and the others as backs, with the card under the finger in the loupe. The fan SHALL stay open after the finger lifts, until the player taps outside it, taps its close button, or the pile is emptied.
-
-#### Scenario: Look through the discard pile
-- **WHEN** a player presses the Discard pile and slides along it, then lifts the finger
-- **THEN** the pile's cards are shown as a row floating over the zones around it, each face-up card visible, it stays open, and no zone has moved
-
-
 ## ADDED Requirements
-
-### Requirement: Rows for big piles
-A pile of more than 20 cards SHALL fan out in rows of up to 13, read left to right and top to bottom, each row telescoping on its own.
-
-#### Scenario: A full deck in rows
-- **WHEN** a player fans out a pile of 52 cards
-- **THEN** the fan shows four rows of 13 cards
 
 ### Requirement: Telescoping focus
 Scrubbing a spread, a hand or a pile's fan SHALL spread the cards around the finger apart, with room on both sides of the card in focus, and compress the cards farther away. When the finger lifts, the last card in focus SHALL stay in focus with that spacing until a new scrub in that zone, a tap outside it, or the zone changes, so that it and its neighbours can be tapped precisely.

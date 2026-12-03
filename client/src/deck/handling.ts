@@ -46,14 +46,6 @@ export function telescopeRole(index: number, focusIndex: number | null, reach = 
   return Math.abs(index - focusIndex) <= reach ? 'near' : 'far';
 }
 
-/** A big pile fans out in rows: more than `over` cards wrap into rows of up to `per`. */
-export function fanRows<T>(cards: T[], over = 20, per = 13): T[][] {
-  if (cards.length <= over) return [cards];
-  const rows: T[][] = [];
-  for (let i = 0; i < cards.length; i += per) rows.push(cards.slice(i, i + per));
-  return rows;
-}
-
 /** Where the large card goes: on the side of `rect` with more room, at most `max` wide (cards are 2.5 : 3.5). */
 export function loupePlacement(rect: { top: number; bottom: number }, viewportH: number, max = 150, gap = 8) {
   const above = rect.top - gap * 2;

@@ -4,7 +4,7 @@
 
 - [x] 1.1 Add a pure `telescope` layout in `client/src/deck/handling.ts` and unit tests (focus card fully visible, wide neighbours, compressed rest, fits the width)
 - [x] 1.2 Lay out spreads, hands and pile fan rows from it, hit-test from the same positions, re-centre on rest, and keep the focus after lifting until a tap outside or a new scrub; verify an e2e scenario that taps the card beside the focus in a 40-card spread
-- [x] 1.3 Wrap pile fans of more than 20 cards into rows of up to 13; verify an e2e check that a 52-card fan shows four rows and a unit test of the row split
+- [x] 1.3 Keep the pile fan a single row whatever its size, like the drop lens; verify an e2e check that a 52-card fan shows one row of 52 cards
 
 ## 2. Selecting
 

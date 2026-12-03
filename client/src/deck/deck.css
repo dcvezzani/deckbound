@@ -1030,14 +1030,6 @@ body.dk-dragging {
 .dk-row .dk-slot {
   transition: flex-basis 0.12s ease-out;
 }
-.dk-fan-rows {
-  display: grid;
-  gap: 4px;
-}
-.dk-fan-rows .dk-row {
-  min-height: calc(var(--card-w) * 1.4 + 6px);
-  padding-top: 6px;
-}
 /* the selection toolbar sits in the bottom tabs' row, at the same height */
 .dk-selbar {
   min-height: 48px;

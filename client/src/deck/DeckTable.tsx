@@ -10,7 +10,7 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { closePile, installGestures, lensMove } from './gestures';
-import { fanRows, pileDisplay, telescopeLayout, telescopeRole } from './handling';
+import { pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -963,12 +963,8 @@ function PileFan({ view }: { view: TableView }) {
           Done
         </button>
       </div>
-      {/* a big pile wraps into rows of up to 13, read left to right, top to bottom */}
-      <div data-testid={`fan-${z.name}`} className="dk-fan-rows">
-        {fanRows(pileDisplay(z.cards)).map((row, i) => (
-          <CardRowView key={i} view={view} zone={z} cards={row} testId={`fan-${z.name}-row`} />
-        ))}
-      </div>
+      {/* one row whatever the pile's size, like the drop lens: telescoping and magnification make big piles workable */}
+      <CardRowView view={view} zone={z} cards={pileDisplay(z.cards)} testId={`fan-${z.name}`} />
     </div>
   );
 }

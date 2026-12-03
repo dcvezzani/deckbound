@@ -634,7 +634,7 @@ test("by player: several per-player zones shown at once, compact, one row per pl
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('double tap flips; All face down; the hand stays put when selecting; Paint off looks without painting; telescoping focus; a full deck fans out in rows', async ({
+test('double tap flips; All face down; the hand stays put when selecting; Paint off looks without painting; telescoping focus; a full deck fans out in one row', async ({
   browser,
 }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex');
@@ -646,7 +646,9 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   await alex.mouse.down();
   await alex.mouse.move(top.x + 40, top.y + 2, { steps: 6 });
   await alex.mouse.up();
-  await expect(alex.locator('.dk-fan .dk-fan-rows > .dk-row')).toHaveCount(4);
+  // one row, like the drop lens, whatever the pile's size
+  await expect(alex.locator('.dk-fan .dk-row')).toHaveCount(1);
+  await expect(alex.getByTestId('fan-Standard 52').locator('[data-h]')).toHaveCount(52);
   await alex.getByRole('button', { name: 'Main', exact: true }).click();
   // double tap the face-down deck: its top card flips face up
   await deckPile.locator('[data-h]').dblclick();
