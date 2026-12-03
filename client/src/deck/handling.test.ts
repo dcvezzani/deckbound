@@ -110,3 +110,43 @@ describe('full view', () => {
     Storage.prototype.getItem = orig;
   });
 });
+
+import { telescopeLayout } from './handling';
+
+describe('telescope layout', () => {
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  it('shares the row evenly without a focus and always fills exactly its width', () => {
+    const { left, strip } = telescopeLayout(30, 330, 56, null);
+    expect(left[0]).toBe(0);
+    expect(left[29] + 56).toBeCloseTo(330);
+    const steps = strip.slice(0, -1);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(0.001);
+  });
+  it('shows the focus whole and its neighbours wide, the far cards evenly smaller, and still fills the width', () => {
+    const { left, strip } = telescopeLayout(30, 330, 56, 15);
+    expect(left[29] + 56).toBeCloseTo(330);
+    expect(strip[15]).toBeCloseTo(56);
+    expect(strip[14]).toBeGreaterThan(strip[5]);
+    expect(strip[18]).toBeGreaterThan(strip[25]);
+    // far strips are all the same on both sides: no clumps
+    expect(strip[2]).toBeCloseTo(strip[26]);
+    expect(Math.min(...strip.slice(0, -1))).toBeGreaterThanOrEqual(4);
+    expect(sum(strip.slice(0, -1))).toBeCloseTo(330 - 56);
+  });
+  it('narrows the neighbourhood in a 13-card row so the far cards stay readable, with no gap after the focus', () => {
+    const { left, strip } = telescopeLayout(13, 330, 56, 5);
+    expect(left[12] + 56).toBeCloseTo(330);
+    expect(strip[5]).toBeCloseTo(56);
+    expect(Math.min(...strip.slice(0, -1))).toBeGreaterThanOrEqual(56 * 0.15 - 0.001);
+  });
+  it('lays a short row side by side whatever the focus', () => {
+    const { left } = telescopeLayout(4, 330, 56, 1);
+    expect(left).toEqual([0, 60, 120, 180]);
+  });
+  it('falls back to an even spread when there is no room to show the focus whole', () => {
+    const { left, strip } = telescopeLayout(52, 200, 56, 26);
+    expect(left[51] + 56).toBeCloseTo(200);
+    const steps = strip.slice(0, -1);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(0.001);
+  });
+});

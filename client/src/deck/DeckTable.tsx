@@ -10,7 +10,7 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { closePile, installGestures, lensMove } from './gestures';
-import { fanRows, pileDisplay, telescopeRole } from './handling';
+import { fanRows, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -526,6 +526,29 @@ function rowTestId(view: TableView, zone: ZoneView) {
   return `row-${zone.name}`;
 }
 
+/** A row's content width and its card width (from --card-w), kept up to date as the row resizes. */
+function useRowBox(ref: React.RefObject<HTMLDivElement>, present: boolean) {
+  const [box, setBox] = useState({ w: 0, cw: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      const cs = getComputedStyle(el);
+      const w = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const cw =
+        parseFloat(cs.getPropertyValue('--card-w')) ||
+        el.querySelector<HTMLElement>('.card')?.offsetWidth ||
+        52;
+      setBox((b) => (Math.abs(b.w - w) < 0.5 && b.cw === cw ? b : { w, cw }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, present]);
+  return box;
+}
+
 function CardRowView({
   view,
   zone,
@@ -538,9 +561,14 @@ function CardRowView({
   testId?: string;
 }) {
   const list = cards ?? zone.cards;
-  // telescoping: the card in focus shows whole, its neighbours wide, the rest compressed
+  // telescoping: the card in focus shows whole, its neighbours wide, the rest share what is left evenly; every card
+  // is placed from the row's measured width, so the row is laid out the same during a scrub and after it
   const focus = useDeck((st) => (st.focus?.zone === zone.id ? st.focus.h : null));
   const focusIdx = focus ? list.findIndex((c) => c.h === focus) : -1;
+  const ref = useRef<HTMLDivElement>(null);
+  // (measured again when the row appears: an empty row renders without it)
+  const box = useRowBox(ref, list.length > 0);
+  const layout = box.w ? telescopeLayout(list.length, box.w, box.cw, focusIdx >= 0 ? focusIdx : null) : null;
   if (!list.length)
     return (
       <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
@@ -549,11 +577,16 @@ function CardRowView({
     );
   return (
     <div
-      className={`dk-row${focusIdx >= 0 ? ' telescoped' : ''}`}
+      ref={ref}
+      className={`dk-row placed${focusIdx >= 0 ? ' telescoped' : ''}`}
       data-testid={testId ?? rowTestId(view, zone)}
     >
       {list.map((c, i) => (
-        <div className={`dk-slot ${telescopeRole(i, focusIdx >= 0 ? focusIdx : null)}`} key={c.h}>
+        <div
+          className={`dk-slot ${telescopeRole(i, focusIdx >= 0 ? focusIdx : null)}`}
+          key={c.h}
+          style={layout ? { left: layout.left[i], width: layout.strip[i] } : undefined}
+        >
           <Card view={view} card={c} />
         </div>
       ))}

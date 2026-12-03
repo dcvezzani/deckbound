@@ -89,3 +89,55 @@ export function saveFullViewMode(mode: 'card' | 'details') {
     /* storage unavailable: the choice lasts until the page reloads */
   }
 }
+
+/**
+ * Lays out a row of `n` cards `cardW` wide in `width` px: where each card starts and how wide its visible strip is
+ * (the next card covers the rest). Without a focus (or when everything fits side by side) the cards share the room
+ * evenly. With a focus, the focus card shows whole and its `reach` neighbours on each side get `near` px, taken from
+ * the cards farther away, which share what is left evenly (never less than `minFar`); if even that does not fit,
+ * the wide strips shrink in proportion. The row always fills exactly the same width.
+ */
+export function telescopeLayout(
+  n: number,
+  width: number,
+  cardW: number,
+  focus: number | null,
+  opts: { reach?: number; near?: number; gap?: number; minFar?: number } = {},
+): { left: number[]; strip: number[] } {
+  const { reach = 3, gap = 4 } = opts;
+  const near = opts.near ?? cardW * 0.65;
+  // far cards never thinner than this, so a row never turns into clumps of slivers
+  if (n <= 0) return { left: [], strip: [] };
+  if (n === 1) return { left: [0], strip: [cardW] };
+  const natural = cardW + gap;
+  const avail = Math.max(0, width - cardW);
+  const even = Math.min(natural, avail / (n - 1));
+  // how thin a far card may get: about half its even share, up to 15% of a card, never under 4 px
+  const comfort = opts.minFar ?? Math.max(4, Math.min(cardW * 0.15, even * 0.5));
+  let steps: number[] = new Array<number>(n - 1).fill(even);
+  if ((n - 1) * natural > avail && focus !== null && focus >= 0) {
+    // the widest neighbourhood (3, 2, 1 or 0 cards on each side) that leaves the far cards comfortable
+    for (let r = reach; r >= 0; r--) {
+      const wide = (i: number) => Math.abs(i - focus) <= r;
+      let wideCount = 0;
+      for (let i = 0; i < n - 1; i++) if (wide(i)) wideCount++;
+      const far = n - 1 - wideCount;
+      const hasFocus = focus < n - 1;
+      // the focus shows exactly whole (the next card starts at its edge); its neighbours get up to `near`
+      const focusStep = hasFocus ? cardW : 0;
+      const neighbours = wideCount - (hasFocus ? 1 : 0);
+      const room = avail - focusStep - far * comfort;
+      if (room < 0) continue;
+      const nearStep = neighbours ? Math.min(near, room / neighbours) : 0;
+      // a wider neighbourhood is only worth it while each neighbour gets a real strip
+      if (neighbours && nearStep < Math.max(comfort, cardW * 0.3)) continue;
+      const farStep = far ? (avail - focusStep - nearStep * neighbours) / far : 0;
+      steps = [];
+      for (let i = 0; i < n - 1; i++) steps.push(i === focus ? focusStep : wide(i) ? nearStep : farStep);
+      break;
+    }
+  }
+  const left = [0];
+  for (let i = 0; i < n - 1; i++) left.push(left[i] + steps[i]);
+  return { left, strip: [...steps, cardW] };
+}

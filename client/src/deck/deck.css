@@ -1162,3 +1162,22 @@ body.dk-dragging {
 .dk-fv-nav button:disabled {
   opacity: 0.3;
 }
+/* rows place every card from the measured width (see telescopeLayout) */
+.dk-row.placed {
+  position: relative;
+  display: block;
+}
+.dk-row.placed .dk-slot {
+  position: absolute;
+  bottom: 0;
+  min-width: 0;
+  flex: none;
+  transition:
+    left 0.12s ease-out,
+    width 0.12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-row.placed .dk-slot {
+    transition: none;
+  }
+}
