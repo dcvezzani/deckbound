@@ -1,0 +1,73 @@
+# turn-modes Specification
+
+## Purpose
+Lets each table play in real time (everyone at once) or in turns (one active player at a time, in seat order), switch between them at any time, and run turns from the player chips with an explicit end of turn. Turn-based games can also be spread over hours or days.
+
+## Requirements
+
+### Requirement: Per-table mode
+Each table SHALL be in either real-time or turn-based mode, starting in real-time. The current mode SHALL be shown in the table header.
+
+#### Scenario: New table
+- **WHEN** a host creates a table
+- **THEN** the header shows Real-time
+
+### Requirement: Switch mode at any time
+Any seated player SHALL be able to switch the mode by tapping the mode badge and confirming. Everyone SHALL be notified and the switch SHALL be logged. Switching to turn-based SHALL make the host's seat active unless another seat is chosen. Spectators SHALL NOT switch the mode.
+
+#### Scenario: A player switches to turns
+- **WHEN** Sam, who is not the host, taps Real-time and confirms
+- **THEN** the table is turn-based, the host's seat is active, and everyone is told
+
+### Requirement: Real-time mode behavior
+In real-time mode there SHALL be no turns: every seated player SHALL be able to act at any time, and the server SHALL apply actions in the order received. No turn bar SHALL be shown.
+
+#### Scenario: Simultaneous grabs
+- **WHEN** two players try to draw the last card of a pile at the same moment
+- **THEN** the server gives the card to the action that arrived first, and the other player is told the pile is empty
+
+### Requirement: Turn-based mode behavior
+In turn-based mode, only the active player SHALL be able to change shared zones or other players' zones. Every player SHALL still be able to view cards, chat, rearrange their own hand, use Show, change counters and notes, edit areas, and change whose turn it is.
+
+#### Scenario: Out-of-turn action blocked
+- **WHEN** a non-active player tries to draw from a shared pile in turn-based mode
+- **THEN** the action is refused with "It's Sam's turn" and the table is unchanged
+
+### Requirement: Whose turn it is
+In turn-based mode, every participant SHALL see whose turn it is: a turn bar under the player chips SHALL read "Your turn" for the active player and "<name>'s turn" for everyone else, and the active player's chip SHALL be highlighted. A player whose turn begins SHALL be notified.
+
+#### Scenario: Everyone sees the turn
+- **WHEN** it becomes Sally's turn
+- **THEN** Sally's turn bar reads "Your turn", everyone else's reads "Sally's turn", and Sally's chip is highlighted for all
+
+### Requirement: Ending a turn
+The active player SHALL end their turn explicitly, either with the Next button in the turn bar or by holding their own chip and choosing I'm done. The turn SHALL pass to the next occupied seat in the current direction (clockwise by default), whether or not that player is connected, and SHALL wait for them. When the active player leaves the table, the turn SHALL pass to the next occupied seat.
+
+#### Scenario: Next
+- **WHEN** the active player in seat 2 of 3 taps Next
+- **THEN** the player in seat 3 becomes active and everyone sees the turn move
+
+### Requirement: Changing whose turn it is
+Any seated player SHALL be able to make it any seated player's turn at any time by holding that player's chip and confirming a prompt that names the current and the new active player. Everyone SHALL be notified and the change SHALL be logged. Holding a chip in real-time mode SHALL say that turns are only used in turn-based mode.
+
+#### Scenario: Take the turn back
+- **WHEN** it is Sam's turn and Alex holds his own chip and confirms "Make it your turn?"
+- **THEN** it is Alex's turn and the log reads "Alex gave the turn to Alex"
+
+### Requirement: Seats are kept in turn-based mode
+In turn-based mode, a player who disconnects SHALL keep their seat for as long as the table exists, so a game can be played over hours or days. The reconnect grace period that releases a disconnected player's seat SHALL apply only in real-time mode.
+
+#### Scenario: Away for hours in a turn-based table
+- **WHEN** a player in a turn-based table closes the app and returns hours later
+- **THEN** they are still in their seat with their hand
+
+### Requirement: Idle turn-based tables close
+A turn-based table SHALL close when no action has been performed on it for the table's inactive lifetime, whether or not anyone is connected. The lifetime counts from the last action, is set by the host in whole days from 1 to 30, and defaults to 1 day. A real-time table SHALL close 30 minutes after nobody is connected.
+
+#### Scenario: Idle for the lifetime
+- **WHEN** a turn-based table with a 1-day lifetime has had no action for 24 hours
+- **THEN** the table closes
+
+#### Scenario: Activity restarts the clock
+- **WHEN** a player acts on a turn-based table before its lifetime has passed
+- **THEN** the lifetime counts again from that action

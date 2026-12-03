@@ -1,0 +1,101 @@
+# table-play Specification
+
+## Purpose
+Provides a shared, rules-free card table that behaves like a physical one. Players arrange cards into zones and perform the common physical card actions; the system enforces no game rules.
+
+## Requirements
+
+### Requirement: No game rules enforced
+The table SHALL NOT enforce any game's rules. Any seated player SHALL be able to perform any card action allowed by the turn mode, the privacy of hands and the area locks.
+
+#### Scenario: Unusual play
+- **WHEN** a player moves three cards from the discard pile into their hand
+- **THEN** the move succeeds and is logged
+
+### Requirement: Zones
+The table SHALL organize cards into zones. A zone SHALL be shared, or one per player (each seat has its own copy, named for that seat). Each zone SHALL have a name and a kind: pile (stacked, top card shown with a count), spread (a row of cards side by side), column (cards cascading downward), free (cards placed anywhere inside the zone) or counters (see table-areas). Each zone header SHALL show its name and card count. Each seat SHALL have a private hand.
+
+#### Scenario: A spread shows every card
+- **WHEN** a spread holds four face-up cards
+- **THEN** all four are visible side by side and the header shows 4
+
+### Requirement: Zone layout
+Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone MAY start a new row.
+
+#### Scenario: Piles share a row
+- **WHEN** an area holds Draw and Discard piles followed by a spread
+- **THEN** the two piles sit side by side and the spread takes the next row
+
+### Requirement: Card face state
+Every card SHALL be face up or face down. A face-down card SHALL show its back to everyone, including its owner outside the hand. Cards in a player's own hand SHALL always show their faces to that player. A card moved from a player's hand onto any zone that is not a hand SHALL be played face up. Flip SHALL turn the selected cards over, and Turn over SHALL turn a whole pile over, reversing its order.
+
+#### Scenario: Play from the hand
+- **WHEN** a player drags a card from their hand onto the Discard pile
+- **THEN** it lands face up and every player sees its face
+
+### Requirement: Private hands
+A player's hand SHALL be visible only to that player, except to a player viewing it with Show (see show). Everyone SHALL see each hand's card count on the player chips.
+
+#### Scenario: Hidden from others
+- **WHEN** Sam holds 5 cards
+- **THEN** other players see 5 on Sam's chip and only card backs on Sam's side of the table
+
+### Requirement: Moving cards
+A player SHALL be able to move one card or a selection between zones, into a player's hand by dropping on their chip, and to a chosen position in a pile, spread, column or hand, or to a chosen spot in a free zone (see card-handling). A move SHALL keep the moved cards in their order. Moving cards out of another player's hand or per-player zone SHALL ask that player first.
+
+#### Scenario: Move to a chosen position
+- **WHEN** a player drops a card into a spread between its second and third cards
+- **THEN** the card becomes the spread's third card
+
+### Requirement: Pile actions
+Tapping a pile SHALL open its actions: Show (when it holds cards the player cannot see), Shuffle, Draw 1 into one's hand, Turn over, Gather all cards here, and Deal a number of cards face down to each seated player. Shuffling SHALL use the server's secure random number generator.
+
+#### Scenario: Deal
+- **WHEN** a player chooses Deal with 3 on a pile of 52 with four players seated
+- **THEN** each player's hand gets 3 cards and the pile holds 40
+
+#### Scenario: Gather
+- **WHEN** a player chooses Gather all cards here on the deck's pile
+- **THEN** every card on the table returns to that pile face down and upright
+
+### Requirement: Selected-card actions
+While cards are selected, a toolbar SHALL show how many are selected and offer Flip, Rotate (a quarter turn clockwise), Reverse (reverse the selected cards among the places they occupy; with one card selected, nothing changes) and Clear.
+
+#### Scenario: Rotate a card
+- **WHEN** a player selects a face-up card and taps Rotate
+- **THEN** the card turns a quarter turn for everyone and keeps its size
+
+### Requirement: Counters and notes
+Counters SHALL live in counter zones (see table-areas). The table SHALL also have one shared notes text that every seated player can read and edit from the Notes panel. No meaning is attached to counter values or notes.
+
+#### Scenario: Track a score
+- **WHEN** a player adds a counter "Alex score" to the Scores zone and raises it to 26
+- **THEN** every participant sees "Alex score" at 26
+
+### Requirement: Table log and undo
+The table SHALL keep an ordered, timestamped log of actions, worded so that it reveals no hidden information, shown in the Log panel. The participant who performed the most recent card action SHALL be able to undo it within 10 seconds with the header's Undo button, provided no other action has happened since.
+
+#### Scenario: Undo a misplay
+- **WHEN** a player moves a card to the wrong zone and taps Undo within 10 seconds, before anyone else acts
+- **THEN** the card returns to its previous zone, position and face, and the log records the undo
+
+### Requirement: Spectators
+Spectators SHALL see shared zones, counters, the log and hand counts, but SHALL NOT see private hands or perform any table action.
+
+#### Scenario: Spectator view
+- **WHEN** a spectator watches a table
+- **THEN** they see face-up shared cards and hand counts, and no card can be moved by them
+
+### Requirement: Copy number display
+Card faces of definitions with more than one copy SHALL show a small copy-number badge (for example "2/3") in a corner. Copy numbers SHALL never be shown for a card whose face the viewer cannot see.
+
+#### Scenario: Badge on a visible duplicate
+- **WHEN** "Goblin #2 of 3" is face up in a shared spread
+- **THEN** every participant sees a "2/3" badge on its face
+
+### Requirement: Panels
+The bottom of the table screen SHALL offer Room chat, Lobby chat, Log, Notes and Info panels. A panel SHALL open above the bottom tabs without blocking them, so another tab can be chosen directly, and SHALL show unread counts for the chats. Info SHALL name the host, the mode and the areas, and offer decks, table settings and leaving the table.
+
+#### Scenario: Switch panels
+- **WHEN** the Lobby panel is open and the player taps Room
+- **THEN** the Room chat replaces the Lobby chat
