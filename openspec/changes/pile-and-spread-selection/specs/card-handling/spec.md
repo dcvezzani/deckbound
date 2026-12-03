@@ -16,11 +16,15 @@ Once at least one card in a zone is selected, scrubbing in that zone SHALL paint
 ## ADDED Requirements
 
 ### Requirement: Telescoping focus
-Scrubbing a spread, a hand or a pile's fan SHALL spread the cards around the finger apart, with room on both sides of the card in focus, and compress the cards farther away. When the finger lifts, the last card in focus SHALL stay in focus with that spacing until a new scrub in that zone, a tap outside it, or the zone changes, so that it and its neighbours can be tapped precisely.
+When the finger lifts after scrubbing a spread, a hand or a pile's fan, the cards SHALL spread apart around the last card scrubbed (the focus), with room on both sides of it, and the cards farther away SHALL share the rest of the row evenly. The focus SHALL stay until a tap outside the zone, so that it and its neighbours can be tapped precisely and the next scrub starts from that spacing. While a scrub is in progress the cards SHALL NOT move (only magnification follows the finger).
 
 #### Scenario: Tap a neighbour in a big spread
 - **WHEN** a player scrubs a 40-card spread, lifts on the 20th card and taps the 21st
 - **THEN** the 21st card, shown wide beside the 20th, is the one selected
+
+#### Scenario: Smooth while scrubbing
+- **WHEN** a player slides a finger back and forth along a 52-card fan
+- **THEN** no card changes position until the finger lifts, and the card under the finger is always the one shown large
 
 ### Requirement: The large card avoids the scrubbed cards
 The large card view shown while scrubbing SHALL be placed on whichever side of the scrubbed cards (above or below) has more room, shrinking to fit that room, so that it never covers the cards being scrubbed.

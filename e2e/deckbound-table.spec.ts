@@ -676,12 +676,23 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   const y = row.y + row.height - 20;
   await alex.mouse.move(row.x + 60, y);
   await alex.mouse.down();
-  await alex.mouse.move(row.x + 180, y, { steps: 12 });
+  await alex.mouse.move(row.x + 120, y, { steps: 8 });
+  // smooth: no card moves while the finger scrubs (only magnification follows it)
+  const lefts = () =>
+    alex
+      .getByTestId('row-hand')
+      .locator('.dk-slot')
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).style.left));
+  const mid = await lefts();
+  await alex.mouse.move(row.x + 180, y, { steps: 8 });
+  await alex.waitForTimeout(250);
+  expect(await lefts()).toEqual(mid);
   await alex.waitForTimeout(250);
   await alex.mouse.up();
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
   const focus = alex.getByTestId('row-hand').locator('.dk-slot.focus [data-h]');
   await expect(focus).toHaveCount(1);
+  await alex.waitForTimeout(300); // the row eases apart around the focus after the finger lifts
   // the neighbour after the focus is wide enough to tap
   const next = alex.getByTestId('row-hand').locator('.dk-slot.focus + .dk-slot.near [data-h]');
   const nextName = await next.getAttribute('aria-label');

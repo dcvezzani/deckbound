@@ -16,8 +16,6 @@ import { displayToPileIndex, dragSet, fisheyeScale, loupePlacement } from './han
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
 const FULL_VIEW_MS = 500;
-/** Telescoping: the focus re-centres on the finger when it rests this long. */
-const REST_MS = 150;
 const SLOP = 8;
 const PULL = 45;
 
@@ -230,6 +228,7 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (p.mode === 'scrub') {
       useDeck.setState({ loupe: null });
       clearFisheye();
+      if (!cancel) focusOnLift(p);
       return;
     }
     void endDrag(!cancel);
@@ -363,7 +362,6 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
     vibrate();
     useDeck.setState({ loupe: h });
   }
-  telescopeTo(p, h);
   if (p.paint) {
     const st = useDeck.getState();
     const has = st.sel.hs.includes(h);
@@ -375,24 +373,16 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   }
 }
 
-let restTimer = 0;
 /**
- * Telescoping: the focus starts under the finger and re-centres there when the finger rests or leaves the wide
- * neighbourhood (moving it on every card would slide the cards under the finger). It stays after the finger lifts.
+ * Telescoping: the layout holds still while the finger scrubs (moving it would slide cards under the finger and feel
+ * jumpy); when the finger lifts, the last card scrubbed becomes the focus and the row eases apart around it.
  */
-function telescopeTo(p: Extract<Press, { kind: 'card' }>, h: string) {
+function focusOnLift(p: Extract<Press, { kind: 'card' }>) {
   const v = view();
   const z = v && zoneById(v, p.zone);
-  if (!z || z.layout === 'column' || z.layout === 'free') return;
-  const f = useDeck.getState().focus;
-  const idx = (x: string) => z.cards.findIndex((c) => c.h === x);
-  if (!f || f.zone !== p.zone || Math.abs(idx(h) - idx(f.h)) > 3)
-    useDeck.setState({ focus: { zone: p.zone, h } });
-  clearTimeout(restTimer);
-  restTimer = window.setTimeout(() => {
-    if (press === p && p.mode === 'scrub' && useDeck.getState().focus?.h !== p.cur)
-      useDeck.setState({ focus: { zone: p.zone, h: p.cur } });
-  }, REST_MS);
+  if (!z || z.layout === 'column' || z.layout === 'free' || !p.last) return;
+  if (!z.cards.some((c) => c.h === p.cur)) return;
+  useDeck.setState({ focus: { zone: p.zone, h: p.cur } });
 }
 
 /** Folds a pile's open fan back (and drops a selection made in it). */
