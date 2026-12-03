@@ -20,11 +20,15 @@ The table SHALL organize cards into zones. A zone SHALL be shared, or one per pl
 - **THEN** all four are visible side by side and the header shows 4
 
 ### Requirement: Zone layout
-Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone MAY start a new row.
+Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone MAY start a new row. A compact zone SHALL draw its cards small and take only the room they need, so several fit side by side.
 
 #### Scenario: Piles share a row
 - **WHEN** an area holds Draw and Discard piles followed by a spread
 - **THEN** the two piles sit side by side and the spread takes the next row
+
+#### Scenario: Compact columns side by side
+- **WHEN** an area holds seven compact columns on a phone
+- **THEN** they sit side by side in one or two rows with small cards
 
 ### Requirement: Card face state
 Every card SHALL be face up or face down. A face-down card SHALL show its back to everyone, including its owner outside the hand. Cards in a player's own hand SHALL always show their faces to that player. A card moved from a player's hand onto any zone that is not a hand SHALL be played face up. Flip SHALL turn the selected cards over, and Turn over SHALL turn a whole pile over, reversing its order.

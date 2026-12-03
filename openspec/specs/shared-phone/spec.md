@@ -50,14 +50,14 @@ In turn-based mode, while the turn belongs to a player on another device, the ph
 - **THEN** the shared phone shows "Waiting for Alex" with no hand, and when the turn comes back to a guest it shows the handoff cover
 
 ### Requirement: Switching in real-time mode
-In real-time mode there SHALL be no automatic handoff. On a phone with guests at the table, a Switch player button in the table header SHALL open a "Who's playing?" chooser in either mode, letting the person holding the phone switch to another person on it by hand, showing a cover first. Switching SHALL NOT change the mode or whose turn it is.
+In real-time mode there SHALL be no automatic handoff. On a phone with guests at the table, the player menu (opened by holding a chip) SHALL let the person holding the phone switch it to another person on it, in either mode: Switch the phone to them on that person's chip, or Who's playing on one's own chip. A cover SHALL show first. Switching SHALL NOT change the mode or whose turn it is. The table header SHALL have no separate switch button.
 
 #### Scenario: Manual switch
-- **WHEN** a person on the phone chooses Kim in the switcher during a real-time game
+- **WHEN** a person on the phone holds Kim's chip during a real-time game and chooses Switch the phone to Kim
 - **THEN** the phone shows a cover for Kim and switches to Kim's view when she taps
 
 #### Scenario: Back to my own view
-- **WHEN** Dave handed his phone to his guest Sally and she taps Switch player and chooses Dave
+- **WHEN** Dave handed his phone to his guest Sally and she holds Dave's chip and chooses Switch the phone to Dave
 - **THEN** the cover asks for Dave, and Dave's own hand and view appear when he taps
 
 ### Requirement: Guests among other players
