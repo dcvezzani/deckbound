@@ -52,8 +52,8 @@ interface DeckUI {
   loupe: string | null;
   /** Where the large card goes: above or below the scrubbed cards, sized to the room there. */
   loupeBox: { top: number; width: number } | null;
-  /** Telescoping focus: the card the cards of its row spread around; it stays after the finger lifts. */
-  focus: { zone: string; h: string } | null;
+  /** Telescoping focus: the last card scrubbed and where the finger lifted; the row stays magnified around it. */
+  focus: { zone: string; h: string; x: number; y: number } | null;
   /** While cards are selected: scrubbing paints the selection (on) or only telescopes and magnifies (off). */
   paint: boolean;
   sheet: DeckSheet | null;

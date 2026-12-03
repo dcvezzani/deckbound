@@ -688,16 +688,35 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   await alex.waitForTimeout(250);
   expect(await lefts()).toEqual(mid);
   await alex.waitForTimeout(250);
+  const scales = () =>
+    alex
+      .getByTestId('row-hand')
+      .locator('.dk-slot > .card')
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).style.scale));
+  const held = await scales();
+  expect(held.some((s) => s !== '')).toBe(true);
   await alex.mouse.up();
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
   const focus = alex.getByTestId('row-hand').locator('.dk-slot.focus [data-h]');
   await expect(focus).toHaveCount(1);
-  await alex.waitForTimeout(300); // the row eases apart around the focus after the finger lifts
-  // the neighbour after the focus is wide enough to tap
-  const next = alex.getByTestId('row-hand').locator('.dk-slot.focus + .dk-slot.near [data-h]');
+  // at rest the row stays exactly as it was just before the finger lifted: same places, same magnification
+  await alex.waitForTimeout(300);
+  expect(await lefts()).toEqual(mid);
+  expect(await scales()).toEqual(held);
+  // the magnified neighbour after the focus is easy to tap
+  const next = alex.getByTestId('row-hand').locator('.dk-slot.focus + .dk-slot [data-h]');
   const nextName = await next.getAttribute('aria-label');
-  const nb = (await next.boundingBox())!;
-  await alex.mouse.click(nb.x + 8, nb.y + nb.height / 2);
+  // a point where it is the card on top (the focus and the cards after it overlap it)
+  const spot = await next.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    for (let x = r.right - 2; x > r.left; x -= 2) {
+      const y = r.top + r.height / 2;
+      if (document.elementFromPoint(x, y)?.closest('[data-h]') === el) return { x, y };
+    }
+    return null;
+  });
+  expect(spot).not.toBeNull();
+  await alex.mouse.click(spot!.x, spot!.y);
   await expect(alex.getByTestId('selection-count')).toHaveText('2 selected');
   await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(2);
   await expect(alex.getByTestId('row-hand').locator(`.dk-sel[aria-label="${nextName}"]`)).toHaveCount(1);

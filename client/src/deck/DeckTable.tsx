@@ -9,7 +9,7 @@ import { Sheet } from '../components/ui';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
-import { closePile, installGestures, lensMove } from './gestures';
+import { closePile, installGestures, lensMove, refreshFocus } from './gestures';
 import { pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
@@ -561,14 +561,17 @@ function CardRowView({
   testId?: string;
 }) {
   const list = cards ?? zone.cards;
-  // telescoping: the card in focus shows whole, its neighbours wide, the rest share what is left evenly; every card
-  // is placed from the row's measured width, so the row is laid out the same during a scrub and after it
+  // every card is placed from the row's measured width; the placement never changes for a scrub, so the row looks the
+  // same while scrubbing and after the finger lifts (the card in focus stays magnified with its neighbours)
   const focus = useDeck((st) => (st.focus?.zone === zone.id ? st.focus.h : null));
   const focusIdx = focus ? list.findIndex((c) => c.h === focus) : -1;
   const ref = useRef<HTMLDivElement>(null);
   // (measured again when the row appears: an empty row renders without it)
   const box = useRowBox(ref, list.length > 0);
-  const layout = box.w ? telescopeLayout(list.length, box.w, box.cw, focusIdx >= 0 ? focusIdx : null) : null;
+  const layout = box.w ? telescopeLayout(list.length, box.w, box.cw, null) : null;
+  useLayoutEffect(() => {
+    refreshFocus(zone.id, ref.current);
+  });
   if (!list.length)
     return (
       <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
@@ -578,7 +581,7 @@ function CardRowView({
   return (
     <div
       ref={ref}
-      className={`dk-row placed${focusIdx >= 0 ? ' telescoped' : ''}`}
+      className={`dk-row placed${focusIdx >= 0 ? ' focused' : ''}`}
       data-testid={testId ?? rowTestId(view, zone)}
     >
       {list.map((c, i) => (

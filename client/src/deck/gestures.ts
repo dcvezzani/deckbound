@@ -100,8 +100,10 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (open && !t.closest(`[data-z="${CSS.escape(open)}"], .dk-selbar`)) closePile();
     // the telescoping focus stays until a press outside its zone
     const focus = useDeck.getState().focus;
-    if (focus && !t.closest(`[data-z="${CSS.escape(focus.zone)}"], .dk-selbar`))
+    if (focus && !t.closest(`[data-z="${CSS.escape(focus.zone)}"], .dk-selbar`)) {
       useDeck.setState({ focus: null });
+      clearFisheye();
+    }
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {
       const seat = chip.dataset.chip!;
@@ -227,8 +229,7 @@ export function installGestures(hooks: GestureHooks): () => void {
     }
     if (p.mode === 'scrub') {
       useDeck.setState({ loupe: null });
-      clearFisheye();
-      if (!cancel) focusOnLift(p);
+      if (cancel || !focusOnLift(p, e.clientX, e.clientY)) clearFisheye();
       return;
     }
     void endDrag(!cancel);
@@ -375,14 +376,26 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
 
 /**
  * Telescoping: the layout holds still while the finger scrubs (moving it would slide cards under the finger and feel
- * jumpy); when the finger lifts, the last card scrubbed becomes the focus and the row eases apart around it.
+ * jumpy), and when the finger lifts the row stays exactly as it was just before: the last card scrubbed stays in
+ * focus, magnified with its neighbours, until a press outside the zone. Returns whether the focus was kept.
  */
-function focusOnLift(p: Extract<Press, { kind: 'card' }>) {
+function focusOnLift(p: Extract<Press, { kind: 'card' }>, x: number, y: number): boolean {
   const v = view();
   const z = v && zoneById(v, p.zone);
-  if (!z || z.layout === 'column' || z.layout === 'free' || !p.last) return;
-  if (!z.cards.some((c) => c.h === p.cur)) return;
-  useDeck.setState({ focus: { zone: p.zone, h: p.cur } });
+  if (!z || z.layout === 'column' || z.layout === 'free' || !p.last) return false;
+  if (!z.cards.some((c) => c.h === p.cur) || !fishZone) return false;
+  // kept relative to the row, so it still lines up after the page scrolls
+  const r = fishZone.getBoundingClientRect();
+  useDeck.setState({ focus: { zone: p.zone, h: p.cur, x: x - r.left, y: y - r.top } });
+  return true;
+}
+
+/** Puts the resting magnification back after a row re-renders (cards added, removed or flipped under it). */
+export function refreshFocus(zoneId: string, rowEl: HTMLElement | null) {
+  const f = useDeck.getState().focus;
+  if (!rowEl || f?.zone !== zoneId || press?.kind === 'card') return;
+  const r = rowEl.getBoundingClientRect();
+  fisheye(rowEl, r.left + f.x, r.top + f.y);
 }
 
 /** Folds a pile's open fan back (and drops a selection made in it). */

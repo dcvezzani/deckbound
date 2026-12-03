@@ -1017,16 +1017,6 @@ body.dk-dragging {
 .dk-zone.compact .dk-col {
   min-height: calc(var(--card-w) * 1.4);
 }
-/* telescoping: the focus whole, its neighbours wide, the rest compressed */
-.dk-row.telescoped .dk-slot {
-  min-width: 2px;
-}
-.dk-row.telescoped .dk-slot.near {
-  flex: 0 0 calc(var(--card-w) * 0.65);
-}
-.dk-row.telescoped .dk-slot.focus {
-  flex: 0 0 calc(var(--card-w) + 6px);
-}
 .dk-row .dk-slot {
   transition: flex-basis 0.12s ease-out;
 }

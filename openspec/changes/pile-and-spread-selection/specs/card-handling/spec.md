@@ -16,15 +16,19 @@ Once at least one card in a zone is selected, scrubbing in that zone SHALL paint
 ## ADDED Requirements
 
 ### Requirement: Telescoping focus
-When the finger lifts after scrubbing a spread, a hand or a pile's fan, the cards SHALL spread apart around the last card scrubbed (the focus), with room on both sides of it, and the cards farther away SHALL share the rest of the row evenly. The focus SHALL stay until a tap outside the zone, so that it and its neighbours can be tapped precisely and the next scrub starts from that spacing. While a scrub is in progress the cards SHALL NOT move (only magnification follows the finger).
+While scrubbing a spread, a hand or a pile's fan, the cards SHALL NOT move; only magnification follows the finger. When the finger lifts, the row SHALL stay exactly as it was just before: the last card scrubbed (the focus) and its neighbours stay magnified and in place until a press outside the zone, so they can be tapped precisely.
 
 #### Scenario: Tap a neighbour in a big spread
 - **WHEN** a player scrubs a 40-card spread, lifts on the 20th card and taps the 21st
-- **THEN** the 21st card, shown wide beside the 20th, is the one selected
+- **THEN** the 21st card, still magnified beside the 20th, is the one selected
 
 #### Scenario: Smooth while scrubbing
 - **WHEN** a player slides a finger back and forth along a 52-card fan
-- **THEN** no card changes position until the finger lifts, and the card under the finger is always the one shown large
+- **THEN** no card changes position, and the card under the finger is always the one shown large
+
+#### Scenario: At rest as on release
+- **WHEN** a player lifts the finger after scrubbing a hand
+- **THEN** every card keeps the position and magnification it had just before the finger lifted
 
 ### Requirement: The large card avoids the scrubbed cards
 The large card view shown while scrubbing SHALL be placed on whichever side of the scrubbed cards (above or below) has more room, shrinking to fit that room, so that it never covers the cards being scrubbed.
