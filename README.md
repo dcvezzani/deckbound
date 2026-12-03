@@ -220,6 +220,7 @@ Deckbound is a mobile-first web app (installable as a PWA) with a single Node.js
 - `e2e/`: Playwright end-to-end tests
 - `prototype/`: the clickable single-page prototype of the table
 - `docs/`: deck manifest format and deployment
+- `openspec/`: specifications and change proposals ([OpenSpec](https://github.com/Fission-AI/OpenSpec)); run its CLI with `npx openspec`, and its Claude skills live in `.agents/skills` (linked from `.claude/skills`)
 
 Requires Node.js 22+ (see `.nvmrc`) and npm 10+.
 

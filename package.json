@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.14.0",
+    "@fission-ai/openspec": "^2.3.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.9.0",
     "concurrently": "^9.1.0",
