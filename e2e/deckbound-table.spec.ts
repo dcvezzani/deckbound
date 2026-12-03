@@ -4,8 +4,15 @@ import { line, settle, touchPath } from './table-helpers';
 
 const hand = (p: Page) => p.getByTestId('row-hand').locator('[data-h]');
 const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
-  const b = (await loc.boundingBox())!;
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  // the element can be redrawn while it is measured: wait until it has a box
+  let b = null;
+  for (let i = 0; i < 20 && !b; i++) {
+    await loc.waitFor();
+    await loc.scrollIntoViewIfNeeded().catch(() => {});
+    b = await loc.boundingBox();
+    if (!b) await p.waitForTimeout(50);
+  }
+  return { x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 };
 };
 
 async function deal(p: Page, n: number) {
@@ -284,4 +291,90 @@ test('card info: double tap, right-click, Info and Top card info open it; hidden
   await alex.getByRole('button', { name: 'Top card info' }).click();
   await expect(alex.getByTestId('hidden-info')).toHaveText('Standard 52, card 1 of 48');
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('piles fan out to look through, select, flip and move; Select all moves a whole pile; columns scrub and move runs', async ({ browser }) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Pile table', { deck: 'builtin-standard-52' });
+  const deckPile = alex.getByTestId('pile-Standard 52');
+  // build a 4-card face-up Discard pile and a 4-card column P1
+  await alex.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alex.getByRole('button', { name: '+ Add zone' }).click();
+  await alex.locator('#dk-zn').fill('P1');
+  await alex.locator('#dk-zl').selectOption('column');
+  await alex.getByRole('button', { name: 'Add', exact: true }).click();
+  // keep P1 at the top of the area so drags from the hand never cross the bottom scroll strip to reach it
+  for (let i = 0; i < 3; i++) await alex.getByRole('button', { name: 'Move P1 earlier' }).click();
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(alex, 8);
+  await expect(hand(alex)).toHaveCount(8);
+  for (let i = 0; i < 4; i++) await drag(alex, hand(alex).first(), await center(alex, alex.getByRole('region', { name: 'Discard' })));
+  for (let i = 0; i < 4; i++) {
+    // aim high in P1: its lower part can sit in the board's bottom scroll strip
+    const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 14 });
+  }
+  await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('4');
+  await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(4);
+
+  // slide along the pile: it fans out bottom to top and stays open after lifting
+  const top = await center(alex, alex.getByTestId('pile-Discard').locator('[data-h]'));
+  await alex.mouse.move(top.x, top.y);
+  await alex.mouse.down();
+  await alex.mouse.move(top.x + 40, top.y + 2, { steps: 6 });
+  await alex.mouse.up();
+  const fan = alex.getByTestId('fan-Discard').locator('[data-h]');
+  await expect(fan).toHaveCount(4);
+  // flip the third card from the top (second from the left) from the fan
+  const third = fan.nth(1);
+  await expect(third).not.toHaveAttribute('aria-label', 'Face-down card');
+  await third.click();
+  await alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' }).click();
+  // it turns face down in place; the other cards stay face up
+  await expect(fan.nth(1)).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(fan.nth(0)).not.toHaveAttribute('aria-label', 'Face-down card');
+  await expect(fan.nth(2)).not.toHaveAttribute('aria-label', 'Face-down card');
+  // a press elsewhere folds it back
+  await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await expect(alex.getByTestId('fan-Discard')).toHaveCount(0);
+
+  // Flip top card turns over only the top card
+  await deckPile.click();
+  await alex.getByRole('button', { name: 'Flip top card' }).click();
+  await expect(deckPile.locator('[data-h]')).not.toHaveAttribute('aria-label', 'Face-down card');
+
+  // Select all then drag moves the whole pile, in order
+  await alex.getByTestId('pile-Discard').click();
+  await alex.getByRole('button', { name: 'Select all' }).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('4 selected');
+  await drag(alex, alex.getByTestId('fan-Discard').locator('[data-h]').last(), await center(alex, alex.getByRole('region', { name: 'Your hand' })));
+  await expect(hand(alex)).toHaveCount(4);
+  await expect(alex.getByRole('region', { name: 'Discard' }).locator('[data-h]')).toHaveCount(0);
+
+  // column: tap one card, slide down across two more: three selected
+  const col = alex.getByTestId('row-P1').locator('[data-h]');
+  await alex.getByRole('region', { name: 'P1' }).scrollIntoViewIfNeeded();
+  const c0 = (await col.nth(0).boundingBox())!;
+  await alex.mouse.click(c0.x + 12, c0.y + 8);
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  const c1 = (await col.nth(1).boundingBox())!;
+  const c2 = (await col.nth(2).boundingBox())!;
+  await alex.mouse.move(c1.x + 12, c1.y + 8);
+  await alex.mouse.down();
+  await alex.mouse.move(c1.x + 12, c2.y + 8, { steps: 6 });
+  await alex.mouse.move(c1.x + 12, c2.y + 10, { steps: 2 });
+  await alex.mouse.up();
+  await expect(alex.getByTestId('selection-count')).toHaveText('3 selected');
+  await alex.getByRole('button', { name: 'Clear' }).click();
+  // pull the second card sideways: it and the two on top of it move together
+  const run = (await col.nth(1).boundingBox())!;
+  const to = await center(alex, alex.getByRole('region', { name: 'Discard' }));
+  await alex.mouse.move(run.x + 12, run.y + 8);
+  await alex.mouse.down();
+  await alex.mouse.move(run.x + 80, run.y + 10, { steps: 6 });
+  await alex.mouse.move(to.x, to.y, { steps: 10 });
+  await alex.mouse.up();
+  await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(1);
+  await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('3');
+  await ctx.close();
 });

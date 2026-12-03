@@ -12,6 +12,7 @@ import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useApp } from '../store/app';
 import { useDeck } from './store';
+import { displayToPileIndex, dragSet, fisheyeScale } from './handling';
 
 export const HOLD_MS = 500;
 const PREVIEW_MS = 420;
@@ -28,7 +29,9 @@ const vibrate = () => {
 
 const view = () => useTable.getState().view;
 const zoneById = (v: TableView, id: string) => v.zones.find((z) => z.id === id);
-const isRow = (z: ZoneView) => z.layout === 'spread' || z.kind === 'hand';
+const pileOpen = (z: ZoneView) => z.layout === 'pile' && useDeck.getState().openPile === z.id;
+/** Rows scrub sideways and are pulled up to drag: spreads, hands and a pile's open fan. */
+const isRow = (z: ZoneView) => z.layout === 'spread' || z.kind === 'hand' || pileOpen(z);
 /** Any seated player may pick cards up, including from another player's hand (take-cards-without-asking). */
 const canHandle = (v: TableView, _z: ZoneView) => !v.me.spectator;
 
@@ -92,6 +95,9 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (!t || t.closest('.overlay, .dk-map, .sheet, .dk-drawer')) return;
     const v = view();
     if (!v) return;
+    // a pile's open fan folds back on a press anywhere outside it (the selection toolbar keeps it open)
+    const open = useDeck.getState().openPile;
+    if (open && !t.closest(`[data-z="${CSS.escape(open)}"], .dk-selbar`)) closePile();
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {
       const seat = chip.dataset.chip!;
@@ -160,7 +166,17 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (p.mode === 'pending') {
       if (Math.hypot(dx, dy) < SLOP) return;
       clearTimeout(p.timer);
-      if (isRow(z) && Math.abs(dx) > Math.abs(dy)) {
+      const along = Math.abs(dx) > Math.abs(dy);
+      if (isRow(z) && along) {
+        p.mode = 'scrub';
+        startScrub(p);
+      } else if (z.layout === 'column' && !along) {
+        // columns scrub up and down, and are pulled sideways to drag
+        p.mode = 'scrub';
+        startScrub(p);
+      } else if (z.layout === 'pile' && along) {
+        // sliding along a pile fans it out in place, and the fan stays open
+        useDeck.setState({ openPile: z.id });
         p.mode = 'scrub';
         startScrub(p);
       } else if (canHandle(v, z)) startDrag(p, x, y);
@@ -170,8 +186,10 @@ export function installGestures(hooks: GestureHooks): () => void {
       }
     }
     if (p.mode === 'scrub') {
-      if (p.y0 - y > PULL && canHandle(v, z)) {
+      const pulled = z.layout === 'column' ? Math.abs(x - p.x0) > PULL : p.y0 - y > PULL;
+      if (pulled && canHandle(v, z)) {
         useDeck.setState({ loupe: null });
+        clearFisheye();
         startDrag(p, x, y);
       } else scrubAt(p, x, y);
     }
@@ -204,6 +222,7 @@ export function installGestures(hooks: GestureHooks): () => void {
     }
     if (p.mode === 'scrub') {
       useDeck.setState({ loupe: null });
+      clearFisheye();
       return;
     }
     void endDrag(!cancel);
@@ -254,7 +273,7 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
     return hooks.onInfo(h);
   }
   lastTap = { ...tap, sel: st.sel };
-  if (z.layout === 'pile') {
+  if (z.layout === 'pile' && !pileOpen(z)) {
     // wait a moment so a second tap can open the top card's info instead of the pile's actions
     clearTimeout(pileTimer);
     pileTimer = window.setTimeout(() => hooks.onPile(zoneId), DOUBLE_TAP_MS);
@@ -272,12 +291,33 @@ function startScrub(p: Extract<Press, { kind: 'card' }>) {
   p.last = null;
 }
 
+/**
+ * The card under the finger in a scrubbed zone, from the cards' unscaled slots (magnified cards overlap their
+ * neighbours, so what is drawn on top is not what the finger is over): the last slot that starts before the finger.
+ */
+function cardAt(zEl: HTMLElement, x: number, y: number): HTMLElement | null {
+  const slots = [...zEl.querySelectorAll<HTMLElement>('.dk-slot, .dk-cslot')];
+  if (!slots.length) return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-h]') ?? null;
+  const vertical = slots[0].classList.contains('dk-cslot');
+  // a scrub follows the finger along the row (or down the column) wherever it drifts across it, as a fan that opens
+  // below the finger does; only leaving the row's ends by a wide margin stops it
+  const zr = zEl.getBoundingClientRect();
+  if (vertical ? y < zr.top - 60 || y > zr.bottom + 60 : x < zr.left - 40 || x > zr.right + 40) return null;
+  let hit: HTMLElement | null = null;
+  for (const sl of slots) {
+    const r = sl.getBoundingClientRect();
+    if ((vertical ? r.top : r.left) <= (vertical ? y : x)) hit = sl;
+  }
+  return (hit ?? slots[0]).querySelector<HTMLElement>('[data-h]');
+}
+
 function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-h]');
-  const zEl = el?.closest<HTMLElement>('[data-z]');
-  if (!el || zEl?.dataset.z !== p.zone) return;
+  const zEl = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(p.zone)}"]`);
+  const el = zEl && cardAt(zEl, x, y);
+  if (!el || !zEl) return;
   const h = el.dataset.h!;
   p.cur = h;
+  fisheye(zEl, x, y);
   if (h !== p.last) {
     p.last = h;
     vibrate();
@@ -294,6 +334,41 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   }
 }
 
+/** Folds a pile's open fan back (and drops a selection made in it). */
+export function closePile() {
+  const st = useDeck.getState();
+  if (!st.openPile) return;
+  useDeck.setState({ openPile: null, ...(st.sel.zone === st.openPile ? { sel: { zone: null, hs: [] } } : {}) });
+}
+
+let fishZone: HTMLElement | null = null;
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Grows the cards near the finger in the scrubbed row or column (measured from their unscaled slots). */
+function fisheye(zoneEl: HTMLElement, x: number, y: number) {
+  if (reducedMotion()) return;
+  if (fishZone && fishZone !== zoneEl) clearFisheye();
+  fishZone = zoneEl;
+  for (const card of zoneEl.querySelectorAll<HTMLElement>('.dk-slot > .card, .dk-cslot > .card')) {
+    // measured at the middle of the card's visible strip (its slot), the same place cardAt hit-tests
+    const slot = card.parentElement!.getBoundingClientRect();
+    const vertical = card.parentElement!.classList.contains('dk-cslot');
+    const d = vertical ? slot.top + Math.min(slot.height, card.offsetHeight) / 2 - y : slot.left + Math.min(slot.width, card.offsetWidth) / 2 - x;
+    const s = fisheyeScale(d);
+    card.style.scale = s > 1.001 ? s.toFixed(3) : '';
+    card.style.zIndex = s > 1.001 ? String(Math.round(s * 100)) : '';
+  }
+}
+
+function clearFisheye() {
+  if (!fishZone) return;
+  for (const card of fishZone.querySelectorAll<HTMLElement>('.card')) {
+    card.style.scale = '';
+    card.style.zIndex = '';
+  }
+  fishZone = null;
+}
+
 // ---------------------------------------------------------------------------
 // Drag + hold
 // ---------------------------------------------------------------------------
@@ -302,11 +377,7 @@ function startDrag(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   const v = view()!;
   const z = zoneById(v, p.zone)!;
   const st = useDeck.getState();
-  let hs =
-    st.sel.zone === p.zone && st.sel.hs.includes(p.cur)
-      ? z.cards.filter((c) => st.sel.hs.includes(c.h)).map((c) => c.h)
-      : [p.cur];
-  if (z.layout === 'pile') hs = st.sel.zone === p.zone && st.sel.hs.length ? hs : [z.cards[0].h];
+  const hs = dragSet(z, p.cur, st.sel.zone === p.zone ? st.sel.hs : [], pileOpen(z));
   p.mode = 'drag';
   useDeck.setState({ drag: { hs, from: p.zone, x, y, hover: null }, loupe: null });
   document.body.classList.add('dk-dragging');
@@ -431,7 +502,7 @@ async function endDrag(drop: boolean) {
     if (!z) return;
     const rest = z.cards.filter((c) => !d.hs.includes(c.h)).length;
     // the lens shows a pile bottom to top (left to right); index 0 is a pile's top
-    const index = z.layout === 'pile' ? rest - lensIdx : lensIdx;
+    const index = z.layout === 'pile' ? displayToPileIndex(lensIdx, rest) : lensIdx;
     action = { type: 'move', cards: d.hs, to: id, index, ...faceFor(z) };
   } else if (k === 'zone') {
     const z = zoneById(v, id);

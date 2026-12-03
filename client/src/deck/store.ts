@@ -41,6 +41,8 @@ interface DeckUI {
   lens: string | null;
   /** Where the finger was when the lens opened: it opens under the finger. */
   lensAt: { x: number; y: number } | null;
+  /** A pile fanned out in place as a row (open after a scrub along it, or Select all) until a press elsewhere. */
+  openPile: string | null;
   /** The area map: opened by a tap, or by holding a dragged card in a top corner. */
   map: 'tap' | 'drag' | null;
   /** The card shown large while scrubbing. */
@@ -61,6 +63,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
   drag: null,
   lens: null,
   lensAt: null,
+  openPile: null,
   map: null,
   loupe: null,
   sheet: null,
@@ -81,6 +84,7 @@ export function resetDeckUI() {
     sel: { zone: null, hs: [] },
     drag: null,
     lens: null,
+    openPile: null,
     map: null,
     loupe: null,
     sheet: null,

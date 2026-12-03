@@ -806,3 +806,9 @@ body.dk-dragging {
   padding: 16px;
   cursor: zoom-out;
 }
+.dk-zone.fanned { flex: 1 1 100%; border-style: solid; border-color: rgba(255, 255, 255, 0.45); }
+.dk-fan-note { color: var(--dk-mute); font-size: 12px; }
+.dk-slot > .card { transform-origin: 50% 100%; }
+.dk-cslot > .card { transform-origin: 0 50%; }
+.dk-cslot { position: relative; }
+.dk-zone.fanned .dk-slot { min-width: 2px; }

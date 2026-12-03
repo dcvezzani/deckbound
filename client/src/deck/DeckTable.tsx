@@ -9,7 +9,8 @@ import { Sheet } from '../components/ui';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
-import { installGestures, lensMove } from './gestures';
+import { closePile, installGestures, lensMove } from './gestures';
+import { pileDisplay } from './handling';
 import { CardInfoSheet } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -92,6 +93,11 @@ export function DeckTable({ view }: { view: TableView }) {
     const keep = sel.hs.filter((h) => z?.cards.some((c) => c.h === h));
     if (keep.length !== sel.hs.length)
       useDeck.setState({ sel: keep.length ? { zone: sel.zone, hs: keep } : { zone: null, hs: [] } });
+  }, [view]);
+  // a pile's open fan folds back when the pile is emptied or removed
+  useEffect(() => {
+    const open = useDeck.getState().openPile;
+    if (open && !view.zones.find((z) => z.id === open)?.cards.length) closePile();
   }, [view]);
   // announcements: other people's table changes (areas, zones, turns, seats) pop up for everyone
   const lastLog = useRef<number | null>(null);
@@ -513,16 +519,17 @@ function rowTestId(view: TableView, zone: ZoneView) {
   return `row-${zone.name}`;
 }
 
-function CardRowView({ view, zone }: { view: TableView; zone: ZoneView }) {
-  if (!zone.cards.length)
+function CardRowView({ view, zone, cards, testId }: { view: TableView; zone: ZoneView; cards?: CardView[]; testId?: string }) {
+  const list = cards ?? zone.cards;
+  if (!list.length)
     return (
-      <div className="dk-row" data-testid={rowTestId(view, zone)}>
+      <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
         <span className="dk-empty-row">Empty</span>
       </div>
     );
   return (
-    <div className="dk-row" data-testid={rowTestId(view, zone)}>
-      {zone.cards.map((c) => (
+    <div className="dk-row" data-testid={testId ?? rowTestId(view, zone)}>
+      {list.map((c) => (
         <div className="dk-slot" key={c.h}>
           <Card view={view} card={c} />
         </div>
@@ -548,9 +555,13 @@ function ZoneBox({
 }) {
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
   const setSheet = useDeck((s) => s.setSheet);
+  const fanned = useDeck((s) => s.openPile === zone.id) && zone.layout === 'pile' && zone.cards.length > 0;
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
   let body: ReactNode;
-  if (zone.layout === 'pile') {
+  if (fanned) {
+    // the pile fanned out in place, bottom to top, handled like a spread until a press elsewhere
+    body = <CardRowView view={view} zone={zone} cards={pileDisplay(zone.cards)} testId={`fan-${zone.name}`} />;
+  } else if (zone.layout === 'pile') {
     const top = zone.cards[0];
     body = (
       <div className={`dk-pile${zone.cards.length > 1 ? ' stack' : ''}`} data-testid={`pile-${zone.name}`}>
@@ -587,7 +598,7 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}`}
+      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${fanned ? ' fanned' : ''}`}
       data-z={zone.id}
       {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}
@@ -595,7 +606,13 @@ function ZoneBox({
       <div className="dk-zh">
         <b>{title}</b>
         {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
+        {fanned && <small className="dk-fan-note">bottom → top</small>}
         <Watchers view={view} zone={zone.id} />
+        {fanned && (
+          <button className="dk-mini" onClick={() => closePile()}>
+            Done
+          </button>
+        )}
         {editing && (
           <span className="dk-zx">
             <button
@@ -788,7 +805,7 @@ function Lens({ view }: { view: TableView }) {
   const at = useDeck((s) => s.lensAt);
   if (!z || !drag) return null;
   const rest = z.cards.filter((c) => !drag.hs.includes(c.h));
-  const shown = z.layout === 'pile' ? rest.slice().reverse() : rest;
+  const shown = z.layout === 'pile' ? pileDisplay(rest) : rest;
   // the lens opens with its row of cards under the finger, kept on screen
   const w = Math.min(window.innerWidth * 0.94, 760);
   const pos = at
@@ -950,6 +967,17 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
             Gather all cards here
           </button>
+          {z.cards.length > 0 && (
+            <button
+              onClick={() => {
+                useDeck.setState({ openPile: z.id, sel: { zone: z.id, hs: z.cards.map((c) => c.h) } });
+                onClose();
+              }}
+            >
+              Select all
+            </button>
+          )}
+          {z.cards.length > 0 && <button onClick={() => run({ type: 'flip', cards: [z.cards[0].h] })}>Flip top card</button>}
           {z.cards[0] && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
               Top card info
