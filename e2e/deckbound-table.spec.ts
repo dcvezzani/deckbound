@@ -71,8 +71,8 @@ test('drag + hold opens a lens to choose the spot; Show reveals a hand to the vi
     700,
     async () => {
       await expect(alex.getByLabel('Choose where in Discard')).toBeVisible();
-    // the card under the finger shows large, as when scrubbing to view
-    await expect(alex.getByTestId('loupe')).toBeVisible();
+      // the card under the finger shows large, as when scrubbing to view
+      await expect(alex.getByTestId('loupe')).toBeVisible();
       const row = (await alex.locator('.dk-lens-row').boundingBox())!;
       await alex.mouse.move(row.x + 4, row.y + 60, { steps: 4 });
     },
@@ -151,8 +151,9 @@ test('areas: one editor at a time with loud announcements; a dragged card reache
   await sam.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
   await sam.getByRole('button', { name: 'Main', exact: true }).click();
   await sam.getByRole('button', { name: 'Edit', exact: true }).click();
-  await sam.getByRole('button', { name: '+ Show a zone from another area' }).click();
-  await sam.getByRole('button', { name: /Scores/ }).click();
+  await sam.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  await sam.getByRole('dialog').locator('label', { hasText: 'Scores' }).click();
+  await sam.getByRole('button', { name: 'Show 1 zone here' }).click();
   await sam.getByRole('button', { name: 'Done', exact: true }).first().click();
   await sam.getByLabel('New counter in Scores').fill('Round');
   await sam.getByRole('button', { name: 'Add', exact: true }).click();
@@ -497,7 +498,8 @@ test("per-player zones in areas: every player's copies together with their color
   const block = dave.getByRole('region', { name: "Every player's Bank" });
   await expect(block.getByRole('region', { name: "Dave's Bank" })).toBeVisible();
   await expect(block.getByRole('region', { name: "Sally's Bank" })).toBeVisible();
-  await expect(block.getByRole('region', { name: "Sally's Bank" })).toHaveClass(/owned/);
+  // by player: each player's row carries their color strip and name
+  await expect(block.getByRole('group', { name: "Sally's zones" })).toContainText('Sally');
   await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
 
   // a card dropped on Sally's row lands in Sally's Bank
@@ -519,15 +521,18 @@ test("per-player zones in areas: every player's copies together with their color
   await sally.getByRole('button', { name: '+ New area' }).click();
   await sally.locator('#dk-an').fill('Rivals');
   await sally.getByRole('button', { name: 'Add area' }).click();
-  await sally.getByRole('button', { name: '+ Show a zone from another area' }).click();
-  await sally.locator('[id^="dk-copies-"]').selectOption({ label: "Dave's copy" });
-  await sally.getByRole('button', { name: 'Show Bank here' }).click();
+  await sally.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  await sally.getByRole('dialog').locator('label', { hasText: 'Bank' }).click();
+  await sally.locator('#dk-copies').selectOption({ label: "Dave's copy" });
+  await sally.getByRole('button', { name: 'Show 1 zone here' }).click();
   await expect(sally.getByRole('region', { name: "Dave's Bank" })).toBeVisible();
   await expect(dave.getByText("Sally added Dave's Bank to Rivals")).toBeVisible();
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test("player menu: holding a chip offers that player's side, Show their hand and turn actions", async ({ browser }) => {
+test("player menu: holding a chip offers that player's side, Show their hand and turn actions", async ({
+  browser,
+}) => {
   const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
   const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally', PHONE);
   await createTable(dave, 'Menu table', { deck: 'builtin-standard-52' });
@@ -546,8 +551,74 @@ test("player menu: holding a chip offers that player's side, Show their hand and
   await expect(sally.getByTestId('turn-bar')).toHaveText(/Your turn/);
   // Show from the menu goes to her side with her hand shown
   await touchPath(dave, [chip], { holdMs: 750 });
-  await dave.getByRole('dialog', { name: "Sally's menu" }).getByRole('button', { name: "Show Sally's hand" }).click();
-  await expect(dave.getByTestId('row-other-hand').locator('[data-h]').first()).not.toHaveAttribute('aria-label', 'Face-down card');
+  await dave
+    .getByRole('dialog', { name: "Sally's menu" })
+    .getByRole('button', { name: "Show Sally's hand" })
+    .click();
+  await expect(dave.getByTestId('row-other-hand').locator('[data-h]').first()).not.toHaveAttribute(
+    'aria-label',
+    'Face-down card',
+  );
   await expect(sally.getByText('Dave is viewing your hand')).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
+});
+
+test("by player: several per-player zones shown at once, compact, one row per player; drop into one player's column", async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally');
+  await createTable(dave, 'Overview table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Overview table');
+  // Tableaus holds P1 to P3, one per player, compact
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Tableaus');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('One per player').click();
+  await dave.getByText('Compact (small').click();
+  for (const n of ['P1', 'P2', 'P3']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dave.getByRole('region', { name: "Dave's P1" })).toHaveClass(/compact/);
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  // a public area shows all three at once, every player's copy, by player
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Full public');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  for (const n of ['P1', 'P2', 'P3']) await dave.getByRole('dialog').locator('label', { hasText: n }).click();
+  await expect(dave.locator('#dk-copies')).toHaveValue('all');
+  await dave.getByRole('button', { name: 'Show 3 zones here' }).click();
+  const block = dave.getByRole('region', { name: "Every player's P1, P2, P3" });
+  await expect(block.getByRole('group')).toHaveCount(2);
+  const sallyRow = block.getByRole('group', { name: "Sally's zones" });
+  await expect(sallyRow.getByRole('region')).toHaveCount(3);
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  // drop into Sally's P3 from the row (deal from Main first)
+  await dave.getByRole('button', { name: 'Main', exact: true }).click();
+  await deal(dave, 1, { justMe: true });
+  await expect(hand(dave)).toHaveCount(1);
+  await dave.getByRole('button', { name: /^Full public/ }).click();
+  await drag(
+    dave,
+    hand(dave).first(),
+    await center(dave, sallyRow.getByRole('region', { name: "Sally's P3" })),
+  );
+  await sally.getByRole('button', { name: /^Full public/ }).click();
+  await expect(
+    sally
+      .getByRole('group', { name: "Sally's zones" })
+      .getByRole('region', { name: "Sally's P3" })
+      .locator('[data-h]'),
+  ).toHaveCount(1);
   await Promise.all([c1.close(), c2.close()]);
 });

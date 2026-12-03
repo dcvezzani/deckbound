@@ -37,6 +37,7 @@ export const SetupZoneSchema = z.object({
   layout: z.enum(['pile', 'spread', 'column', 'free', 'counters']),
   width: z.enum(['fit', 'half', 'full']).optional(),
   newRow: z.boolean().optional(),
+  compact: z.boolean().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   perSeat: z.boolean().optional(),
   /** Slot this zone's cards come from (defaults to the first slot). */
@@ -80,6 +81,7 @@ export interface PlanZone {
   layout: ZoneLayout;
   width?: ZoneWidth;
   newRow?: boolean;
+  compact?: boolean;
   color?: string;
   /** One copy per seat (per-player zone); deals target `{ zone, seat }`. */
   perPlayer?: boolean;
@@ -170,7 +172,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -330,6 +332,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       layout: z.layout,
       ...(z.width ? { width: z.width } : {}),
       ...(z.newRow ? { newRow: true } : {}),
+      ...(z.compact ? { compact: true } : {}),
       color: z.color,
       ...(z.kind === 'player' ? { perSeat: true } : {}),
       ...(slot && slot !== firstSlot ? { slot } : {}),

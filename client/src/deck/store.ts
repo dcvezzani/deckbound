@@ -112,7 +112,9 @@ export function currentArea(view: TableView, area: string | null) {
 /** One entry of an area: a zone (a shared zone, the viewed seat's copy, or one seat's pinned copy) or every seat's copies together. */
 export type AreaItem =
   | { kind: 'zone'; slot: string; zone: ZoneView; owned: boolean }
-  | { kind: 'group'; slot: string; name: string; zones: ZoneView[] };
+  | { kind: 'group'; slot: string; name: string; zones: ZoneView[] }
+  /** compact-zones-by-player: consecutive every-player zones, shown together by player. */
+  | { kind: 'players'; groups: { slot: string; name: string; zones: ZoneView[] }[] };
 
 /** What an area shows for the given seat, in order (see parseSlot for the slot forms). */
 export function areaItems(view: TableView, areaId: string | null, seat: string | null): AreaItem[] {
@@ -143,12 +145,27 @@ export function areaItems(view: TableView, areaId: string | null, seat: string |
         owned: false,
       });
   }
-  return out;
+  // every-player zones that follow each other become one block, shown by player
+  const merged: AreaItem[] = [];
+  for (const it of out) {
+    const last = merged[merged.length - 1];
+    if (it.kind === 'group' && last?.kind === 'players') last.groups.push(it);
+    else if (it.kind === 'group') merged.push({ kind: 'players', groups: [it] });
+    else merged.push(it);
+  }
+  return merged;
+}
+
+/** The zones of one area item (a players block expands to every copy). */
+export function itemZones(it: AreaItem): ZoneView[] {
+  if (it.kind === 'zone') return [it.zone];
+  if (it.kind === 'group') return it.zones;
+  return it.groups.flatMap((g) => g.zones);
 }
 
 /** Every zone an area shows for the given seat, in order (every-copy blocks expanded). */
 export function areaZones(view: TableView, areaId: string | null, seat: string | null): ZoneView[] {
-  return areaItems(view, areaId, seat).flatMap((it) => (it.kind === 'group' ? it.zones : [it.zone]));
+  return areaItems(view, areaId, seat).flatMap(itemZones);
 }
 
 export const handOf = (view: TableView, seatId: string | null | undefined) =>

@@ -888,9 +888,132 @@ body.dk-dragging {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
 }
-.dk-menu { display: grid; gap: 8px; margin-top: 8px; }
-.dk-menu button { min-height: 48px; text-align: left; padding: 0 16px; border-radius: 12px; border: 1px solid var(--control-line); background: var(--panel-2); color: var(--ink); font-weight: 600; }
-.dk-fan { position: fixed; z-index: 58; background: #0b261b; border: 2px solid rgba(255, 255, 255, 0.55); border-radius: 16px; padding: 8px 12px 10px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); color: var(--dk-ink); --card-w: 56px; }
-.dk-fan .dk-lh { align-items: center; }
-.dk-fan .dk-lh .dk-mini { margin-left: 8px; }
-.dk-fan .dk-slot { min-width: 2px; }
+.dk-menu {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dk-menu button {
+  min-height: 48px;
+  text-align: left;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--control-line);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+.dk-fan {
+  position: fixed;
+  z-index: 58;
+  background: #0b261b;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  padding: 8px 12px 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  color: var(--dk-ink);
+  --card-w: 56px;
+}
+.dk-fan .dk-lh {
+  align-items: center;
+}
+.dk-fan .dk-lh .dk-mini {
+  margin-left: 8px;
+}
+.dk-fan .dk-slot {
+  min-width: 2px;
+}
+.dk-zone.compact {
+  --card-w: 34px;
+  flex: 0 0 auto;
+  padding: 6px 8px 8px;
+}
+.dk-zone.compact .dk-zh {
+  font-size: 12px;
+  min-height: 20px;
+  margin-bottom: 4px;
+  gap: 4px;
+}
+.dk-zone.compact .dk-row {
+  min-height: calc(var(--card-w) * 1.4 + 6px);
+  padding-top: 6px;
+}
+.dk-zone.compact .dk-empty-row {
+  font-size: 11px;
+}
+.dk-players {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 8px;
+}
+.dk-players-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dk-players-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px dashed var(--gold);
+  border-radius: 10px;
+}
+.dk-players-zone .dk-zx {
+  margin-left: 4px;
+}
+.dk-player-row {
+  border-left: 6px solid var(--owner, #888);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.14);
+  padding: 6px 8px 8px 10px;
+}
+.dk-player-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dk-player-name span {
+  color: var(--dk-mute);
+  font-size: 13px;
+}
+.dk-player-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dk-player-zones .dk-zone {
+  flex: 0 0 auto;
+  min-width: 54px;
+}
+@media (min-width: 900px) {
+  .dk-zone.compact {
+    --card-w: 44px;
+  }
+}
+/* by-player rows fit seven compact columns across a phone */
+.dk-player-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 4px;
+}
+.dk-player-zones .dk-zone {
+  min-width: 0;
+  padding: 4px 4px 6px;
+  border-radius: 10px;
+}
+.dk-player-zones .dk-zone .dk-zh {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.dk-zone.compact .dk-empty-row {
+  display: none;
+}
+.dk-zone.compact .dk-col:empty,
+.dk-zone.compact .dk-row:empty {
+  min-height: calc(var(--card-w) * 1.4);
+}
+.dk-zone.compact .dk-col {
+  min-height: calc(var(--card-w) * 1.4);
+}

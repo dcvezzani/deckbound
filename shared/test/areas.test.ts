@@ -240,3 +240,23 @@ describe('per-player zones in areas: viewed copy, every copy, one seat', () => {
     expect(s.areas.flatMap((a) => a.slots).some((sl) => sl.startsWith(bank.group!))).toBe(false);
   });
 });
+
+describe('compact zones', () => {
+  it('zoneAdd and zoneUpdate set and clear compact on every copy of a per-player zone', () => {
+    const { eng } = setup([SAM]);
+    let s = run(
+      eng.state,
+      { type: 'zoneAdd', name: 'P1', layout: 'column', perPlayer: true, compact: true },
+      ALEX.playerId,
+    ).state;
+    const copies = Object.values(s.zones).filter((z) => z.name === 'P1');
+    expect(copies).toHaveLength(2);
+    expect(copies.every((z) => z.compact)).toBe(true);
+    s = run(s, { type: 'zoneUpdate', zone: copies[0].id, compact: false }, ALEX.playerId).state;
+    expect(
+      Object.values(s.zones)
+        .filter((z) => z.name === 'P1')
+        .some((z) => z.compact),
+    ).toBe(false);
+  });
+});

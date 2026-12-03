@@ -65,6 +65,8 @@ export interface Zone {
   width?: ZoneWidth;
   /** Start a new row in the board's flow. */
   newRow?: boolean;
+  /** compact-zones-by-player: small cards, only the room they need. */
+  compact?: boolean;
 }
 
 export interface Seat {
@@ -279,6 +281,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     color: zoneColor.optional(),
     width: z.enum(WIDTHS).optional(),
     newRow: z.boolean().optional(),
+    compact: z.boolean().optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
     /** The area it is placed in; missing = the first area. */
@@ -297,6 +300,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     /** null returns to the layout's default width. */
     width: z.enum(WIDTHS).nullable().optional(),
     newRow: z.boolean().optional(),
+    compact: z.boolean().optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),

@@ -56,6 +56,8 @@ export interface ZoneView {
   y: number;
   width: ZoneWidth;
   newRow: boolean;
+  /** compact-zones-by-player: small cards. */
+  compact: boolean;
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   cards: CardView[];
