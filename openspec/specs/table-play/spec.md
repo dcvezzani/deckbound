@@ -41,14 +41,18 @@ A player's hand SHALL be visible only to that player, except to a player viewing
 - **THEN** other players see 5 on Sam's chip and only card backs on Sam's side of the table
 
 ### Requirement: Moving cards
-A player SHALL be able to move one card or a selection between zones, into a player's hand by dropping on their chip, and to a chosen position in a pile, spread, column or hand, or to a chosen spot in a free zone (see card-handling). A move SHALL keep the moved cards in their order. Moving cards out of another player's hand or per-player zone SHALL ask that player first.
+A player SHALL be able to move one card or a selection between zones, into a player's hand by dropping on their chip, and to a chosen position in a pile, spread, column or hand, or to a chosen spot in a free zone (see card-handling). A move SHALL keep the moved cards in their order. Moving or drawing cards out of another player's hand or per-player zone SHALL happen at once, with no permission asked.
 
 #### Scenario: Move to a chosen position
 - **WHEN** a player drops a card into a spread between its second and third cards
 - **THEN** the card becomes the spread's third card
 
+#### Scenario: Take from another player's hand
+- **WHEN** Alex drags a card out of Sam's hand onto the Table
+- **THEN** the card is on the Table at once and Sam is not asked
+
 ### Requirement: Pile actions
-Tapping a pile SHALL open its actions: Show (when it holds cards the player cannot see), Shuffle, Draw 1 into one's hand, Turn over, Gather all cards here, and Deal a number of cards face down to each seated player. Shuffling SHALL use the server's secure random number generator.
+Tapping a pile SHALL open its actions: Show (when it holds cards the player cannot see), Shuffle, Draw 1 into one's hand, Turn over, Gather all cards here, Deal a number of cards face down to each seated player, and Top card info (see card-info). Shuffling SHALL use the server's secure random number generator.
 
 #### Scenario: Deal
 - **WHEN** a player chooses Deal with 3 on a pile of 52 with four players seated
@@ -58,12 +62,20 @@ Tapping a pile SHALL open its actions: Show (when it holds cards the player cann
 - **WHEN** a player chooses Gather all cards here on the deck's pile
 - **THEN** every card on the table returns to that pile face down and upright
 
+#### Scenario: Top card info
+- **WHEN** a player chooses Top card info on a Discard pile whose top card is face up
+- **THEN** card info opens for that card
+
 ### Requirement: Selected-card actions
-While cards are selected, a toolbar SHALL show how many are selected and offer Flip, Rotate (a quarter turn clockwise), Reverse (reverse the selected cards among the places they occupy; with one card selected, nothing changes) and Clear.
+While cards are selected, a toolbar SHALL show how many are selected and offer Flip, Rotate (a quarter turn clockwise), Reverse (reverse the selected cards among the places they occupy; with one card selected, nothing changes) and Clear, and Info when exactly one card is selected (see card-info).
 
 #### Scenario: Rotate a card
 - **WHEN** a player selects a face-up card and taps Rotate
 - **THEN** the card turns a quarter turn for everyone and keeps its size
+
+#### Scenario: Info for one card
+- **WHEN** a player selects one card and taps Info
+- **THEN** card info opens for that card
 
 ### Requirement: Counters and notes
 Counters SHALL live in counter zones (see table-areas). The table SHALL also have one shared notes text that every seated player can read and edit from the Notes panel. No meaning is attached to counter values or notes.
@@ -99,3 +111,14 @@ The bottom of the table screen SHALL offer Room chat, Lobby chat, Log, Notes and
 #### Scenario: Switch panels
 - **WHEN** the Lobby panel is open and the player taps Room
 - **THEN** the Room chat replaces the Lobby chat
+
+### Requirement: Taking is visible to everyone
+Taking cards out of another player's hand or per-player zone SHALL be recorded in the table log without naming any card the other players cannot see, and the player taken from SHALL get a notice naming who took how many cards. The player taking SHALL NOT be able to flip, rotate, reverse or shuffle cards while they are still in another player's hand or per-player zone.
+
+#### Scenario: The owner is told
+- **WHEN** Alex takes one face-down card from Sam's hand into his own hand
+- **THEN** the log reads that Alex took a card from Sam's hand, Sam sees a notice saying so, and no card is named to Kim
+
+#### Scenario: Rearranging another player's cards is refused
+- **WHEN** Alex tries to flip a card that is in Sam's hand
+- **THEN** the flip is refused and the card is unchanged
