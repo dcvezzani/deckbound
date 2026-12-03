@@ -14,7 +14,6 @@ import {
   type TableDeck,
   type TableSettings,
   type TableState,
-  type TakeRequest,
   type Zone,
   DEFAULT_IDLE_DAYS,
 } from './table.js';
@@ -46,8 +45,6 @@ export interface ReduceResult {
   anims: Anim[];
   /** A message for the acting player only (e.g. "Deck is empty"). */
   notice?: string;
-  /** A consent request created instead of performing the action. */
-  request?: TakeRequest;
 }
 
 export class ActionError extends Error {
@@ -111,7 +108,6 @@ export function createTableState(o: CreateTableOptions): TableState {
     notes: '',
     log: [],
     logSeq: 0,
-    requests: [],
     seeRequests: [],
     vacated: [],
     idSeq: 0,
@@ -145,6 +141,8 @@ export function createTableState(o: CreateTableOptions): TableState {
  */
 export function migrateState(s: TableState): TableState {
   if (!s.seeRequests) s.seeRequests = []; // request-hand-view: tables saved before it existed
+  // take-cards-without-asking: tables saved with pending take requests drop them
+  delete (s as { requests?: unknown }).requests;
   if (!s.guests) s.guests = []; // pass-and-play
   if (s.settings.idleDays === undefined) s.settings.idleDays = DEFAULT_IDLE_DAYS; // async-turns
   // areas: tables saved before areas existed get one area holding every board zone
@@ -537,9 +535,6 @@ function removeDeckInstances(s: TableState, deckId: string) {
     for (const c of ids) delete z.pos[c];
   }
   for (const id of ids) delete s.cards[id];
-  s.requests = s.requests
-    .map((r) => ({ ...r, cards: r.cards.filter((c) => !ids.has(c)) }))
-    .filter((r) => r.cards.length);
   return ids;
 }
 
@@ -593,7 +588,6 @@ const ALWAYS_ALLOWED = new Set([
   'unshow',
   'peek',
   'unpeek',
-  'respondTake',
   'counterAdd',
   'counterChange',
   'counterSet',
@@ -703,7 +697,23 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     const fromOwnHand = fromZones.every((z) => z && isOwnHand(s, z, actor));
     let text: string;
     let priv: Record<string, string>;
-    if (toOther) {
+    const takenFrom = fromZones.length === 1 && fromZones[0] && isOthersOwned(s, fromZones[0], actor) ? fromZones[0] : null;
+    if (takenFrom && !(toOther && zoneOwner(s, to) === zoneOwner(s, takenFrom))) {
+      // take-cards-without-asking: no permission; the log names only what everyone could see, the taker and owner get the names
+      const owner = zoneOwner(s, takenFrom);
+      const ownerName = playerName(s, owner);
+      const what = takenFrom.kind === 'hand' ? 'hand' : takenFrom.name;
+      const dest = isOwnHand(s, to, actor) ? '' : ` to ${zoneLabel(s, to)}`;
+      text = `${who} took ${desc} from ${ownerName}'s ${what}${dest}`;
+      priv = privateDescs(s, ids, loc, (v, names) =>
+        v === actor ? `You took ${names} from ${ownerName}'s ${what}${dest}` : v === owner ? `${who} took ${names} from your ${what}${dest}` : '',
+      );
+      const prevLoc = locate(prev);
+      if (owner && !priv[owner] && ids.every((i) => canSee(prev, owner, prev.cards[i], prev.zones[prevLoc.get(i)!])))
+        priv[owner] = `${who} took ${listNames(s, ids)} from your ${what}${dest}`;
+      if (owner && !priv[owner]) priv[owner] = `${who} took ${desc} from your ${what}${dest}`;
+      for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
+    } else if (toOther) {
       const target = playerName(s, zoneOwner(s, to));
       text = `${who} passed ${desc} to ${target}`;
       priv = privateDescs(s, ids, loc, (_v, names) => `${who} passed you ${names}`);
@@ -725,33 +735,11 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     log(s, now, actor, text, 'action', priv, true);
   };
 
-  const needsConsent = (ids: string[]) => {
-    if (actor === null || s.settings.openHands) return null;
-    for (const id of ids) {
-      const z = s.zones[loc.get(id)!];
-      if (z && isOthersOwned(s, z, actor)) return z;
-    }
-    return null;
-  };
-
-  const makeRequest = (ids: string[], hand: Zone, to: string) => {
-    const req: TakeRequest = { id: nextId(s, 'r'), from: actor!, seatId: hand.seatId!, cards: ids, to, at: now };
-    if (hand.kind === 'player') req.zone = hand.id;
-    s.requests.push(req);
-    log(s, now, actor, `${who} asked to take ${plural(ids.length)} from ${zoneLabel(s, hand)}`, 'action', undefined, true);
-    res.request = req;
-  };
-
   switch (action.type) {
     // ----------------------------------------------------------------- cards
     case 'move': {
       const ids = resolveCards(s, action.cards);
       const to = getZone(s, action.to);
-      const hand = needsConsent(ids);
-      if (hand) {
-        makeRequest(ids, hand, to.id);
-        break;
-      }
       const from = doMove(ids, to, action);
       logMove(ids, from, to);
       break;
@@ -909,8 +897,11 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         picked = [];
         for (let i = 0; i < k; i++) picked.push(pool.splice(ctx.rng.int(pool.length), 1)[0]);
       }
-      if (isOthersOwned(s, src, actor) && !s.settings.openHands && actor) {
-        makeRequest(picked, src, to.id);
+      if (isOthersOwned(s, src, actor)) {
+        // take-cards-without-asking: drawing from another player's zone is a take, logged as one
+        const from = doMove(picked, to, { face: action.face, index: to.layout === 'pile' ? 0 : undefined });
+        logMove(picked, from, to);
+        if (!src.cards.length) res.notice = `${zoneLabel(s, src)} is now empty`;
         break;
       }
       const from = doMove(picked, to, { face: action.face, index: to.layout === 'pile' ? 0 : undefined });
@@ -1094,57 +1085,16 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     }
     case 'requestExpire': {
       // an unanswered request lapses: nothing is taken or shown. If it is already gone (answered at the same instant) nothing happens.
-      const take = s.requests.find((r) => r.id === action.id);
-      const see = take ? undefined : s.seeRequests.find((r) => r.id === action.id);
-      const req = take ?? see;
+      const req = s.seeRequests.find((r) => r.id === action.id);
       if (!req) break;
       const owner = playerName(s, s.seats.find((x) => x.id === req.seatId)?.playerId);
       const asker = playerName(s, req.from);
-      if (take) {
-        const zone = s.zones[take.zone ?? handZoneId(take.seatId)];
-        s.requests = s.requests.filter((r) => r.id !== take.id);
-        log(s, now, null, `${asker}'s request to take cards from ${zone?.kind === 'player' ? `${owner}'s ${zone.name}` : `${owner}'s hand`} expired`, 'action', undefined, true);
-      } else {
-        s.seeRequests = s.seeRequests.filter((r) => r.id !== req.id);
-        log(s, now, null, `${asker}'s request to see ${owner}'s hand expired`, 'action', undefined, true);
-      }
+      s.seeRequests = s.seeRequests.filter((r) => r.id !== req.id);
+      log(s, now, null, `${asker}'s request to see ${owner}'s hand expired`, 'action', undefined, true);
       break;
     }
     case 'seeDrop': {
       s.seeRequests = s.seeRequests.filter((r) => r.from !== action.from || r.seatId === action.except);
-      break;
-    }
-    case 'respondTake': {
-      const req = s.requests.find((r) => r.id === action.requestId) ?? fail('NO_REQUEST', 'That request has expired');
-      const seat = s.seats.find((x) => x.id === req.seatId);
-      if (!seat || seat.playerId !== actor) fail('NOT_YOURS', 'Only the hand owner can answer');
-      s.requests = s.requests.filter((r) => r.id !== req.id);
-      const requester = playerName(s, req.from);
-      if (!action.approve) {
-        log(s, now, actor, `${who} declined ${requester}'s request`, 'action', undefined, true);
-        break;
-      }
-      const hand = req.zone ?? handZoneId(req.seatId);
-      const ids = req.cards.filter((c) => loc.get(c) === hand);
-      const to = s.zones[req.to];
-      if (!ids.length || !to) {
-        log(s, now, actor, `${requester}'s request could no longer be completed`, 'action', undefined, true);
-        break;
-      }
-      doMove(ids, to, {});
-      const priv = privateDescs(s, ids, loc, (v, names) =>
-        v === req.from ? `You took ${names} from ${who}` : v === actor ? `${requester} took ${names}` : '',
-      );
-      for (const key of Object.keys(priv)) if (!priv[key]) delete priv[key];
-      log(
-        s,
-        now,
-        actor,
-        `${requester} took ${publicDesc(s, ids, loc)} from ${req.zone ? `${who}'s ${s.zones[req.zone]?.name ?? 'zone'}` : `${who}'s hand`}${to.kind !== 'hand' ? ` to ${zoneLabel(s, to)}` : ''}`,
-        'action',
-        priv,
-        true,
-      );
       break;
     }
     // ----------------------------------------------------------------- zones
@@ -1486,7 +1436,6 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         s.zones[d.homeZoneId].cards.push(...ids);
       }
       for (const c of s.counters) c.value = 0;
-      s.requests = [];
       s.seeRequests = [];
       if (s.mode === 'turn') s.turn.active = seatOfPlayer(s, s.hostId)?.id ?? null;
       log(s, now, actor, `${who} reset the table`, 'system');
@@ -1510,7 +1459,6 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.cards = {};
       s.decks = {};
       s.counters = [];
-      s.requests = [];
       s.seeRequests = [];
       s.views = [];
       s.areaLocks = {};
@@ -1672,7 +1620,6 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const wasActive = s.turn.active === seat.id;
       seat.playerId = null;
       s.seatedOrder = s.seatedOrder.filter((x) => x !== pid);
-      s.requests = s.requests.filter((r) => r.from !== pid && r.seatId !== seat.id);
       s.seeRequests = s.seeRequests.filter((r) => r.from !== pid && r.seatId !== seat.id);
       for (const [a, p] of Object.entries(s.areaLocks)) if (p === pid) delete s.areaLocks[a];
       s.views = s.views.filter((v) => v.player !== pid && s.zones[v.zone]?.seatId !== seat.id);
@@ -1771,7 +1718,7 @@ export class TableEngine {
     this.state = res.state;
     // request bookkeeping (expiry, an asker leaving the view) is not anyone's action: it must not end an undo window
     if (action.type === 'requestExpire' || action.type === 'seeDrop') return res;
-    if (actor && UNDOABLE.has(action.type) && !res.request) this.undo = { actor, at: ctx.now, prev };
+    if (actor && UNDOABLE.has(action.type)) this.undo = { actor, at: ctx.now, prev };
     else this.undo = null;
     return res;
   }
@@ -1791,7 +1738,6 @@ export class TableEngine {
     restored.logSeq = cur.logSeq;
     restored.idSeq = Math.max(restored.idSeq, cur.idSeq);
     // an undo must not bring back a request that has been answered, cancelled or has expired since
-    restored.requests = structuredClone(cur.requests);
     restored.seeRequests = structuredClone(cur.seeRequests ?? []);
     // area locks and Show views are not undone; areas come back with the zones they show
     restored.areaLocks = structuredClone(cur.areaLocks ?? {});

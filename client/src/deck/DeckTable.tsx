@@ -102,6 +102,8 @@ export function DeckTable({ view }: { view: TableView }) {
       if (e.actor === view.me.playerId) continue;
       // (Show has its own lasting banner, so viewing is not repeated here)
       if (e.kind === 'system' || e.kind === 'turn') useDeck.getState().toast(e.text, e.kind === 'system');
+      // take-cards-without-asking: the player taken from is told prominently
+      else if (/ took .* from your /.test(e.text)) useDeck.getState().toast(e.text, true);
     }
     lastLog.current = last;
   }, [view.log, view.me.playerId]);
@@ -119,6 +121,8 @@ export function DeckTable({ view }: { view: TableView }) {
   const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
   const seenHand = viewingOther ? handOf(view, seen) : undefined;
   const sel = st.sel;
+  const selZoneView = sel.zone ? view.zones.find((z) => z.id === sel.zone) : undefined;
+  const selInOthers = !!selZoneView && selZoneView.kind !== 'shared' && selZoneView.seatId !== view.me.seatId;
   const selected = sel.zone
     ? (view.zones.find((z) => z.id === sel.zone)?.cards.filter((c) => sel.hs.includes(c.h)) ?? [])
     : [];
@@ -270,17 +274,22 @@ export function DeckTable({ view }: { view: TableView }) {
       {selected.length > 0 ? (
         <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection">
           <b data-testid="selection-count">{selected.length} selected</b>
-          <button
-            onClick={() => act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())}
-          >
-            Flip
-          </button>
-          <button onClick={() => act({ type: 'rotate', cards: selected.map((c) => c.h), by: 2 })}>
-            Rotate
-          </button>
-          <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
-            Reverse
-          </button>
+          {/* cards still in another player's hand or zone can be taken, not rearranged where they lie */}
+          {!selInOthers && (
+            <>
+              <button
+                onClick={() => act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())}
+              >
+                Flip
+              </button>
+              <button onClick={() => act({ type: 'rotate', cards: selected.map((c) => c.h), by: 2 })}>
+                Rotate
+              </button>
+              <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
+                Reverse
+              </button>
+            </>
+          )}
           <button onClick={() => st.clearSel()}>Clear</button>
         </div>
       ) : null}

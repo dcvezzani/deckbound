@@ -198,20 +198,6 @@ export class Viewer {
         dir: (r.from === me ? 'outgoing' : 'incoming') as 'incoming' | 'outgoing',
         msLeft: Math.max(0, r.at + x.requestTtlMs - x.now),
       }));
-    const requests = s.requests
-      .filter((r) => r.from === me || (mySeat && r.seatId === mySeat.id))
-      .map((r) => ({
-        id: r.id,
-        kind: 'take' as const,
-        from: r.from,
-        fromName: nameOf(r.from),
-        seatId: r.seatId,
-        count: r.cards.length,
-        to: r.to,
-        ...(r.zone && s.zones[r.zone] ? { zoneName: s.zones[r.zone].name } : {}),
-        dir: (r.from === me ? 'outgoing' : 'incoming') as 'incoming' | 'outgoing',
-        msLeft: Math.max(0, r.at + x.requestTtlMs - x.now),
-      }));
     const undoMs = x.undoFor(me);
     return {
       id: s.id,
@@ -224,7 +210,7 @@ export class Viewer {
       decks,
       counters: s.counters,
       notes: s.notes,
-      requests: [...requests, ...seeRequests],
+      requests: seeRequests,
       vacated: isHost ? s.vacated : [],
       viewers: x.viewers,
       me: { playerId: me, seatId: mySeat?.id ?? null, isHost, spectator: !mySeat },

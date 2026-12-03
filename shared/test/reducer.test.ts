@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ActionError, handZoneId, locate, type TableState } from '@vct/shared';
+import { ActionError, handZoneId, locate, migrateState, type TableState } from '@vct/shared';
 import { ALEX, SAM, KIM, LEE, setup, run, hand, zoneByName, ctx, goblinDeck, seqRng } from './helpers.js';
 
 const top = (s: TableState, zid: string, n = 1) => s.zones[zid].cards.slice(0, n);
@@ -265,36 +265,46 @@ describe('authorize (2.7)', () => {
     eng.dispatch({ type: 'spectate', player: KIM }, null, ctx());
     expect(() => run(eng.state, { type: 'shuffle', zone: deckZone }, KIM.playerId)).toThrow(/Spectators/);
   });
-  it('taking from another hand creates a consent request; approval moves the card', () => {
-    const { eng, deckZone } = setup();
+  it('take-cards-without-asking: taking from another hand moves at once; the log hides the card, the taker and owner get its name', () => {
+    const { eng, deckZone } = setup([SAM, KIM]);
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
     const samCards = hand(eng.state, SAM.playerId).cards;
-    const r = eng.dispatch({ type: 'move', cards: [samCards[0]], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
-    expect(r.request).toBeDefined();
-    expect(hand(eng.state, SAM.playerId).cards).toHaveLength(2);
-    expect(() =>
-      eng.dispatch({ type: 'respondTake', requestId: r.request!.id, approve: true }, ALEX.playerId, ctx()),
-    ).toThrow(/hand owner/);
-    eng.dispatch({ type: 'respondTake', requestId: r.request!.id, approve: true }, SAM.playerId, ctx());
-    expect(hand(eng.state, ALEX.playerId).cards).toEqual([samCards[0]]);
+    const name = (id: string) => eng.state.decks.d1.defs.find((d) => d.id === eng.state.cards[id].defId)!.name;
+    const taken = samCards[0];
+    eng.dispatch({ type: 'move', cards: [taken], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
+    expect(hand(eng.state, ALEX.playerId).cards).toEqual([taken]);
+    expect(hand(eng.state, SAM.playerId).cards).toHaveLength(1);
+    const e = eng.state.log.at(-1)!;
+    expect(e.text).toBe("Alex took 1 card from Sam's hand");
+    expect(e.privateText?.[ALEX.playerId]).toBe(`You took ${name(taken)} from Sam's hand`);
+    expect(e.privateText?.[SAM.playerId]).toBe(`Alex took ${name(taken)} from your hand`);
+    expect(e.privateText?.[KIM.playerId]).toBeUndefined();
+  });
+  it('take-cards-without-asking: taking onto the table names the destination; drawing from another hand is a take too', () => {
+    const { eng, deckZone } = setup();
+    eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
+    const [c] = hand(eng.state, SAM.playerId).cards;
+    const table = zoneByName(eng.state, 'Table').id;
+    eng.dispatch({ type: 'move', cards: [c], to: table, face: 'up' }, ALEX.playerId, ctx());
+    expect(eng.state.zones[table].cards).toEqual([c]);
+    expect(eng.state.log.at(-1)!.text).toMatch(/^Alex took .+ from Sam's hand to Table$/);
+    eng.dispatch({ type: 'draw', zone: hand(eng.state, SAM.playerId).id, count: 1, from: 'random' }, ALEX.playerId, ctx());
+    expect(hand(eng.state, SAM.playerId).cards).toHaveLength(0);
+    expect(hand(eng.state, ALEX.playerId).cards).toHaveLength(1);
     expect(eng.state.log.at(-1)!.text).toBe("Alex took 1 card from Sam's hand");
   });
-  it('declined requests move nothing', () => {
+  it('take-cards-without-asking: rearranging cards in another hand is still refused', () => {
     const { eng, deckZone } = setup();
-    eng.dispatch({ type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId, ctx());
-    const [c] = hand(eng.state, SAM.playerId).cards;
-    const r = eng.dispatch({ type: 'move', cards: [c], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
-    eng.dispatch({ type: 'respondTake', requestId: r.request!.id, approve: false }, SAM.playerId, ctx());
-    expect(hand(eng.state, SAM.playerId).cards).toEqual([c]);
+    eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
+    const cards = hand(eng.state, SAM.playerId).cards;
+    expect(() => run(eng.state, { type: 'flip', cards: [cards[0]] }, ALEX.playerId)).toThrow(/Sam's hand/);
+    expect(() => run(eng.state, { type: 'shuffle', zone: hand(eng.state, SAM.playerId).id }, ALEX.playerId)).toThrow();
   });
-  it('open hands skips consent', () => {
-    const { eng, deckZone } = setup();
-    eng.dispatch({ type: 'settings', openHands: true }, ALEX.playerId, ctx());
-    eng.dispatch({ type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId, ctx());
-    const [c] = hand(eng.state, SAM.playerId).cards;
-    const r = eng.dispatch({ type: 'move', cards: [c], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
-    expect(r.request).toBeUndefined();
-    expect(hand(eng.state, ALEX.playerId).cards).toEqual([c]);
+  it('take-cards-without-asking: tables saved with pending take requests load without them', () => {
+    const { eng } = setup();
+    const old = structuredClone(eng.state) as TableState & { requests?: unknown[] };
+    old.requests = [{ id: 'r9', from: SAM.playerId, seatId: 's1', cards: [], to: 'z1', at: 0 }];
+    expect('requests' in migrateState(old)).toBe(false);
   });
   it('open-hands-show: with open hands a player may peek at another hand; turning it off ends every such look but keeps the owner\'s own peeks', () => {
     const { eng, deckZone } = setup();

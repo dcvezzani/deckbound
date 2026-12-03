@@ -100,7 +100,7 @@ describe('per-player zones: visibility and control (1.3)', () => {
     expect(canSee(s, SAM.playerId, s.cards[down], z)).toBe(false);
   });
 
-  it("another player's take asks first; with open hands it moves; passing in works; flipping is refused", () => {
+  it("another player's per-player zone: taking needs no permission; passing in works; flipping is refused", () => {
     const { eng, deckZone } = table();
     const [a, b] = eng.state.zones[deckZone].cards;
     const alexT = copyOf(eng.state, ALEX.playerId).id;
@@ -108,19 +108,13 @@ describe('per-player zones: visibility and control (1.3)', () => {
     // Sam passes a card in
     eng.dispatch({ type: 'move', cards: [b], to: alexT }, SAM.playerId, ctx());
     expect(eng.state.zones[alexT].cards).toContain(b);
-    // Sam's take becomes a request; Alex approves
-    const r = eng.dispatch({ type: 'move', cards: [a], to: copyOf(eng.state, SAM.playerId).id }, SAM.playerId, ctx());
-    expect(r.request).toMatchObject({ zone: alexT });
-    expect(eng.state.log.at(-1)!.text).toBe("Sam asked to take 1 card from Alex's Tableau");
-    eng.dispatch({ type: 'respondTake', requestId: eng.state.requests[0].id, approve: true }, ALEX.playerId, ctx());
+    // Sam takes a card out at once (take-cards-without-asking)
+    eng.dispatch({ type: 'move', cards: [a], to: copyOf(eng.state, SAM.playerId).id }, SAM.playerId, ctx());
     expect(copyOf(eng.state, SAM.playerId).cards).toContain(a);
-    // flipping in someone else's copy is refused
+    expect(eng.state.log.at(-1)!.text).toMatch(/^Sam took .+ from Alex's Tableau to Sam's Tableau$/);
+    // flipping or shuffling someone else's copy is refused
     expectFail(() => run(eng.state, { type: 'flip', cards: [b] }, SAM.playerId), 'OTHERS_HAND');
     expectFail(() => run(eng.state, { type: 'shuffle', zone: alexT }, SAM.playerId), 'OTHERS_HAND');
-    // open hands: take directly
-    eng.dispatch({ type: 'settings', openHands: true }, ALEX.playerId, ctx());
-    eng.dispatch({ type: 'move', cards: [b], to: deckZone }, SAM.playerId, ctx());
-    expect(eng.state.zones[deckZone].cards).toContain(b);
   });
 });
 

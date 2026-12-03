@@ -29,8 +29,8 @@ const vibrate = () => {
 const view = () => useTable.getState().view;
 const zoneById = (v: TableView, id: string) => v.zones.find((z) => z.id === id);
 const isRow = (z: ZoneView) => z.layout === 'spread' || z.kind === 'hand';
-const canHandle = (v: TableView, z: ZoneView) =>
-  !v.me.spectator && !(z.kind === 'hand' && z.seatId !== v.me.seatId);
+/** Any seated player may pick cards up, including from another player's hand (take-cards-without-asking). */
+const canHandle = (v: TableView, _z: ZoneView) => !v.me.spectator;
 
 type Press =
   | {

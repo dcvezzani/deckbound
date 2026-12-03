@@ -121,7 +121,7 @@ export interface LogEntry {
 export const ROT_STEPS = 8;
 export const rotNorm = (n: number) => ((Math.trunc(n) % ROT_STEPS) + ROT_STEPS) % ROT_STEPS;
 
-/** request-expiry: how long a request to take cards or to see a hand waits for an answer. */
+/** request-expiry: how long a request to see a hand waits for an answer. */
 export const REQUEST_TTL_MS = 5000;
 
 /** request-hand-view: a seated player asks to see another player's whole hand; allowing shows the hand's cards. */
@@ -132,16 +132,6 @@ export interface SeeRequest {
   at: number;
 }
 
-export interface TakeRequest {
-  id: string;
-  from: string; // requesting player
-  seatId: string; // hand owner seat
-  /** Zone the cards are taken from; missing = the seat's hand. */
-  zone?: string;
-  cards: string[];
-  to: string; // destination zone
-  at: number;
-}
 
 export interface Vacated {
   seatId: string;
@@ -183,7 +173,6 @@ export interface TableState {
   notes: string;
   log: LogEntry[];
   logSeq: number;
-  requests: TakeRequest[];
   vacated: Vacated[];
   /** Monotonic id source for zones, seats, counters etc. (deterministic across replay). */
   idSeq: number;
@@ -276,7 +265,6 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('unpeek'), cards: cardList.optional() }),
   /** `deck` (gather-by-deck): only that loaded deck's cards are gathered. */
   z.object({ type: z.literal('gather'), zones: z.union([z.literal('all'), z.array(id).min(1)]), to: id, deck: id.optional() }),
-  z.object({ type: z.literal('respondTake'), requestId: id, approve: z.boolean() }),
   // --- request-hand-view
   z.object({ type: z.literal('seeAsk'), seat: id }),
   z.object({ type: z.literal('seeRespond'), requestId: id, approve: z.boolean() }),
@@ -370,7 +358,7 @@ export type SystemAction =
   | { type: 'autoPass' }
   /** request-hand-view: the asker stopped viewing that table, so their pending asks end (except the seat now viewed). */
   | { type: 'seeDrop'; from: string; except?: string }
-  /** request-expiry: a take request or a see request went unanswered for REQUEST_TTL_MS. */
+  /** request-expiry: a see request went unanswered for REQUEST_TTL_MS. */
   | { type: 'requestExpire'; id: string }
   | { type: 'passwordChanged'; hasPassword: boolean }
   | { type: 'renamePlayer'; playerId: string; name: string; color: string }
@@ -409,5 +397,4 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'counterSet',
   'counterRemove',
   'setNotes',
-  'respondTake',
 ]);

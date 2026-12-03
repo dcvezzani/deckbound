@@ -285,7 +285,7 @@ export class TableSession {
   armRequestTimers() {
     if (this.closed) return;
     const live = new Set<string>();
-    for (const r of [...this.state.requests, ...(this.state.seeRequests ?? [])]) {
+    for (const r of (this.state.seeRequests ?? [])) {
       live.add(r.id);
       if (this.expiry.has(r.id)) continue;
       const wait = Math.max(0, r.at + this.app.opts.requestTtlMs - Date.now());
@@ -293,7 +293,7 @@ export class TableSession {
         r.id,
         setTimeout(() => {
           this.expiry.delete(r.id);
-          const asker = [...this.state.requests, ...(this.state.seeRequests ?? [])].find((q) => q.id === r.id)?.from;
+          const asker = (this.state.seeRequests ?? []).find((q) => q.id === r.id)?.from;
           const res = this.system({ type: 'requestExpire', id: r.id });
           if (res && asker) this.app.hub.send(asker, { t: 'table.notice', tableId: this.id, text: this.expiryNotice(r.id) } as any);
         }, wait),

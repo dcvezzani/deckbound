@@ -204,3 +204,31 @@ test('turns: Next passes the turn; holding a chip makes it that player’s turn 
   await expect(hand(sam)).toHaveCount(2);
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('take without asking: a card back dragged out of another hand moves at once; the owner is told; nobody else learns the card', async ({ browser }) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim');
+  await createTable(alex, 'Take table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Take table');
+  await joinTable(kim, 'Take table');
+  await deal(alex, 2);
+  await expect(hand(sam)).toHaveCount(2);
+
+  await alex.getByTestId('seat-Sam').click();
+  const backs = alex.getByTestId('row-other-hand').locator('[data-h]');
+  await expect(backs).toHaveCount(2);
+  // a card in another hand can be selected, but not flipped where it lies
+  await backs.first().click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await expect(alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' })).toHaveCount(0);
+  await alex.getByRole('button', { name: 'Clear' }).click();
+  // drag it into my own hand: no prompt, it just moves
+  await drag(alex, backs.first(), await center(alex, alex.getByRole('region', { name: 'Your hand' })));
+  await expect(hand(alex)).toHaveCount(3);
+  await expect(hand(sam)).toHaveCount(1);
+  await expect(sam.getByText(/^Alex took .+ from your hand$/)).toBeVisible();
+  await kim.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect(kim.getByRole('region', { name: 'log panel' }).getByText("Alex took 1 card from Sam's hand")).toBeVisible();
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
+});

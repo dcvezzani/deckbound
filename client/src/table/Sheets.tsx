@@ -1033,10 +1033,10 @@ export function Prompts({ view }: { view: TableView }) {
             <Countdown r={incoming[0]} />
             {incoming[0].kind === 'see' && <p className="small-text muted">Allowing shows them the cards you hold right now. Cards you draw later stay hidden.</p>}
             <div className="row">
-              <button className="primary grow" onClick={() => send({ type: incoming[0].kind === 'see' ? 'seeRespond' : 'respondTake', requestId: incoming[0].id, approve: true })}>
+              <button className="primary grow" onClick={() => send({ type: 'seeRespond', requestId: incoming[0].id, approve: true })}>
                 Allow
               </button>
-              <button className="grow" onClick={() => send({ type: incoming[0].kind === 'see' ? 'seeRespond' : 'respondTake', requestId: incoming[0].id, approve: false })}>
+              <button className="grow" onClick={() => send({ type: 'seeRespond', requestId: incoming[0].id, approve: false })}>
                 Decline
               </button>
             </div>

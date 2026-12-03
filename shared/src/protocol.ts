@@ -115,9 +115,9 @@ export interface RequestView {
   to: string;
   /** Name of the per-player zone the cards are in; missing = the hand. */
   zoneName?: string;
-  /** 'take': cards out of a hand; 'see' (request-hand-view): a whole hand shown to the asker. */
-  kind: 'take' | 'see';
-  /** 'incoming' = someone wants cards from my hand. */
+  /** 'see' (request-hand-view): a whole hand shown to the asker. */
+  kind: 'see';
+  /** 'incoming' = someone asks to see my hand. */
   dir: 'incoming' | 'outgoing';
   /** request-expiry: milliseconds until the request lapses, by the server's clock. */
   msLeft: number;
