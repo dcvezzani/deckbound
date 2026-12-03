@@ -11,6 +11,8 @@ import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { installGestures, lensMove } from './gestures';
 import { CardInfoSheet } from './CardInfo';
+import { useShared } from '../table/sharedPhone';
+import { phonePeople } from '../lib/guests';
 import {
   areaZones,
   currentArea,
@@ -145,6 +147,17 @@ export function DeckTable({ view }: { view: TableView }) {
           {view.mode === 'turn' ? 'Turn-based' : 'Real-time'}
         </button>
         {view.canUndo && <UndoButton ms={view.undoMsLeft} version={view.version} />}
+        {/* shared phone: whoever holds it can hand it to another person on it (the covers hide every hand first) */}
+        {phonePeople(view.id).length > 1 && (
+          <button
+            className="dk-pill"
+            aria-label="Switch player"
+            data-testid="switch-player"
+            onClick={() => useShared.getState().setCover({ kind: 'pick' })}
+          >
+            Switch
+          </button>
+        )}
         <button
           className="dk-icon"
           aria-label="Table settings"
@@ -181,7 +194,11 @@ export function DeckTable({ view }: { view: TableView }) {
                     ◉
                   </span>
                 )}
-                {s.disconnected && <span className="off">away</span>}
+                {(s.guest || s.phoneHost) && !s.connected ? (
+                  <span className="off">shared phone</span>
+                ) : (
+                  s.disconnected && <span className="off">away</span>
+                )}
               </button>
             );
           })}
