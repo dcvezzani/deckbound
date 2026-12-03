@@ -55,8 +55,31 @@ let lensIdx = 0;
 let scrolling = 0;
 let raf = 0;
 
+export const DOUBLE_TAP_MS = 300;
+
+export interface Tap {
+  h: string;
+  t: number;
+  x: number;
+  y: number;
+}
+
+/** A second tap on the same card, soon and close enough to the first, is a double tap (card info). */
+export function isDoubleTap(prev: Tap | null, next: Tap): boolean {
+  return (
+    !!prev &&
+    prev.h === next.h &&
+    next.t - prev.t <= DOUBLE_TAP_MS &&
+    Math.hypot(next.x - prev.x, next.y - prev.y) <= 24
+  );
+}
+
+let lastTap: (Tap & { sel: { zone: string | null; hs: string[] } }) | null = null;
+let pileTimer = 0;
+
 export interface GestureHooks {
   onPile(zone: string): void;
+  onInfo(h: string): void;
   onChipTap(seat: string): void;
   onChipHold(seat: string): void;
   onSwipe(dir: 1 | -1): void;
@@ -176,7 +199,7 @@ export function installGestures(hooks: GestureHooks): () => void {
     }
     clearTimeout(p.timer);
     if (p.mode === 'pending') {
-      if (!cancel) tapCard(p.h, p.zone, hooks);
+      if (!cancel) tapCard(p.h, p.zone, hooks, { h: p.h, t: performance.now(), x: e.clientX, y: e.clientY });
       return;
     }
     if (p.mode === 'scrub') {
@@ -186,13 +209,25 @@ export function installGestures(hooks: GestureHooks): () => void {
     void endDrag(!cancel);
   };
 
+  // card-info: right-click a card (mouse) opens its info instead of the browser menu
+  const onContext = (e: MouseEvent) => {
+    const t = e.target as Element | null;
+    const card = t?.closest<HTMLElement>('.dk [data-h]');
+    if (!card || t?.closest('.overlay, .dk-map, .dk-drawer')) return;
+    e.preventDefault();
+    press = null;
+    hooks.onInfo(card.dataset.h!);
+  };
   const onUp = (e: PointerEvent) => up(e);
   const onCancel = (e: PointerEvent) => up(e, true);
   document.addEventListener('pointerdown', down);
   document.addEventListener('pointermove', move, { passive: false });
   document.addEventListener('pointerup', onUp);
   document.addEventListener('pointercancel', onCancel);
+  document.addEventListener('contextmenu', onContext);
   return () => {
+    document.removeEventListener('contextmenu', onContext);
+    clearTimeout(pileTimer);
     document.removeEventListener('pointerdown', down);
     document.removeEventListener('pointermove', move);
     document.removeEventListener('pointerup', onUp);
@@ -206,13 +241,26 @@ export function installGestures(hooks: GestureHooks): () => void {
 // Tap and scrub
 // ---------------------------------------------------------------------------
 
-function tapCard(h: string, zoneId: string, hooks: GestureHooks) {
+function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
   const v = view();
   const z = v && zoneById(v, zoneId);
   if (!v || !z) return;
-  if (z.layout === 'pile') return hooks.onPile(zoneId);
-  if (!canHandle(v, z)) return;
   const st = useDeck.getState();
+  // card-info: a double tap restores the selection as it was before the first tap and opens the card's info
+  if (isDoubleTap(lastTap, tap)) {
+    clearTimeout(pileTimer);
+    useDeck.setState({ sel: lastTap!.sel });
+    lastTap = null;
+    return hooks.onInfo(h);
+  }
+  lastTap = { ...tap, sel: st.sel };
+  if (z.layout === 'pile') {
+    // wait a moment so a second tap can open the top card's info instead of the pile's actions
+    clearTimeout(pileTimer);
+    pileTimer = window.setTimeout(() => hooks.onPile(zoneId), DOUBLE_TAP_MS);
+    return;
+  }
+  if (!canHandle(v, z)) return;
   const hs = st.sel.zone === zoneId ? st.sel.hs : [];
   const next = hs.includes(h) ? hs.filter((x) => x !== h) : [...hs, h];
   useDeck.setState({ sel: next.length ? { zone: zoneId, hs: next } : { zone: null, hs: [] } });

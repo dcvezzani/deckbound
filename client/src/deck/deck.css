@@ -762,3 +762,47 @@ body.dk-dragging {
   height: auto;
   min-height: 0;
 }
+.dk-info {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.dk-info-card {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  --card-w: min(86vw, 320px);
+}
+.dk-info-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dk-info-copy {
+  margin-top: 0;
+}
+.dk-info-desc {
+  white-space: pre-wrap;
+}
+@media (min-width: 900px) {
+  .dk-info-card {
+    --card-w: 360px;
+  }
+  .sheet:has(.dk-info) {
+    max-width: 860px;
+  }
+}
+.dk-full {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.88);
+  border: 0;
+  padding: 16px;
+  cursor: zoom-out;
+}

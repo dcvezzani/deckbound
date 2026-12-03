@@ -27,16 +27,28 @@ describe('move, flip, reorder, pass, gather, counters, zones (2.2)', () => {
     const { eng, deckZone } = setup();
     let s = run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId).state;
     const [id] = hand(s, ALEX.playerId).cards;
-    s = run(s, { type: 'move', cards: [id], to: zoneByName(s, 'Table').id, face: 'down' }, ALEX.playerId).state;
+    s = run(
+      s,
+      { type: 'move', cards: [id], to: zoneByName(s, 'Table').id, face: 'down' },
+      ALEX.playerId,
+    ).state;
     expect(s.log.at(-1)!.text).toBe('Alex played 1 card to Table');
     expect(s.log.at(-1)!.text).not.toContain('Spades');
   });
   it('allows unconventional moves (discard straight into hand)', () => {
     const { eng, deckZone } = setup();
     const discard = zoneByName(eng.state, 'Discard');
-    let s = run(eng.state, { type: 'move', cards: top(eng.state, deckZone), to: discard.id, face: 'up' }, ALEX.playerId).state;
+    let s = run(
+      eng.state,
+      { type: 'move', cards: top(eng.state, deckZone), to: discard.id, face: 'up' },
+      ALEX.playerId,
+    ).state;
     const myHand = hand(s, ALEX.playerId);
-    s = run(s, { type: 'move', cards: [discard.cards[0] ?? s.zones[discard.id].cards[0]], to: myHand.id }, ALEX.playerId).state;
+    s = run(
+      s,
+      { type: 'move', cards: [discard.cards[0] ?? s.zones[discard.id].cards[0]], to: myHand.id },
+      ALEX.playerId,
+    ).state;
     expect(hand(s, ALEX.playerId).cards).toHaveLength(1);
   });
   it('reorders within a zone', () => {
@@ -66,8 +78,16 @@ describe('move, flip, reorder, pass, gather, counters, zones (2.2)', () => {
   });
   it('gathers every zone into one face-down pile', () => {
     const { eng, deckZone } = setup();
-    let s = run(eng.state, { type: 'deal', zone: deckZone, count: 5, seats: eng.state.seats.map((x) => x.id) }, ALEX.playerId).state;
-    s = run(s, { type: 'move', cards: top(s, deckZone, 2), to: zoneByName(s, 'Table').id, face: 'up' }, ALEX.playerId).state;
+    let s = run(
+      eng.state,
+      { type: 'deal', zone: deckZone, count: 5, seats: eng.state.seats.map((x) => x.id) },
+      ALEX.playerId,
+    ).state;
+    s = run(
+      s,
+      { type: 'move', cards: top(s, deckZone, 2), to: zoneByName(s, 'Table').id, face: 'up' },
+      ALEX.playerId,
+    ).state;
     s = run(s, { type: 'gather', zones: 'all', to: deckZone }, ALEX.playerId).state;
     expect(s.zones[deckZone].cards).toHaveLength(52);
     expect(s.zones[deckZone].cards.every((c) => !s.cards[c].faceUp)).toBe(true);
@@ -87,7 +107,9 @@ describe('move, flip, reorder, pass, gather, counters, zones (2.2)', () => {
     const { eng, deckZone } = setup();
     let s = run(eng.state, { type: 'zoneAdd', name: 'Discard 2', layout: 'pile' }, ALEX.playerId).state;
     const z = zoneByName(s, 'Discard 2');
-    expect(() => run(s, { type: 'zoneAdd', name: 'X', layout: 'pile' }, SAM.playerId)).toThrow(/Alex is editing Main/);
+    expect(() => run(s, { type: 'zoneAdd', name: 'X', layout: 'pile' }, SAM.playerId)).toThrow(
+      /Alex is editing Main/,
+    );
     s = run(s, { type: 'zoneUpdate', zone: z.id, name: 'Graveyard', color: '#123456' }, ALEX.playerId).state;
     expect(s.zones[z.id].name).toBe('Graveyard');
     s = run(s, { type: 'move', cards: top(s, deckZone), to: z.id }, ALEX.playerId).state;
@@ -115,7 +137,11 @@ describe('copy numbering (2.3)', () => {
     const snap = () => Object.fromEntries(Object.values(eng.state.cards).map((c) => [c.id, c.copyNo]));
     const before = snap();
     eng.dispatch({ type: 'shuffle', zone: deckZone }, ALEX.playerId, ctx());
-    eng.dispatch({ type: 'move', cards: top(eng.state, deckZone, 2), to: zoneByName(eng.state, 'Table').id }, ALEX.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: top(eng.state, deckZone, 2), to: zoneByName(eng.state, 'Table').id },
+      ALEX.playerId,
+      ctx(),
+    );
     eng.dispatch({ type: 'gather', zones: 'all', to: deckZone }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'reset' }, ALEX.playerId, ctx());
     expect(snap()).toEqual(before);
@@ -134,7 +160,11 @@ describe('copy numbering (2.3)', () => {
   it('names copies in the log when the card is public', () => {
     const { eng, deckZone } = setup([SAM], goblinDeck());
     const id = eng.state.zones[deckZone].cards[1]; // Goblin #2
-    const r = run(eng.state, { type: 'move', cards: [id], to: zoneByName(eng.state, 'Table').id, face: 'up' }, ALEX.playerId);
+    const r = run(
+      eng.state,
+      { type: 'move', cards: [id], to: zoneByName(eng.state, 'Table').id, face: 'up' },
+      ALEX.playerId,
+    );
     expect(r.state.log.at(-1)!.text).toContain('Goblin #2');
   });
 });
@@ -161,12 +191,18 @@ describe('shuffle, cut, draw (2.4)', () => {
   it('cut complete places top portion under the rest', () => {
     const { eng, deckZone } = setup();
     const before = [...eng.state.zones[deckZone].cards];
-    const s = run(eng.state, { type: 'cut', zone: deckZone, depth: 20, mode: 'complete' }, ALEX.playerId).state;
+    const s = run(
+      eng.state,
+      { type: 'cut', zone: deckZone, depth: 20, mode: 'complete' },
+      ALEX.playerId,
+    ).state;
     expect(s.zones[deckZone].cards).toEqual(before.slice(20).concat(before.slice(0, 20)));
   });
   it('cut split creates a new pile; random depth uses rng', () => {
     const { eng, deckZone } = setup();
-    const s = run(eng.state, { type: 'cut', zone: deckZone, mode: 'split' }, ALEX.playerId, { rng: seqRng([9]) }).state;
+    const s = run(eng.state, { type: 'cut', zone: deckZone, mode: 'split' }, ALEX.playerId, {
+      rng: seqRng([9]),
+    }).state;
     const cutPile = zoneByName(s, 'Standard (cut)');
     expect(cutPile.cards).toHaveLength(10);
     expect(s.zones[deckZone].cards).toHaveLength(42);
@@ -178,7 +214,9 @@ describe('shuffle, cut, draw (2.4)', () => {
     expect(hand(s, ALEX.playerId).cards).toEqual([cards[51]]);
     s = run(s, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId).state;
     expect(hand(s, ALEX.playerId).cards).toContain(cards[0]);
-    s = run(s, { type: 'draw', zone: deckZone, count: 2, from: 'random' }, ALEX.playerId, { rng: seqRng([5, 7]) }).state;
+    s = run(s, { type: 'draw', zone: deckZone, count: 2, from: 'random' }, ALEX.playerId, {
+      rng: seqRng([5, 7]),
+    }).state;
     expect(hand(s, ALEX.playerId).cards).toHaveLength(4);
     expect(s.log.at(-1)!.text).toBe('Alex drew 2 cards from random from Standard');
   });
@@ -187,7 +225,9 @@ describe('shuffle, cut, draw (2.4)', () => {
     const r = run(eng.state, { type: 'draw', zone: deckZone, count: 5, from: 'top' }, ALEX.playerId);
     expect(hand(r.state, ALEX.playerId).cards).toHaveLength(4);
     expect(r.notice).toMatch(/empty: drew 4 of 5/);
-    expect(() => run(r.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId)).toThrow(/empty/);
+    expect(() =>
+      run(r.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId),
+    ).toThrow(/empty/);
   });
 });
 
@@ -209,7 +249,11 @@ describe('deal (2.5)', () => {
     const { eng, deckZone } = setup([SAM, KIM]);
     const order = [...eng.state.zones[deckZone].cards];
     const seats = eng.state.seats.map((x) => x.id);
-    const s = run(eng.state, { type: 'deal', zone: deckZone, count: 1, seats, startSeat: seats[1], face: 'up' }, ALEX.playerId).state;
+    const s = run(
+      eng.state,
+      { type: 'deal', zone: deckZone, count: 1, seats, startSeat: seats[1], face: 'up' },
+      ALEX.playerId,
+    ).state;
     expect(s.zones[handZoneId(seats[1])].cards[0]).toBe(order[0]);
     expect(s.zones[handZoneId(seats[0])].cards[0]).toBe(order[2]);
     expect(s.cards[order[0]].faceUp).toBe(true);
@@ -240,12 +284,18 @@ describe('show and peek (2.6)', () => {
   it('a show ends when the card moves', () => {
     const { s, ids } = withHand();
     let r = run(s, { type: 'show', cards: [ids[0]], to: [SAM.playerId] }, ALEX.playerId).state;
-    r = run(r, { type: 'move', cards: [ids[0]], to: zoneByName(r, 'Table').id, face: 'down' }, ALEX.playerId).state;
+    r = run(
+      r,
+      { type: 'move', cards: [ids[0]], to: zoneByName(r, 'Table').id, face: 'down' },
+      ALEX.playerId,
+    ).state;
     expect(r.cards[ids[0]].shownTo).toEqual([]);
   });
   it('cannot show cards you cannot see', () => {
     const { s, deckZone } = withHand();
-    expect(() => run(s, { type: 'show', cards: [s.zones[deckZone].cards[0]], to: 'all' }, ALEX.playerId)).toThrow(/can see/);
+    expect(() =>
+      run(s, { type: 'show', cards: [s.zones[deckZone].cards[0]], to: 'all' }, ALEX.playerId),
+    ).toThrow(/can see/);
   });
   it('peeks at the top N without flipping; ends on move/gather', () => {
     const { s, deckZone } = withHand();
@@ -269,9 +319,14 @@ describe('authorize (2.7)', () => {
     const { eng, deckZone } = setup([SAM, KIM]);
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
     const samCards = hand(eng.state, SAM.playerId).cards;
-    const name = (id: string) => eng.state.decks.d1.defs.find((d) => d.id === eng.state.cards[id].defId)!.name;
+    const name = (id: string) =>
+      eng.state.decks.d1.defs.find((d) => d.id === eng.state.cards[id].defId)!.name;
     const taken = samCards[0];
-    eng.dispatch({ type: 'move', cards: [taken], to: hand(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: [taken], to: hand(eng.state, ALEX.playerId).id },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(hand(eng.state, ALEX.playerId).cards).toEqual([taken]);
     expect(hand(eng.state, SAM.playerId).cards).toHaveLength(1);
     const e = eng.state.log.at(-1)!;
@@ -288,7 +343,11 @@ describe('authorize (2.7)', () => {
     eng.dispatch({ type: 'move', cards: [c], to: table, face: 'up' }, ALEX.playerId, ctx());
     expect(eng.state.zones[table].cards).toEqual([c]);
     expect(eng.state.log.at(-1)!.text).toMatch(/^Alex took .+ from Sam's hand to Table$/);
-    eng.dispatch({ type: 'draw', zone: hand(eng.state, SAM.playerId).id, count: 1, from: 'random' }, ALEX.playerId, ctx());
+    eng.dispatch(
+      { type: 'draw', zone: hand(eng.state, SAM.playerId).id, count: 1, from: 'random' },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(hand(eng.state, SAM.playerId).cards).toHaveLength(0);
     expect(hand(eng.state, ALEX.playerId).cards).toHaveLength(1);
     expect(eng.state.log.at(-1)!.text).toBe("Alex took 1 card from Sam's hand");
@@ -298,7 +357,9 @@ describe('authorize (2.7)', () => {
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
     const cards = hand(eng.state, SAM.playerId).cards;
     expect(() => run(eng.state, { type: 'flip', cards: [cards[0]] }, ALEX.playerId)).toThrow(/Sam's hand/);
-    expect(() => run(eng.state, { type: 'shuffle', zone: hand(eng.state, SAM.playerId).id }, ALEX.playerId)).toThrow();
+    expect(() =>
+      run(eng.state, { type: 'shuffle', zone: hand(eng.state, SAM.playerId).id }, ALEX.playerId),
+    ).toThrow();
   });
   it('take-cards-without-asking: tables saved with pending take requests load without them', () => {
     const { eng } = setup();
@@ -306,7 +367,7 @@ describe('authorize (2.7)', () => {
     old.requests = [{ id: 'r9', from: SAM.playerId, seatId: 's1', cards: [], to: 'z1', at: 0 }];
     expect('requests' in migrateState(old)).toBe(false);
   });
-  it('open-hands-show: with open hands a player may peek at another hand; turning it off ends every such look but keeps the owner\'s own peeks', () => {
+  it("open-hands-show: with open hands a player may peek at another hand; turning it off ends every such look but keeps the owner's own peeks", () => {
     const { eng, deckZone } = setup();
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
     const cards = hand(eng.state, SAM.playerId).cards;
@@ -327,17 +388,23 @@ describe('authorize (2.7)', () => {
     const { eng, deckZone } = setup();
     eng.dispatch({ type: 'draw', zone: deckZone, count: 3, from: 'top' }, SAM.playerId, ctx());
     eng.dispatch({ type: 'setMode', mode: 'turn' }, ALEX.playerId, ctx());
-    expect(() => run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId)).toThrow("It's Alex's turn");
+    expect(() =>
+      run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId),
+    ).toThrow("It's Alex's turn");
     const h = hand(eng.state, SAM.playerId);
     const r = run(eng.state, { type: 'move', cards: [h.cards[0]], to: h.id, index: 2 }, SAM.playerId);
     expect(hand(r.state, SAM.playerId).cards[2]).toBe(h.cards[0]);
     // still allowed out of turn: counters, show, peek
     expect(() => run(eng.state, { type: 'counterAdd', label: 'x', value: 1 }, SAM.playerId)).not.toThrow();
-    expect(() => run(eng.state, { type: 'show', cards: [h.cards[0]], to: 'all' }, SAM.playerId)).not.toThrow();
+    expect(() =>
+      run(eng.state, { type: 'show', cards: [h.cards[0]], to: 'all' }, SAM.playerId),
+    ).not.toThrow();
     // active player can act
-    expect(() => run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId)).not.toThrow();
+    expect(() =>
+      run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, ALEX.playerId),
+    ).not.toThrow();
   });
-  it('any seated player switches the mode or makes it someone\'s turn; spectators cannot', () => {
+  it("any seated player switches the mode or makes it someone's turn; spectators cannot", () => {
     const { eng } = setup([SAM, KIM]);
     let s = run(eng.state, { type: 'setMode', mode: 'turn' }, SAM.playerId).state;
     expect(s.mode).toBe('turn');
@@ -364,7 +431,11 @@ describe('turns (2.8)', () => {
     eng.dispatch({ type: 'endTurn' }, SAM.playerId, ctx());
     expect(eng.state.turn.active).toBe(seats[2].id);
     // Lee disconnected: Kim ending still passes to Lee (async-turns), skipping only the empty seats after Lee
-    eng.dispatch({ type: 'endTurn' }, KIM.playerId, ctx({ connected: new Set([ALEX.playerId, SAM.playerId, KIM.playerId]) }));
+    eng.dispatch(
+      { type: 'endTurn' },
+      KIM.playerId,
+      ctx({ connected: new Set([ALEX.playerId, SAM.playerId, KIM.playerId]) }),
+    );
     expect(eng.state.turn.active).toBe(seats[3].id);
     eng.dispatch({ type: 'endTurn' }, LEE.playerId, ctx());
     expect(eng.state.turn.active).toBe(seats[0].id);
@@ -403,7 +474,11 @@ describe('turns (2.8)', () => {
     eng.dispatch({ type: 'seatJoin', player: KIM, guest: true }, null, ctx());
     expect(eng.state.guests).toEqual([KIM.playerId]);
     expect(eng.state.seatedOrder).not.toContain(KIM.playerId);
-    eng.dispatch({ type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' }, null, ctx({ connected: new Set([KIM.playerId, SAM.playerId]) }));
+    eng.dispatch(
+      { type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' },
+      null,
+      ctx({ connected: new Set([KIM.playerId, SAM.playerId]) }),
+    );
     expect(eng.state.hostId).toBe(SAM.playerId); // Kim is connected and seated, but a guest
     eng.dispatch({ type: 'seatLeave', playerId: KIM.playerId, reason: 'kicked' }, null, ctx());
     expect(eng.state.guests).toEqual([]);
@@ -412,7 +487,9 @@ describe('turns (2.8)', () => {
     const { eng, deckZone } = setup();
     eng.dispatch({ type: 'setMode', mode: 'turn' }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'setMode', mode: 'realtime' }, ALEX.playerId, ctx());
-    expect(() => run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId)).not.toThrow();
+    expect(() =>
+      run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId),
+    ).not.toThrow();
   });
 });
 
@@ -423,10 +500,18 @@ describe('log privacy and undo (2.9)', () => {
     eng.dispatch({ type: 'deal', zone: deckZone, count: 5, seats }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'draw', zone: deckZone, count: 2, from: 'top' }, SAM.playerId, ctx());
     const h = hand(eng.state, SAM.playerId).cards;
-    eng.dispatch({ type: 'move', cards: h.slice(0, 2), to: hand(eng.state, KIM.playerId).id }, SAM.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: h.slice(0, 2), to: hand(eng.state, KIM.playerId).id },
+      SAM.playerId,
+      ctx(),
+    );
     eng.dispatch({ type: 'show', cards: [h[2]], to: [KIM.playerId] }, SAM.playerId, ctx());
     eng.dispatch({ type: 'peek', zone: deckZone, count: 3 }, ALEX.playerId, ctx());
-    eng.dispatch({ type: 'move', cards: [h[3]], to: zoneByName(eng.state, 'Table').id, face: 'down' }, SAM.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: [h[3]], to: zoneByName(eng.state, 'Table').id, face: 'down' },
+      SAM.playerId,
+      ctx(),
+    );
     const names = Object.values(eng.state.decks)[0].defs.map((d) => d.name);
     for (const e of eng.state.log) for (const n of names) expect(e.text, e.text).not.toContain(n);
   });
@@ -453,10 +538,18 @@ describe('log privacy and undo (2.9)', () => {
   it('refuses undo after 10 seconds, by another player, or after an intervening action', () => {
     const { eng, deckZone } = setup();
     const table = zoneByName(eng.state, 'Table').id;
-    eng.dispatch({ type: 'move', cards: eng.state.zones[deckZone].cards.slice(0, 1), to: table }, ALEX.playerId, ctx({ now: 0 }));
+    eng.dispatch(
+      { type: 'move', cards: eng.state.zones[deckZone].cards.slice(0, 1), to: table },
+      ALEX.playerId,
+      ctx({ now: 0 }),
+    );
     expect(() => eng.dispatch({ type: 'undo' }, ALEX.playerId, ctx({ now: 10_001 }))).toThrow(/Too late/);
     expect(() => eng.dispatch({ type: 'undo' }, SAM.playerId, ctx({ now: 100 }))).toThrow(/Nothing/);
-    eng.dispatch({ type: 'flip', cards: eng.state.zones[deckZone].cards.slice(0, 1) }, SAM.playerId, ctx({ now: 200 }));
+    eng.dispatch(
+      { type: 'flip', cards: eng.state.zones[deckZone].cards.slice(0, 1) },
+      SAM.playerId,
+      ctx({ now: 200 }),
+    );
     expect(() => eng.dispatch({ type: 'undo' }, ALEX.playerId, ctx({ now: 300 }))).toThrow(/Nothing/);
     expect(locate(eng.state).size).toBe(52);
   });
@@ -481,7 +574,11 @@ describe('seat and host recovery (seat-host-recovery)', () => {
   it('when the host is no longer seated, the next player to sit becomes host', () => {
     const { eng } = setup([SAM]);
     eng.dispatch({ type: 'seatLeave', playerId: SAM.playerId, reason: 'left' }, null, ctx());
-    eng.dispatch({ type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' }, null, ctx({ connected: new Set() }));
+    eng.dispatch(
+      { type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' },
+      null,
+      ctx({ connected: new Set() }),
+    );
     expect(eng.state.seats.some((x) => x.playerId)).toBe(false);
     eng.dispatch({ type: 'seatJoin', player: KIM }, null, ctx());
     expect(eng.state.hostId).toBe(KIM.playerId);
@@ -491,7 +588,11 @@ describe('seat and host recovery (seat-host-recovery)', () => {
   it('when the host leaves, the longest-seated connected player becomes host', () => {
     const { eng } = setup([SAM, KIM, LEE]);
     // Sam sat first but is disconnected → Kim (next longest-seated, connected) becomes host
-    eng.dispatch({ type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' }, null, ctx({ connected: new Set([KIM.playerId, LEE.playerId]) }));
+    eng.dispatch(
+      { type: 'seatLeave', playerId: ALEX.playerId, reason: 'left' },
+      null,
+      ctx({ connected: new Set([KIM.playerId, LEE.playerId]) }),
+    );
     expect(eng.state.hostId).toBe(KIM.playerId);
   });
 });

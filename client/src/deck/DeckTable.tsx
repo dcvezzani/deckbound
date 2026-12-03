@@ -10,6 +10,7 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { installGestures, lensMove } from './gestures';
+import { CardInfoSheet } from './CardInfo';
 import {
   areaZones,
   currentArea,
@@ -55,6 +56,7 @@ export function DeckTable({ view }: { view: TableView }) {
     () =>
       installGestures({
         onPile: (zone) => useDeck.getState().setSheet({ kind: 'pile', zone }),
+        onInfo: (h) => useDeck.getState().setSheet({ kind: 'cardInfo', h }),
         onChipTap: (seat) =>
           useDeck.setState({
             viewSeat: seat === useTable.getState().view?.me.seatId ? null : seat,
@@ -278,7 +280,9 @@ export function DeckTable({ view }: { view: TableView }) {
           {!selInOthers && (
             <>
               <button
-                onClick={() => act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())}
+                onClick={() =>
+                  act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())
+                }
               >
                 Flip
               </button>
@@ -289,6 +293,9 @@ export function DeckTable({ view }: { view: TableView }) {
                 Reverse
               </button>
             </>
+          )}
+          {selected.length === 1 && (
+            <button onClick={() => st.setSheet({ kind: 'cardInfo', h: selected[0].h })}>Info</button>
           )}
           <button onClick={() => st.clearSel()}>Clear</button>
         </div>
@@ -869,6 +876,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <ZoneEditSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'zoneRemove':
       return <ZoneRemoveSheet view={view} zoneId={sheet.zone} areaId={areaId} onClose={close} />;
+    case 'cardInfo':
+      return <CardInfoSheet view={view} h={sheet.h} onClose={close} />;
     case 'newArea':
       return <NewAreaSheet onClose={close} />;
     case 'renameArea':
@@ -891,6 +900,13 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
   return (
     <Sheet title={`${zoneTitle(view, z)} · ${z.cards.length}`} onClose={onClose}>
       <p className="muted">Or pull the top card up to drag it.</p>
+      {ro && z.cards[0] && (
+        <div className="actions">
+          <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
+            Top card info
+          </button>
+        </div>
+      )}
       {!ro && (
         <div className="actions">
           {hidden && (
@@ -917,6 +933,11 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
             Gather all cards here
           </button>
+          {z.cards[0] && (
+            <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
+              Top card info
+            </button>
+          )}
         </div>
       )}
       {!ro && z.cards.length > 0 && seated.length > 0 && (

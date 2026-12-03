@@ -205,7 +205,9 @@ test('turns: Next passes the turn; holding a chip makes it that player’s turn 
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('take without asking: a card back dragged out of another hand moves at once; the owner is told; nobody else learns the card', async ({ browser }) => {
+test('take without asking: a card back dragged out of another hand moves at once; the owner is told; nobody else learns the card', async ({
+  browser,
+}) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
   const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
   const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim');
@@ -221,7 +223,9 @@ test('take without asking: a card back dragged out of another hand moves at once
   // a card in another hand can be selected, but not flipped where it lies
   await backs.first().click();
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
-  await expect(alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' })).toHaveCount(0);
+  await expect(
+    alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' }),
+  ).toHaveCount(0);
   await alex.getByRole('button', { name: 'Clear' }).click();
   // drag it into my own hand: no prompt, it just moves
   await drag(alex, backs.first(), await center(alex, alex.getByRole('region', { name: 'Your hand' })));
@@ -229,6 +233,55 @@ test('take without asking: a card back dragged out of another hand moves at once
   await expect(hand(sam)).toHaveCount(1);
   await expect(sam.getByText(/^Alex took .+ from your hand$/)).toBeVisible();
   await kim.getByRole('button', { name: 'Log', exact: true }).click();
-  await expect(kim.getByRole('region', { name: 'log panel' }).getByText("Alex took 1 card from Sam's hand")).toBeVisible();
+  await expect(
+    kim.getByRole('region', { name: 'log panel' }).getByText("Alex took 1 card from Sam's hand"),
+  ).toBeVisible();
   await Promise.all([c1.close(), c2.close(), c3.close()]);
+});
+
+test('card info: double tap, right-click, Info and Top card info open it; hidden cards reveal nothing; the card goes full screen', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(alex, 'Info table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Info table');
+  await deal(alex, 2);
+  await expect(hand(alex)).toHaveCount(2);
+  const info = alex.getByRole('dialog', { name: 'Card info' });
+
+  // double tap a hand card: its name and copy show, and it stays unselected
+  const first = hand(alex).first();
+  const name = (await first.getAttribute('aria-label'))!;
+  await first.dblclick();
+  await expect(info).toBeVisible();
+  await expect(info.getByRole('heading', { name })).toBeVisible();
+  await expect(alex.getByTestId('copy-of')).toHaveText('Copy 1 of 1');
+  await expect(alex.getByTestId('card-info')).toContainText('In your hand');
+  // the card fills the screen and a tap returns
+  await alex.getByRole('button', { name: 'Show the card full screen' }).click();
+  await expect(alex.getByTestId('card-full')).toBeVisible();
+  await alex.getByTestId('card-full').click();
+  await expect(alex.getByTestId('card-full')).toHaveCount(0);
+  await info.getByRole('button', { name: 'Close' }).click();
+  await expect(alex.getByTestId('selection-count')).toHaveCount(0);
+
+  // Info from the toolbar with one card selected
+  await hand(alex).last().click();
+  await alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Info' }).click();
+  await expect(info).toBeVisible();
+  await info.getByRole('button', { name: 'Close' }).click();
+
+  // a card back in another player's hand: only its place
+  await alex.getByTestId('seat-Sam').click();
+  await alex.getByTestId('row-other-hand').locator('[data-h]').first().click({ button: 'right' });
+  await expect(alex.getByTestId('hidden-info')).toHaveText("In Sam's hand");
+  await expect(alex.getByTestId('copy-of')).toHaveCount(0);
+  await info.getByRole('button', { name: 'Close' }).click();
+
+  // Top card info on the face-down deck pile reveals nothing either
+  await alex.getByTestId('pile-Standard 52').click();
+  await alex.getByRole('button', { name: 'Top card info' }).click();
+  await expect(alex.getByTestId('hidden-info')).toHaveText('Standard 52, card 1 of 48');
+  await Promise.all([c1.close(), c2.close()]);
 });

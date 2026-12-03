@@ -1,9 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { boardSlots, canSee, expandSetup, recordSetup, SetupContentSchema, ActionError, type TableState, type Zone } from '@vct/shared';
+import {
+  boardSlots,
+  canSee,
+  expandSetup,
+  recordSetup,
+  SetupContentSchema,
+  ActionError,
+  type TableState,
+  type Zone,
+} from '@vct/shared';
 import { ALEX, SAM, KIM, setup, run, ctx, standardDeck } from './helpers.js';
 
-const copies = (s: TableState, name = 'Tableau') => s.zoneOrder.map((id) => s.zones[id]).filter((z) => z.kind === 'player' && z.name === name);
-const copyOf = (s: TableState, playerId: string, name = 'Tableau') => copies(s, name).find((z) => s.seats.find((x) => x.id === z.seatId)?.playerId === playerId)!;
+const copies = (s: TableState, name = 'Tableau') =>
+  s.zoneOrder.map((id) => s.zones[id]).filter((z) => z.kind === 'player' && z.name === name);
+const copyOf = (s: TableState, playerId: string, name = 'Tableau') =>
+  copies(s, name).find((z) => s.seats.find((x) => x.id === z.seatId)?.playerId === playerId)!;
 const adjacent = (s: TableState) => {
   const groups = new Map<string, number[]>();
   s.zoneOrder.forEach((id, i) => {
@@ -35,7 +46,9 @@ describe('per-player zones: copies and seats (1.1)', () => {
     let s = eng.state;
     expect(copies(s).map((z) => z.seatId)).toEqual(s.seats.map((x) => x.id));
     expect(new Set(copies(s).map((z) => z.group)).size).toBe(1);
-    expect(boardSlots(s.zoneOrder.map((id) => s.zones[id])).filter((z) => z.kind === 'player')).toHaveLength(1);
+    expect(boardSlots(s.zoneOrder.map((id) => s.zones[id])).filter((z) => z.kind === 'player')).toHaveLength(
+      1,
+    );
     eng.dispatch({ type: 'zoneAdd', name: 'Discard 2', layout: 'pile' }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'seatJoin', player: KIM }, null, ctx());
     s = eng.state;
@@ -47,7 +60,11 @@ describe('per-player zones: copies and seats (1.1)', () => {
   it('a seat whose copy holds cards is kept as vacated when its player leaves, and its cards can be returned', () => {
     const { eng, deckZone } = table();
     const card = eng.state.zones[deckZone].cards[0];
-    eng.dispatch({ type: 'move', cards: [card], to: copyOf(eng.state, SAM.playerId).id }, SAM.playerId, ctx());
+    eng.dispatch(
+      { type: 'move', cards: [card], to: copyOf(eng.state, SAM.playerId).id },
+      SAM.playerId,
+      ctx(),
+    );
     eng.dispatch({ type: 'seatLeave', playerId: SAM.playerId, reason: 'left' }, null, ctx());
     expect(eng.state.vacated.map((v) => v.playerName)).toEqual(['Sam']);
     const seat = eng.state.vacated[0].seatId;
@@ -62,8 +79,13 @@ describe('per-player zones: group edits (1.2)', () => {
   it('rename, relayout, width and new row apply to every copy; moving moves the group', () => {
     const { eng } = table();
     const any = copies(eng.state)[1].id;
-    eng.dispatch({ type: 'zoneUpdate', zone: any, name: 'Reserve', layout: 'column', width: 'half', newRow: true }, ALEX.playerId, ctx());
-    for (const z of copies(eng.state, 'Reserve')) expect([z.layout, z.width, z.newRow]).toEqual(['column', 'half', true]);
+    eng.dispatch(
+      { type: 'zoneUpdate', zone: any, name: 'Reserve', layout: 'column', width: 'half', newRow: true },
+      ALEX.playerId,
+      ctx(),
+    );
+    for (const z of copies(eng.state, 'Reserve'))
+      expect([z.layout, z.width, z.newRow]).toEqual(['column', 'half', true]);
     const slots = () => boardSlots(eng.state.zoneOrder.map((id) => eng.state.zones[id])).map((z) => z.name);
     expect(slots().at(-1)).toBe('Reserve');
     eng.dispatch({ type: 'zoneMove', zone: any, index: 0 }, ALEX.playerId, ctx());
@@ -76,8 +98,15 @@ describe('per-player zones: group edits (1.2)', () => {
     const [a, b] = eng.state.zones[deckZone].cards;
     eng.dispatch({ type: 'move', cards: [a], to: copyOf(eng.state, ALEX.playerId).id }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'move', cards: [b], to: copyOf(eng.state, SAM.playerId).id }, SAM.playerId, ctx());
-    expectFail(() => run(eng.state, { type: 'zoneRemove', zone: copies(eng.state)[0].id }, ALEX.playerId), 'ZONE_NOT_EMPTY');
-    eng.dispatch({ type: 'zoneRemove', zone: copies(eng.state)[0].id, moveTo: deckZone }, ALEX.playerId, ctx());
+    expectFail(
+      () => run(eng.state, { type: 'zoneRemove', zone: copies(eng.state)[0].id }, ALEX.playerId),
+      'ZONE_NOT_EMPTY',
+    );
+    eng.dispatch(
+      { type: 'zoneRemove', zone: copies(eng.state)[0].id, moveTo: deckZone },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(copies(eng.state)).toHaveLength(0);
     expect(eng.state.zones[deckZone].cards).toEqual(expect.arrayContaining([a, b]));
   });
@@ -136,9 +165,20 @@ describe('per-player zones in setups (4.2)', () => {
     const seated = eng.state.seats.filter((x) => x.playerId);
     const r = expandSetup(content, { seats: seated.map((x) => ({ name: x.name })), deckSizes: { s1: 52 } });
     if (!r.ok) throw new Error(r.message);
-    eng.dispatch({ type: 'applySetup', setup: { id: 'set', versionId: 'v', name: 'Reserve game' }, decks: [{ slot: 's1', deck: { ...standardDeck('tdR'), homeZoneId: '' } }], plan: r.plan }, ALEX.playerId, ctx());
+    eng.dispatch(
+      {
+        type: 'applySetup',
+        setup: { id: 'set', versionId: 'v', name: 'Reserve game' },
+        decks: [{ slot: 's1', deck: { ...standardDeck('tdR'), homeZoneId: '' } }],
+        plan: r.plan,
+      },
+      ALEX.playerId,
+      ctx(),
+    );
     expect(copies(eng.state, 'Reserve').map((z) => z.cards.length)).toEqual([3, 3]);
-    expect(copies(eng.state, 'Reserve').every((z) => z.cards.every((c) => !eng.state.cards[c].faceUp))).toBe(true);
+    expect(copies(eng.state, 'Reserve').every((z) => z.cards.every((c) => !eng.state.cards[c].faceUp))).toBe(
+      true,
+    );
     eng.dispatch({ type: 'seatJoin', player: KIM }, null, ctx());
     expect(copyOf(eng.state, KIM.playerId, 'Reserve').cards).toEqual([]);
     // Kim's empty copy is ignored by recording: the deal is taken from the copies of the seated players
@@ -148,7 +188,11 @@ describe('per-player zones in setups (4.2)', () => {
     const fixed = recordSetup(eng.state, { name: 'Fixed', fixed: true });
     const keys = Object.keys(fixed.fixed!.zones).filter((k) => k.includes('#'));
     expect(keys).toHaveLength(2);
-    const re = expandSetup(SetupContentSchema.parse(fixed), { seats: seated.map((x) => ({ name: x.name })), deckSizes: { s1: 52 }, deckVersions: { s1: 'v1' } });
+    const re = expandSetup(SetupContentSchema.parse(fixed), {
+      seats: seated.map((x) => ({ name: x.name })),
+      deckSizes: { s1: 52 },
+      deckVersions: { s1: 'v1' },
+    });
     expect(re.ok && re.plan.fixed!.some((f) => 'seat' in f.to && f.to.seat === 1)).toBe(true);
   });
 });
