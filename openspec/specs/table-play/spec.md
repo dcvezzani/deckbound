@@ -52,10 +52,10 @@ A player SHALL be able to move one card or a selection between zones, into a pla
 - **THEN** the card is on the Table at once and Sam is not asked
 
 ### Requirement: Pile actions
-Tapping a pile SHALL open its actions: Show (when it holds cards the player cannot see), Shuffle, Draw 1 into one's hand, Turn over, Gather all cards here, Deal a number of cards face down to each seated player, and Top card info (see card-info). Shuffling SHALL use the server's secure random number generator.
+Tapping a pile SHALL open its actions: Show (when it holds cards the player cannot see), Shuffle, Draw 1 into one's hand, Deal (see Dealing to chosen players), Turn over, Gather all cards here, and Top card info (see card-info). Shuffling SHALL use the server's secure random number generator.
 
 #### Scenario: Deal
-- **WHEN** a player chooses Deal with 3 on a pile of 52 with four players seated
+- **WHEN** a player chooses Deal with 3 on a pile of 52 with four players seated, leaving every player chosen
 - **THEN** each player's hand gets 3 cards and the pile holds 40
 
 #### Scenario: Gather
@@ -122,3 +122,40 @@ Taking cards out of another player's hand or per-player zone SHALL be recorded i
 #### Scenario: Rearranging another player's cards is refused
 - **WHEN** Alex tries to flip a card that is in Sam's hand
 - **THEN** the flip is refused and the card is unchanged
+
+### Requirement: Quick pile actions
+A pile's actions SHALL also offer Select all, which opens the pile's fan with every card selected so that dragging moves the whole pile (or, after deselecting some, part of it), and Flip top card, which turns over only the top card.
+
+#### Scenario: Move a whole deck
+- **WHEN** a player chooses Select all on a pile of 40 and pulls a card up and drops it on another zone
+- **THEN** all 40 cards move there in their order
+
+#### Scenario: Flip top card
+- **WHEN** a player chooses Flip top card on a face-down pile
+- **THEN** only the top card turns face up
+
+### Requirement: Dealing to chosen players
+The Deal sheet SHALL let a player choose a number of cards for each recipient, the recipients (any combination of seated players, themselves included, with Everyone and Just me shortcuts; everyone by default), and whether the cards arrive face down (default) or face up. Cards SHALL be dealt one at a time round the chosen players in seat order. When the pile runs out, dealing SHALL stop and the dealer SHALL be told how many cards were dealt.
+
+#### Scenario: Draw three
+- **WHEN** a player opens Deal on a pile, chooses Just me and 3, and deals
+- **THEN** three cards from the top of the pile are in their hand
+
+#### Scenario: Deal to one player
+- **WHEN** a player deals 2 to Sally only
+- **THEN** Sally's hand gets 2 cards and no one else's changes
+
+#### Scenario: Not enough cards
+- **WHEN** a player deals 5 to each of three players from a pile of 7
+- **THEN** 7 cards are dealt and the dealer is told the pile ran out after 7 cards
+
+### Requirement: Hand transfers are announced to everyone
+Whenever a player moves cards into or out of another player's hand (taking, giving through a chip or the hand row, or drawing from that hand), every participant SHALL see a prominent notice naming who moved how many cards from or to whose hand. The hand owner's notice SHALL name the cards; other notices SHALL name only cards every participant could see.
+
+#### Scenario: Everyone sees a take
+- **WHEN** Alex takes one face-down card from Sam's hand into his own while Kim is at the table
+- **THEN** Kim sees "Alex took 1 card from Sam's hand", and Sam's notice names the card
+
+#### Scenario: Everyone sees a gift
+- **WHEN** Alex drops a card on Sam's hand row
+- **THEN** every participant sees a notice that Alex passed a card to Sam

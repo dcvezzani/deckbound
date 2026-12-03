@@ -6,11 +6,15 @@ Puts everything about a player on their chip at the top of the table: who is pla
 ## Requirements
 
 ### Requirement: Player chips
-The table SHALL show one chip per seated player along the top, in seat order, each with the player's name and color, their hand's card count, "(you)" on the viewer's own chip, a turn marker in turn-based mode, a mark while someone is viewing their hand, and "away" while they are disconnected. The chips SHALL scroll sideways when they do not fit.
+The table SHALL show one chip per seated player along the top, in seat order, each with the player's name and color, their hand's card count, "(you)" on the viewer's own chip, a turn marker in turn-based mode, a mark while someone is viewing their hand, "shared phone" while they are a guest or a phone's host and someone else is holding that phone, and "away" while they are otherwise disconnected. The chips SHALL scroll sideways when they do not fit.
 
 #### Scenario: Counts and turn
 - **WHEN** Sally holds 5 cards and it is Sally's turn in turn-based mode
 - **THEN** Sally's chip shows 5 and a turn marker
+
+#### Scenario: A guest not holding the phone
+- **WHEN** Sam is a guest on Dave's phone and Dave is holding it
+- **THEN** every participant sees "shared phone" on Sam's chip, not "away"
 
 ### Requirement: Seeing the table from another player's side
 Tapping another player's chip SHALL show the table from that player's side: the shared zones, that player's copies of the per-player zones, and their hand as card backs with a Show button (see show). Their chip SHALL be outlined as the one being viewed. Tapping one's own chip, or Back to your view, SHALL return to one's own side. Spectators SHALL start on the first occupied seat's side.
@@ -39,3 +43,10 @@ Dropping dragged cards on another player's chip SHALL move them into that player
 #### Scenario: Pass a card
 - **WHEN** Alex drags a card from his hand and releases it over Sam's chip
 - **THEN** the card is in Sam's hand and Sam's chip count goes up by one
+
+### Requirement: Dropping into another player's hand
+While a player views another player's side of the table, that player's hand row SHALL be a drop target: releasing dragged cards on it SHALL add them at the end of the hand, and holding over it SHALL open the lens to choose their position.
+
+#### Scenario: Give a card from my hand into Sally's hand
+- **WHEN** Dave, viewing Sally's side, drags a card from his docked hand and releases it on Sally's hand row
+- **THEN** the card is the last card in Sally's hand
