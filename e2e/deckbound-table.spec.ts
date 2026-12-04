@@ -783,7 +783,11 @@ test('column runs on a phone: a slanting pull carries the run from the pressed c
   const toHand = async (from: { x: number; y: number }, pts: { x: number; y: number }[]) => {
     const hb = (await alex.getByRole('region', { name: 'Your hand' }).boundingBox())!;
     const end = pts[pts.length - 1];
-    await touchPath(alex, [from, ...pts, ...line(end, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }, 10)]);
+    await touchPath(alex, [
+      from,
+      ...pts,
+      ...line(end, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }, 10),
+    ]);
   };
 
   // press the second card and pull down and sideways in one slanting movement: it and the two on top of it go
@@ -804,7 +808,10 @@ test('column runs on a phone: a slanting pull carries the run from the pressed c
   const s2 = (await col.nth(2).boundingBox())!;
   const b0 = { x: s1.x + 15, y: s1.y + 5 };
   const down = { x: b0.x + 2, y: s2.y + 5 };
-  await toHand(b0, [...line(b0, down, 6).slice(1), ...line(down, { x: down.x + 100, y: down.y + 4 }, 8).slice(1)]);
+  await toHand(b0, [
+    ...line(b0, down, 6).slice(1),
+    ...line(down, { x: down.x + 100, y: down.y + 4 }, 8).slice(1),
+  ]);
   await expect(col).toHaveCount(2);
   await expect(hand(alex)).toHaveCount(2);
   await ctx.close();
