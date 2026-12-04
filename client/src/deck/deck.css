@@ -877,10 +877,6 @@ body.dk-dragging {
 .dk-group > .dk-zh span {
   color: var(--dk-mute);
 }
-.dk-zone.owned {
-  border-left: 6px solid var(--owner, #888);
-  border-style: solid;
-}
 .dk-existing {
   display: grid;
   gap: 12px;

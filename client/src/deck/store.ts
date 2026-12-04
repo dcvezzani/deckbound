@@ -121,11 +121,14 @@ export function currentArea(view: TableView, area: string | null) {
   return view.areas.find((a) => a.id === area) ?? view.areas[0];
 }
 
-/** One entry of an area: a zone (a shared zone, the viewed seat's copy, or one seat's pinned copy) or every seat's copies together. */
+/**
+ * One entry of an area: a shared zone, or a run of per-player zones shown by player (player-rows-everywhere): every
+ * per-player slot is a group holding the copies it shows (every player's copies, the shown player's copy, or one
+ * pinned player's copy), and consecutive groups form one block of player rows.
+ */
 export type AreaItem =
-  | { kind: 'zone'; slot: string; zone: ZoneView; owned: boolean }
+  | { kind: 'zone'; slot: string; zone: ZoneView }
   | { kind: 'group'; slot: string; name: string; zones: ZoneView[] }
-  /** compact-zones-by-player: consecutive every-player zones, shown together by player. */
   | { kind: 'players'; groups: { slot: string; name: string; zones: ZoneView[] }[] };
 
 /** What an area shows for the given seat, in order (see parseSlot for the slot forms). */
@@ -138,26 +141,22 @@ export function areaItems(view: TableView, areaId: string | null, seat: string |
     const p = parseSlot(slot, view.zones);
     if (p.kind === 'zone') {
       const z = view.zones.find((x) => x.id === p.zone);
-      if (z) out.push({ kind: 'zone', slot, zone: z, owned: false });
+      if (z) out.push({ kind: 'zone', slot, zone: z });
       continue;
     }
     const copies = view.zones
       .filter((z) => z.kind === 'player' && z.group === p.group)
       .sort((x, y) => (seatIdx.get(x.seatId!) ?? 0) - (seatIdx.get(y.seatId!) ?? 0));
     if (!copies.length) continue;
-    if (p.kind === 'all') out.push({ kind: 'group', slot, name: copies[0].name, zones: copies });
-    else if (p.kind === 'seat') {
-      const z = copies.find((c) => c.seatId === p.seatId);
-      if (z) out.push({ kind: 'zone', slot, zone: z, owned: true });
-    } else
-      out.push({
-        kind: 'zone',
-        slot,
-        zone: copies.find((c) => c.seatId === seat) ?? copies[0],
-        owned: false,
-      });
+    const shown =
+      p.kind === 'all'
+        ? copies
+        : p.kind === 'seat'
+          ? copies.filter((c) => c.seatId === p.seatId)
+          : [copies.find((c) => c.seatId === seat) ?? copies[0]];
+    if (shown.length) out.push({ kind: 'group', slot, name: copies[0].name, zones: shown });
   }
-  // every-player zones that follow each other become one block, shown by player
+  // per-player zones that follow each other become one block, shown by player (shared zones split runs)
   const merged: AreaItem[] = [];
   for (const it of out) {
     const last = merged[merged.length - 1];

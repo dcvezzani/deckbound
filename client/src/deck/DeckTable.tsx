@@ -256,15 +256,7 @@ export function DeckTable({ view }: { view: TableView }) {
             if (it.kind === 'players')
               return <PlayersBlock key={it.groups[0].slot} view={view} groups={it.groups} editOf={editOf} />;
             if (it.kind === 'group') return null;
-            return (
-              <ZoneBox
-                key={`${it.slot}#${i}`}
-                view={view}
-                zone={it.zone}
-                edit={editOf(it.slot)}
-                owned={it.owned}
-              />
-            );
+            return <ZoneBox key={`${it.slot}#${i}`} view={view} zone={it.zone} edit={editOf(it.slot)} />;
           })}
         </div>
         {!zones.length && (
@@ -677,7 +669,14 @@ function PlayersBlock({
   );
   const names = groups.map((g) => g.name);
   return (
-    <section className="dk-players" aria-label={`Every player's ${names.join(', ')}`}>
+    <section
+      className="dk-players"
+      aria-label={
+        groups.every((g) => g.slot.endsWith(':*'))
+          ? `Every player's ${names.join(', ')}`
+          : `${names.join(', ')}, by player`
+      }
+    >
       {groups.some((g) => editOf(g.slot)) && (
         <div className="dk-players-edit">
           {groups.map((g) => (
@@ -705,7 +704,9 @@ function PlayersBlock({
             <div className="dk-player-zones">
               {groups.map((g) => {
                 const z = g.zones.find((c) => c.seatId === seatId);
-                return z ? <ZoneBox key={z.id} view={view} zone={z} edit={null} short forceCompact /> : null;
+                return z ? (
+                  <ZoneBox key={g.slot} view={view} zone={z} edit={null} short forceCompact />
+                ) : null;
               })}
             </div>
           </div>
@@ -719,7 +720,6 @@ function ZoneBox({
   view,
   zone,
   edit,
-  owned = false,
   short = false,
   forceCompact = false,
 }: {
@@ -727,8 +727,6 @@ function ZoneBox({
   zone: ZoneView;
   /** Set while the area is being edited. */
   edit: SlotEdit | null;
-  /** One player's copy shown as theirs (pinned, or a row of an every-player block): their color strip and name. */
-  owned?: boolean;
   /** Show only the zone's name (its player is named by the row around it). */
   short?: boolean;
   /** Draw it compact whatever its own setting (in a by-player block). */
@@ -766,12 +764,7 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${owned ? ' owned' : ''}${compact ? ' compact' : ''}`}
-      style={
-        owned
-          ? ({ ['--owner' as string]: view.seats.find((x) => x.id === zone.seatId)?.color } as CSSProperties)
-          : undefined
-      }
+      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${compact ? ' compact' : ''}`}
       data-z={zone.id}
       {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}

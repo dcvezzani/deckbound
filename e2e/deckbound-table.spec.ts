@@ -826,6 +826,76 @@ test("player menu: holding a chip offers that player's side, Show their hand and
   await Promise.all([c1.close(), c2.close()]);
 });
 
+test("player rows everywhere: the shown player's copies form that player's row; a lone zone too; shared zones split runs", async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally');
+  await createTable(dave, 'Rows table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Rows table');
+  // Mine holds P1 to P3 as the shown player's copy
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Mine');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('One per player').click();
+  for (const n of ['P1', 'P2', 'P3']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  // one row for the shown player, three compact columns with short titles
+  const block = dave.getByRole('region', { name: 'P1, P2, P3, by player' });
+  await expect(block.getByRole('group')).toHaveCount(1);
+  const daveRow = block.getByRole('group', { name: "Dave's zones" });
+  await expect(daveRow.getByRole('region')).toHaveCount(3);
+  await expect(daveRow.getByRole('region', { name: "Dave's P1" })).toHaveClass(/compact/);
+  await expect(daveRow.getByRole('region', { name: "Dave's P1" }).locator('.dk-zh b')).toHaveText('P1');
+  // Sally's side shows Sally's row
+  await dave.getByTestId('seat-Sally').click();
+  await expect(block.getByRole('group', { name: "Sally's zones" }).getByRole('region')).toHaveCount(3);
+  await dave.getByTestId('seat-Dave').click();
+  await expect(block.getByRole('group', { name: "Dave's zones" })).toBeVisible();
+
+  // a shared zone between player zones splits the run into two rows
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('spread');
+  await dave.locator('#dk-zn').fill('Middle');
+  await dave.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dave.getByTestId('zone-added')).toHaveText('Added Middle');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Move Middle earlier' }).click();
+  // zones inside a row keep their own edit controls
+  await expect(dave.getByRole('button', { name: 'Move P2 earlier' })).toBeVisible();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await expect(dave.getByRole('region', { name: 'P1, P2, by player' })).toBeVisible();
+  await expect(dave.getByRole('region', { name: 'P3, by player' })).toBeVisible();
+
+  // a lone per-player zone is a row too
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Solo');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  await dave.getByRole('dialog').locator('label', { hasText: 'P2' }).click();
+  await dave.locator('#dk-copies').selectOption('viewed');
+  await dave.getByRole('button', { name: 'Show 1 zone here' }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await expect(
+    dave
+      .getByRole('region', { name: 'P2, by player' })
+      .getByRole('group', { name: "Dave's zones" })
+      .getByRole('region'),
+  ).toHaveCount(1);
+  await Promise.all([c1.close(), c2.close()]);
+});
+
 test("by player: several per-player zones shown at once, compact, one row per player; drop into one player's column", async ({
   browser,
 }) => {
