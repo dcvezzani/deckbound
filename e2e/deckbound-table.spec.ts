@@ -1006,13 +1006,17 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   // tapping a selected card deselects it
   await hand(alex).nth(5).click();
   await expect(alex.getByTestId('selection-count')).toHaveText('3 selected');
-  // a stroke that starts on an unselected card clears the selection
-  const uy = slots[20].y + slots[20].h - 20;
-  await alex.mouse.move(slots[20].x + 3, uy);
+  // a stroke that starts on an unselected card erases: cards 2 and 3 are deselected, card 4 stays
+  await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await alex.mouse.move(slots[1].x + 3, py);
   await alex.mouse.down();
-  await alex.mouse.move(slots[23].x + 3, uy, { steps: 8 });
+  for (const k of [2, 3]) await alex.mouse.move(slots[k].x + 3, py, { steps: 4 });
   await alex.mouse.up();
-  await expect(alex.getByTestId('selection-count')).toHaveCount(0);
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(1);
+  await expect(hand(alex).nth(4)).toHaveClass(/dk-sel/);
+  // back to just card 2 selected for what follows
+  await alex.getByRole('button', { name: 'Clear' }).click();
   await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
   await hand(alex).nth(2).click();
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');

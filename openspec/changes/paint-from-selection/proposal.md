@@ -7,7 +7,7 @@ In a big spread or hand, the cards next to a selected card show only thin strips
 ## What Changes
 
 - A paint stroke that starts on a selected card adds every card the finger passes over to the selection. **BREAKING**: it used to deselect.
-- A stroke that starts on an unselected card in the selection's zone clears the selection and then only previews. **BREAKING**: it used to select.
+- A stroke that starts on an unselected card in the selection's zone erases: it deselects every card the finger passes over. **BREAKING**: it used to select.
 - Deselecting one card stays a tap on it; Clear still clears everything.
 - Paint off, scrubbing with nothing selected, and drags are unchanged.
 
@@ -16,7 +16,7 @@ In a big spread or hand, the cards next to a selected card show only thin strips
 ### New Capabilities
 
 ### Modified Capabilities
-- `card-handling`: a stroke from a selected card paints more in; a stroke from an unselected card clears the selection.
+- `card-handling`: a stroke from a selected card paints more in; a stroke from an unselected card erases.
 
 ## Impact
 
