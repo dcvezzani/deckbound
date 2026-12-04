@@ -103,11 +103,11 @@ Every-player zones that follow each other in an area SHALL be shown together, by
 - **THEN** each player has one row with their P1 to P7 side by side as compact columns
 
 ### Requirement: Telling players' zones apart
-A copy of a per-player zone shown as every player's copy or as one chosen player's copy SHALL carry that player's color as a strip along its side and be labelled with the player's name ("Sally's Bank").
+A copy of a per-player zone SHALL be shown in its player's row, which carries that player's color as a strip along its side and the player's name, so the zone itself is titled with its own name only ("Bank").
 
 #### Scenario: A pinned copy
 - **WHEN** an area shows Sally's copy of Bank
-- **THEN** it is titled "Sally's Bank" with a strip in Sally's color, whoever's side is being viewed
+- **THEN** it appears in a row marked with Sally's name and color, titled "Bank", whoever's side is being viewed
 
 ### Requirement: Showing several zones at once
 When showing zones from other areas, the editor SHALL be able to choose several zones at once, with one copies choice applying to the per-player ones, and add them together in their source order.
@@ -115,3 +115,22 @@ When showing zones from other areas, the editor SHALL be able to choose several 
 #### Scenario: Show several zones at once
 - **WHEN** the editor of Full public ticks P1, P2 and P3 from Tableaus, chooses every player's copy and confirms
 - **THEN** Full public shows every player's P1, P2 and P3, in that order
+
+### Requirement: Every per-player zone shows by player
+Per-player zones that follow each other in an area SHALL be shown as player rows whichever copies form they use. The viewed player's copies SHALL form a row for the player whose side is shown, which changes when another player's side is shown. A pinned copy SHALL join its player's row; a run with several players SHALL show one row per player in seat order. A single per-player zone SHALL also be shown as a player row. Shared zones SHALL split a run.
+
+#### Scenario: One player's tableau in one row
+- **WHEN** an area shows the viewed player's copies of P1 to P7 and Dave's side is shown
+- **THEN** the area has one row marked Dave with his P1 to P7 side by side as compact columns
+
+#### Scenario: Another player's side
+- **WHEN** a player taps Joe's chip in that area
+- **THEN** the row shows Joe's name, color and P1 to P7
+
+#### Scenario: A lone zone
+- **WHEN** an area shows only the viewed player's copy of Tricks
+- **THEN** it appears as a player row holding Tricks
+
+#### Scenario: A shared zone splits the run
+- **WHEN** an area shows Dave's P1, then the shared Stock, then Dave's P2
+- **THEN** P1 and P2 appear in two separate Dave rows with Stock between them
