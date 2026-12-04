@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayToPileIndex, dragSet, fisheyeScale, pileDisplay } from './handling';
+import { columnScrubs, displayToPileIndex, dragSet, fisheyeScale, pileDisplay } from './handling';
 
 const zone = (layout: 'pile' | 'column' | 'spread', hs: string[]) => ({
   layout,
@@ -153,5 +153,15 @@ describe('full view jog and momentum', () => {
     const light = momentumSteps(-1.1);
     expect(light.length).toBeGreaterThan(0);
     expect(light.length).toBeLessThan(hard.length);
+  });
+});
+
+describe('columnScrubs', () => {
+  it('scrubs only on a clearly vertical first movement', () => {
+    expect(columnScrubs(1, 8)).toBe(true);
+    expect(columnScrubs(-3, -9)).toBe(true);
+    expect(columnScrubs(4, 8)).toBe(false);
+    expect(columnScrubs(6, 6)).toBe(false);
+    expect(columnScrubs(8, 0)).toBe(false);
   });
 });

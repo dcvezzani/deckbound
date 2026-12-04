@@ -756,6 +756,60 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await ctx.close();
 });
 
+test('column runs on a phone: a slanting pull carries the run from the pressed card; scrub then pull drags from the card scrubbed to', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  await createTable(alex, 'Run table', { deck: 'builtin-standard-52' });
+  await alex.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alex.getByRole('button', { name: '+ Add zone' }).click();
+  await alex.locator('#dk-zn').fill('P1');
+  await alex.locator('#dk-zl').selectOption('column');
+  await alex.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(alex.getByTestId('zone-added')).toContainText('Added');
+  await alex.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  for (let i = 0; i < 3; i++) await alex.getByRole('button', { name: 'Move P1 earlier' }).click();
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(alex, 4, { justMe: true });
+  await expect(hand(alex)).toHaveCount(4);
+  const col = alex.getByTestId('row-P1').locator('[data-h]');
+  for (let i = 0; i < 4; i++) {
+    const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
+    // below the top bar, which can cover the zone's header on a phone
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: Math.max(b.y + 14, 200) });
+    await expect(col).toHaveCount(i + 1);
+  }
+  const names = await col.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const toHand = async (from: { x: number; y: number }, pts: { x: number; y: number }[]) => {
+    const hb = (await alex.getByRole('region', { name: 'Your hand' }).boundingBox())!;
+    const end = pts[pts.length - 1];
+    await touchPath(alex, [from, ...pts, ...line(end, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }, 10)]);
+  };
+
+  // press the second card and pull down and sideways in one slanting movement: it and the two on top of it go
+  const c1 = (await col.nth(1).boundingBox())!;
+  const a = { x: c1.x + 15, y: c1.y + 5 };
+  await toHand(a, line(a, { x: a.x + 100, y: a.y + 130 }, 14).slice(1));
+  await expect(col).toHaveCount(1);
+  await expect(hand(alex)).toHaveCount(3);
+  await expect(hand(alex).last()).toHaveAttribute('aria-label', names[3]!);
+
+  // put them back, then scrub straight down from the second card to the third and pull sideways: two go
+  for (let i = 0; i < 3; i++) {
+    const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: Math.max(b.y + 14, 200) });
+    await expect(col).toHaveCount(i + 2);
+  }
+  const s1 = (await col.nth(1).boundingBox())!;
+  const s2 = (await col.nth(2).boundingBox())!;
+  const b0 = { x: s1.x + 15, y: s1.y + 5 };
+  const down = { x: b0.x + 2, y: s2.y + 5 };
+  await toHand(b0, [...line(b0, down, 6).slice(1), ...line(down, { x: down.x + 100, y: down.y + 4 }, 8).slice(1)]);
+  await expect(col).toHaveCount(2);
+  await expect(hand(alex)).toHaveCount(2);
+  await ctx.close();
+});
+
 test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({
   browser,
 }) => {

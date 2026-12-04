@@ -11,7 +11,14 @@
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useDeck } from './store';
-import { displayToPileIndex, dragSet, fisheyeScale, loupePlacement } from './handling';
+import {
+  COLUMN_LINE,
+  columnScrubs,
+  displayToPileIndex,
+  dragSet,
+  fisheyeScale,
+  loupePlacement,
+} from './handling';
 
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
@@ -48,6 +55,8 @@ type Press =
       /** paint-from-selection: from a selected card a stroke adds the cards it passes; from an unselected one it erases. */
       paint: 'add' | 'erase' | null;
       last: string | null;
+      /** columns: the card a sideways pull drags from (the run starts here) */
+      anchor: string;
     }
   | { kind: 'pile'; zone: string }
   | { kind: 'chip'; seat: string; x0: number; y0: number; timer: number }
@@ -136,6 +145,7 @@ export function installGestures(hooks: GestureHooks): () => void {
         timer: 0,
         paint: null,
         last: null,
+        anchor: cardEl.dataset.h!,
       };
       // card-full-view: holding still (sliding first scrubs instead) opens the card in full view
       p.timer = window.setTimeout(() => {
@@ -181,7 +191,7 @@ export function installGestures(hooks: GestureHooks): () => void {
       if (isRow(z) && along) {
         p.mode = 'scrub';
         startScrub(p);
-      } else if (z.layout === 'column' && !along) {
+      } else if (z.layout === 'column' && columnScrubs(dx, dy)) {
         // columns scrub up and down, and are pulled sideways to drag
         p.mode = 'scrub';
         startScrub(p);
@@ -201,8 +211,14 @@ export function installGestures(hooks: GestureHooks): () => void {
       if (pulled && canHandle(v, z)) {
         useDeck.setState({ loupe: null });
         clearFisheye();
+        // a column's run starts at the card scrubbed to before the finger left the column's line,
+        // not wherever a slanting pull has drifted to
+        if (z.layout === 'column') p.cur = p.anchor;
         startDrag(p, x, y);
-      } else scrubAt(p, x, y);
+      } else {
+        scrubAt(p, x, y);
+        if (z.layout === 'column' && Math.abs(x - p.x0) <= COLUMN_LINE) p.anchor = p.cur;
+      }
     }
     if (p.mode === 'drag') dragMove(x, y);
   };

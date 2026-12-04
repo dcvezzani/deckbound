@@ -33,6 +33,14 @@ export function dragSet(
   return [pressed];
 }
 
+/** How far (px) the finger may stray sideways while scrubbing a column and still choose where a pull starts. */
+export const COLUMN_LINE = 12;
+
+/** A column scrubs only when the first movement is clearly up or down; a slanting one drags from the pressed card. */
+export function columnScrubs(dx: number, dy: number): boolean {
+  return Math.abs(dy) > 2 * Math.abs(dx);
+}
+
 /** Fisheye while scrubbing: 1.45 under the finger, easing to 1 at `reach` px away. */
 export function fisheyeScale(dist: number, reach = 90): number {
   const t = Math.max(0, 1 - Math.abs(dist) / reach);
