@@ -487,6 +487,75 @@ test('full view: drag to jog through cards, flick for momentum, a touch stops it
   await ctx.close();
 });
 
+test('columns rest on the last card scrubbed and follow full view, like rows', async ({ browser }) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Column rest table', { deck: 'builtin-standard-52' });
+  await alex.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alex.getByRole('button', { name: '+ Add zone' }).click();
+  await alex.locator('#dk-zn').fill('P1');
+  await alex.locator('#dk-zl').selectOption('column');
+  await alex.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(alex.getByTestId('zone-added')).toContainText('Added');
+  await alex.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  for (let i = 0; i < 3; i++) await alex.getByRole('button', { name: 'Move P1 earlier' }).click();
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(alex, 5, { justMe: true });
+  await expect(hand(alex)).toHaveCount(5);
+  for (let i = 0; i < 5; i++) {
+    const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 14 });
+  }
+  const col = alex.getByTestId('row-P1');
+  await expect(col.locator('[data-h]')).toHaveCount(5);
+  await alex.getByRole('region', { name: 'P1' }).scrollIntoViewIfNeeded();
+  const scales = () =>
+    col.locator('.dk-cslot > .card').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.scale));
+
+  // scrub down the column and lift: it stays exactly as it was just before
+  const c0 = (await col.locator('[data-h]').nth(0).boundingBox())!;
+  const c3 = (await col.locator('[data-h]').nth(3).boundingBox())!;
+  await alex.mouse.move(c0.x + 12, c0.y + 8);
+  await alex.mouse.down();
+  await alex.mouse.move(c0.x + 12, c3.y + 8, { steps: 8 });
+  await alex.waitForTimeout(150);
+  const held = await scales();
+  expect(held.some((x) => x !== '')).toBe(true);
+  await alex.mouse.up();
+  await expect(col.locator('.dk-cslot.focus')).toHaveCount(1);
+  await alex.waitForTimeout(200);
+  expect(await scales()).toEqual(held);
+  // selecting a card in the resting column keeps it magnified
+  await col.locator('.dk-cslot.focus [data-h]').click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  expect((await scales()).some((x) => x !== '')).toBe(true);
+  await alex.getByRole('button', { name: 'Clear' }).click();
+
+  // full view on the second card: step twice, close; the column rests on the card shown
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  const c1 = (await col.locator('[data-h]').nth(1).boundingBox())!;
+  await alex.mouse.move(c1.x + 12, c1.y + 6);
+  await alex.mouse.down();
+  await alex.waitForTimeout(700);
+  await alex.mouse.up();
+  await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  const box = (await fv.boundingBox())!;
+  await alex.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
+  await alex.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
+  await expect(fv.locator('.dk-fv-count')).toHaveText('4 of 5');
+  const shown = (await fv.locator('.dk-fv-caption').textContent())!;
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+  await expect(col.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', shown);
+  expect(
+    await col.locator('.dk-cslot.focus > .card').evaluate((e) => (e as HTMLElement).style.scale),
+  ).not.toBe('');
+
+  // a press outside the column clears it
+  await alex.getByRole('region', { name: 'Your hand' }).click({ position: { x: 5, y: 5 } });
+  await expect(col.locator('.dk-cslot.focus')).toHaveCount(0);
+  expect((await scales()).every((x) => x === '')).toBe(true);
+  await ctx.close();
+});
+
 test('piles fan out to look through, select, flip and move; Select all moves a whole pile; columns scrub and move runs', async ({
   browser,
 }) => {

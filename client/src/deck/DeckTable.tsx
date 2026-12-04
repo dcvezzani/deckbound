@@ -549,6 +549,25 @@ function useRowBox(ref: React.RefObject<HTMLDivElement>, present: boolean) {
   return box;
 }
 
+/** A column: cards cascading downward. After a scrub (or while full view shows one of its cards) it rests on that card. */
+function ColumnView({ view, zone }: { view: TableView; zone: ZoneView }) {
+  const focus = useDeck((st) => (st.focus?.zone === zone.id ? st.focus.h : null));
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    refreshFocus(zone.id, ref.current);
+  });
+  return (
+    <div ref={ref} className="dk-col" data-testid={`row-${zone.name}`}>
+      {zone.cards.map((c) => (
+        <div className={`dk-cslot${c.h === focus ? ' focus' : ''}`} key={c.h}>
+          <Card view={view} card={c} />
+        </div>
+      ))}
+      {!zone.cards.length && <span className="dk-empty-row">Empty</span>}
+    </div>
+  );
+}
+
 function CardRowView({
   view,
   zone,
@@ -728,16 +747,7 @@ function ZoneBox({
       </div>
     );
   } else if (zone.layout === 'column') {
-    body = (
-      <div className="dk-col" data-testid={`row-${zone.name}`}>
-        {zone.cards.map((c) => (
-          <div className="dk-cslot" key={c.h}>
-            <Card view={view} card={c} />
-          </div>
-        ))}
-        {!zone.cards.length && <span className="dk-empty-row">Empty</span>}
-      </div>
-    );
+    body = <ColumnView view={view} zone={zone} />;
   } else if (zone.layout === 'free') {
     body = (
       <div className="dk-free" data-testid={`row-${zone.name}`}>

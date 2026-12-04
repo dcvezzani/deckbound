@@ -385,7 +385,7 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
 function focusOnLift(p: Extract<Press, { kind: 'card' }>, x: number, y: number): boolean {
   const v = view();
   const z = v && zoneById(v, p.zone);
-  if (!z || z.layout === 'column' || z.layout === 'free' || !p.last) return false;
+  if (!z || z.layout === 'free' || !p.last) return false;
   if (!z.cards.some((c) => c.h === p.cur) || !fishZone) return false;
   // kept relative to the row, so it still lines up after the page scrolls
   const r = fishZone.getBoundingClientRect();
@@ -394,30 +394,30 @@ function focusOnLift(p: Extract<Press, { kind: 'card' }>, x: number, y: number):
 }
 
 /**
- * Rests a row on one card, as if a scrub had lifted on it: used by full view, so the table row shows the card full view
- * shows (and full view, opened from the row, starts on the card in focus). Rows only: not columns or free zones, and
- * not a closed pile (it has no row).
+ * Rests a row or column on one card, as if a scrub had lifted on it: used by full view, so the table shows the card
+ * full view shows (and full view, opened from the zone, starts on the card in focus). Not free zones, and not a closed
+ * pile (it has no row).
  */
 export function focusCard(zoneId: string, h: string) {
   if (typeof CSS === 'undefined' || !CSS.escape) return; // (no layout to rest outside a browser)
   const sel = CSS.escape(zoneId);
   const row =
     document.querySelector<HTMLElement>(`.dk-fan[data-z="${sel}"] .dk-row.placed`) ??
-    document.querySelector<HTMLElement>(
-      `.dk-zone[data-z="${sel}"] .dk-row.placed, [data-z="${sel}"] .dk-row.placed`,
-    );
+    document.querySelector<HTMLElement>(`[data-z="${sel}"] .dk-row.placed, [data-z="${sel}"] .dk-col`);
   const card = row?.querySelector<HTMLElement>(`[data-h="${CSS.escape(h)}"]`);
-  const slot = card?.closest<HTMLElement>('.dk-slot');
+  const slot = card?.closest<HTMLElement>('.dk-slot, .dk-cslot');
   if (!row || !card || !slot) return;
   const r = row.getBoundingClientRect();
   const sr = slot.getBoundingClientRect();
-  const x = sr.left - r.left + Math.min(sr.width, card.offsetWidth) / 2;
-  const y = r.height / 2;
+  // the middle of the card's visible strip, along the row (or down the column)
+  const vertical = slot.classList.contains('dk-cslot');
+  const x = vertical ? r.width / 2 : sr.left - r.left + Math.min(sr.width, card.offsetWidth) / 2;
+  const y = vertical ? sr.top - r.top + Math.min(sr.height, card.offsetHeight) / 2 : r.height / 2;
   useDeck.setState({ focus: { zone: zoneId, h, x, y } });
   fisheye(row, r.left + x, r.top + y);
 }
 
-/** Puts the resting magnification back after a row re-renders (cards added, removed or flipped under it). */
+/** Puts the resting magnification back after a row or column re-renders (cards added, removed or flipped under it). */
 export function refreshFocus(zoneId: string, rowEl: HTMLElement | null) {
   const f = useDeck.getState().focus;
   if (!rowEl || f?.zone !== zoneId || press?.kind === 'card') return;
