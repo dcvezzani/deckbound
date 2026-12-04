@@ -903,13 +903,25 @@ function Ghost({ view }: { view: TableView }) {
   const drag = useDeck((s) => s.drag);
   if (!drag) return null;
   const top = findCard(view, drag.hs[drag.hs.length - 1])?.card;
+  // several carried: the last card (first in order) peeks up behind the top one
+  const last = drag.hs.length > 1 ? findCard(view, drag.hs[0])?.card : null;
   return (
     <div
       className="dk-ghost"
+      data-testid="drag-ghost"
       style={{ transform: `translate(${drag.x - 32}px, ${drag.y - 96}px)` }}
       aria-hidden
     >
-      {top ? <CardFace card={top} decks={view.decks} /> : null}
+      {last ? (
+        <div className="dk-ghost-peek" data-testid="drag-peek" data-card={last.h}>
+          <CardFace card={last} decks={view.decks} />
+        </div>
+      ) : null}
+      {top ? (
+        <div className="dk-ghost-top" data-testid="drag-top" data-card={top.h}>
+          <CardFace card={top} decks={view.decks} />
+        </div>
+      ) : null}
       {drag.hs.length > 1 && <em>{drag.hs.length}</em>}
     </div>
   );

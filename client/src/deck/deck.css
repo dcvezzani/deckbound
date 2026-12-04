@@ -534,11 +534,25 @@
   --card-w: 64px;
   filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.55));
 }
-.dk-ghost .card {
+.dk-ghost-top {
+  position: relative;
+}
+.dk-ghost-top .card {
   rotate: -5deg;
+}
+/* several carried: the last card peeks up behind the top one, turned the other way */
+.dk-ghost-peek {
+  position: absolute;
+  left: 6px;
+  top: calc(var(--card-w) * -0.36);
+}
+.dk-ghost-peek .card {
+  rotate: 6deg;
+  filter: brightness(0.92);
 }
 .dk-ghost em {
   position: absolute;
+  z-index: 1;
   right: -10px;
   top: -10px;
   background: var(--gold);

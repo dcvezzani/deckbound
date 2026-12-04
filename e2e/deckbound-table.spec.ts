@@ -745,11 +745,21 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await alex.getByRole('button', { name: 'Clear' }).click();
   // pull the second card sideways: it and the two on top of it move together
   const run = (await col.nth(1).boundingBox())!;
+  const ends = [await col.nth(1).getAttribute('data-h'), await col.nth(3).getAttribute('data-h')];
   const to = await center(alex, alex.getByRole('region', { name: 'Discard' }));
   await alex.mouse.move(run.x + 12, run.y + 8);
   await alex.mouse.down();
   await alex.mouse.move(run.x + 80, run.y + 10, { steps: 6 });
   await alex.mouse.move(to.x, to.y, { steps: 10 });
+  // the drawn copy shows the top card, with the last carried card peeking up behind it
+  await expect(alex.getByTestId('drag-top')).toHaveAttribute('data-card', ends[1]!);
+  await expect(alex.getByTestId('drag-peek')).toHaveAttribute('data-card', ends[0]!);
+  const [peek, front] = [
+    (await alex.getByTestId('drag-peek').boundingBox())!,
+    (await alex.getByTestId('drag-top').boundingBox())!,
+  ];
+  expect(peek.y).toBeLessThan(front.y - 10);
+  await expect(alex.getByTestId('drag-ghost').locator('em')).toHaveText('3');
   await alex.mouse.up();
   await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(1);
   await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('3');

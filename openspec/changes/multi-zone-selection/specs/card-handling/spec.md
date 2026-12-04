@@ -16,7 +16,7 @@ Tapping a card in a spread, column, free zone, the player's own hand, or another
 - **THEN** all three stay highlighted and the toolbar reads "3 selected in 2 zones"
 
 ### Requirement: Starting a drag
-Pulling a card up out of a spread or hand (including out of a scrub), or moving a card in a pile, column or free zone, SHALL start a drag. When the card is part of the selection, every selected card SHALL be dragged, from every zone; otherwise only that card, or a pile's top card, and the selection SHALL stay. A drawn copy of the top dragged card SHALL follow the finger with a count when several are carried, and the carried cards SHALL fade in their zones.
+Pulling a card up out of a spread or hand (including out of a scrub), or moving a card in a pile, column or free zone, SHALL start a drag. When the card is part of the selection, every selected card SHALL be dragged, from every zone; otherwise only that card, or a pile's top card, and the selection SHALL stay. A drawn copy of the top dragged card SHALL follow the finger; when several are carried it SHALL show a count and the last carried card peeking behind it. Carried cards SHALL fade.
 
 #### Scenario: Drag a selection
 - **WHEN** a player has three cards selected and pulls one of them up
