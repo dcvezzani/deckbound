@@ -68,7 +68,7 @@ async function drag(
   await p.mouse.up();
 }
 
-test('the drop lens starts at the default spot: the top of a pile (an earlier scrub is forgotten) and the end of a spread; the large card shows only on the lens row', async ({
+test('the drop lens starts at the default spot: the top of a pile (an earlier scrub is forgotten) and the end of a spread; the large card shows only on the lens row; no lens over an empty zone', async ({
   browser,
 }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex');
@@ -102,7 +102,11 @@ test('the drop lens starts at the default spot: the top of a pile (an earlier sc
 
   // a spread: the lens starts at its end
   const table = alex.getByRole('region', { name: 'Table' });
-  await drag(alex, hand(alex).first(), await center(alex, table));
+  // an empty spread opens no lens (there is only one spot); it stays highlighted and takes the card
+  await drag(alex, hand(alex).first(), await center(alex, table), 900, async () => {
+    await expect(table).toHaveClass(/hot/);
+    await expect(alex.getByLabel('Choose where in Table')).toHaveCount(0);
+  });
   await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
   const last = await hand(alex).first().getAttribute('aria-label');
   const tat = await center(alex, table);

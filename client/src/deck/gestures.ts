@@ -562,7 +562,11 @@ function openTarget(key: string) {
     useDeck.setState({ area: id, map: null, lens: null, drag: { ...d, hover: null } });
   } else if (k === 'zone' && v) {
     const z = zoneById(v, id);
-    if (z && z.layout !== 'free' && z.layout !== 'counters') {
+    // no-lens-for-empty-zone: a lens is for choosing a spot among the zone's cards; with none (besides the ones
+    // carried) there is only one spot, so a hold just acknowledges the zone
+    const rest = z ? z.cards.filter((c) => !d.hs.includes(c.h)).length : 0;
+    if (z && !rest) vibrate();
+    else if (z && z.layout !== 'free' && z.layout !== 'counters') {
       vibrate();
       lensIdx = 0;
       lensHold = { x: d.x };
