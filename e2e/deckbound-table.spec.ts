@@ -991,6 +991,27 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   const after = (await alex.getByRole('region', { name: 'Your hand' }).boundingBox())!;
   expect(after.y).toBe(before.y);
 
+  // paint from the selected card: press it and slide across the next three, and they join the selection
+  const slots = await alex
+    .getByTestId('row-hand')
+    .locator('.dk-slot')
+    .evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.left, y: r.top, h: r.height })),
+    );
+  const py = slots[2].y + slots[2].h - 20;
+  await alex.mouse.move(slots[2].x + 2, py);
+  await alex.mouse.down();
+  for (const k of [3, 4, 5]) await alex.mouse.move(slots[k].x + 3, py, { steps: 4 });
+  await alex.mouse.up();
+  await expect(alex.getByTestId('selection-count')).toHaveText('4 selected');
+  // tapping a selected card deselects it
+  await hand(alex).nth(5).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('3 selected');
+  await alex.getByRole('button', { name: 'Clear' }).click();
+  await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await hand(alex).nth(2).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+
   // Paint off: a scrub only looks; the card left in focus shows whole and can be tapped
   await alex.getByRole('button', { name: 'Paint on' }).click();
   await expect(alex.getByRole('button', { name: 'Paint off' })).toBeVisible();

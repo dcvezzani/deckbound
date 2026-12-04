@@ -1,7 +1,7 @@
 /**
  * Deckbound's one gesture vocabulary, at window level:
  * - tap a card: select it (a pile: open its actions); hold still or slide along a row: scrub with the loupe;
- *   once a card in the zone is selected, a scrub paints the selection on or off.
+ *   once a card in the zone is selected, a scrub paints more cards into the selection (wherever it starts).
  * - pull a card up (or move it in a pile, column or free zone): drag it, with the selection.
  * - while dragging: hold over a target to open it (zone -> lens, top corner -> area map, area -> that area),
  *   hold near the top or bottom edge to scroll, release to drop.
@@ -45,7 +45,8 @@ type Press =
       y0: number;
       mode: 'pending' | 'scrub' | 'drag';
       timer: number;
-      paint: 'on' | 'off' | null;
+      /** paint-from-selection: a stroke in the selection's zone adds every card it passes (wherever it starts). */
+      paint: boolean;
       last: string | null;
     }
   | { kind: 'pile'; zone: string }
@@ -133,7 +134,7 @@ export function installGestures(hooks: GestureHooks): () => void {
         y0: e.clientY,
         mode: 'pending',
         timer: 0,
-        paint: null,
+        paint: false,
         last: null,
       };
       // card-full-view: holding still (sliding first scrubs instead) opens the card in full view
@@ -307,8 +308,7 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
 function startScrub(p: Extract<Press, { kind: 'card' }>) {
   const st = useDeck.getState();
   // Paint off: the scrub only telescopes and magnifies, so a card can then be tapped
-  p.paint =
-    st.paint && st.sel.zone === p.zone && st.sel.hs.length ? (st.sel.hs.includes(p.h) ? 'off' : 'on') : null;
+  p.paint = st.paint && st.sel.zone === p.zone && st.sel.hs.length > 0;
   p.last = null;
 }
 
@@ -368,12 +368,7 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   }
   if (p.paint) {
     const st = useDeck.getState();
-    const has = st.sel.hs.includes(h);
-    if (p.paint === 'on' && !has) useDeck.setState({ sel: { zone: p.zone, hs: [...st.sel.hs, h] } });
-    if (p.paint === 'off' && has) {
-      const hs = st.sel.hs.filter((x) => x !== h);
-      useDeck.setState({ sel: hs.length ? { zone: p.zone, hs } : { zone: null, hs: [] } });
-    }
+    if (!st.sel.hs.includes(h)) useDeck.setState({ sel: { zone: p.zone, hs: [...st.sel.hs, h] } });
   }
 }
 
