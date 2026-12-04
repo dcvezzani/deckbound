@@ -538,6 +538,9 @@ export function dragMove(x: number, y: number) {
     // (crossing empty table on the way to it does not close it; reaching another target does)
     if (st.lens && key && key !== `lens:${st.lens}` && key !== `zone:${st.lens}`)
       useDeck.setState({ lens: null });
+    // lens-preview-on-row: the large card shows only while the finger is on the lens's row (lensMove brings it back),
+    // so it never hides the zones the finger is heading for
+    if (!key?.startsWith('lens:') && st.loupe) useDeck.setState({ loupe: null });
     if (key && !key.startsWith('lens') && !key.startsWith('edge'))
       holdTimer = window.setTimeout(() => openTarget(key), HOLD_MS);
   }

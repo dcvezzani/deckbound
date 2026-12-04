@@ -68,7 +68,7 @@ async function drag(
   await p.mouse.up();
 }
 
-test('the drop lens starts at the default spot: the top of a pile (an earlier scrub is forgotten) and the end of a spread', async ({
+test('the drop lens starts at the default spot: the top of a pile (an earlier scrub is forgotten) and the end of a spread; the large card shows only on the lens row', async ({
   browser,
 }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex');
@@ -112,6 +112,35 @@ test('the drop lens starts at the default spot: the top of a pile (an earlier sc
   });
   await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(2);
   await expect(alex.getByTestId('row-Table').locator('[data-h]').last()).toHaveAttribute('aria-label', last!);
+
+  // the large card shows only while the finger is on the lens row: off it (the lens stays open) and after the
+  // lens closes, it is gone, so it never hides the zones the finger is heading for
+  const lens = alex.getByLabel('Choose where in Table');
+  const loupe = alex.getByTestId('loupe');
+  const discard = await center(alex, alex.getByRole('region', { name: 'Discard' }));
+  await drag(alex, hand(alex).first(), tat, 700, async () => {
+    await expect(lens).toBeVisible();
+    await expect(loupe).toBeVisible();
+    const row = await center(alex, alex.locator('.dk-lens-row'));
+    const rb = (await alex.locator('[data-t^="lens:"]').first().boundingBox())!;
+    // just off the row (the lens stays open)
+    const off = { x: row.x, y: rb.y - 20 };
+    expect(
+      await alex.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-t]')?.getAttribute('data-t') ?? 'none',
+        [off.x, off.y],
+      ),
+      'off the row',
+    ).not.toMatch(/^lens:/);
+    await alex.mouse.move(off.x, off.y, { steps: 3 });
+    await expect(lens).toBeVisible();
+    await expect(loupe).toHaveCount(0);
+    await alex.mouse.move(row.x, row.y, { steps: 6 });
+    await expect(loupe).toBeVisible();
+    await alex.mouse.move(discard.x, discard.y, { steps: 6 });
+    await expect(lens).toHaveCount(0);
+    await expect(loupe).toHaveCount(0);
+  });
   await ctx.close();
 });
 
