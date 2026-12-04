@@ -20,3 +20,8 @@ Columns render as `.dk-col` with `.dk-cslot` slots stacked downward. The scrub a
 ## Risks / Trade-offs
 
 - [A magnified card near the bottom of a long column overlaps the next zone below] -> the same is true of rows today; the column's stacking is isolated, so it never covers overlays.
+
+## Full view moves along the column's axis
+
+- **One gesture machine, one axis switch.** Full view's jog, momentum and tap code reads positions along the zone's axis: x for rows and piles, y for a column (`vertical = zone.layout === 'column'`). Dragging up shows later cards, the same "content follows the finger" rule as dragging left in a row. Taps use the top and bottom thirds of the screen; the arrow buttons show ˄ ˅ and the up and down keys step.
+- **The browser gives up vertical gestures in a column's full view** (`touch-action: none`), except on Details text that overflows (`.dk-fv-details.scrolls`, measured after each render), where presses scroll instead of jogging.

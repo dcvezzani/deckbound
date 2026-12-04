@@ -1052,6 +1052,13 @@ body.dk-dragging {
     calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
   touch-action: pan-y;
 }
+/* a column moves up and down: the browser keeps no vertical gesture, except to scroll long details */
+.dk-fullview.vertical {
+  touch-action: none;
+}
+.dk-fullview.vertical .dk-fv-details.scrolls {
+  touch-action: pan-y;
+}
 .dk-fv-top {
   display: flex;
   align-items: center;

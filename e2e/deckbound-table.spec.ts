@@ -538,10 +538,27 @@ test('columns rest on the last card scrubbed and follow full view, like rows', a
   await alex.waitForTimeout(700);
   await alex.mouse.up();
   await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  // a column moves up and down: tapping the sides does nothing, the bottom third steps forward, the top third back
   const box = (await fv.boundingBox())!;
   await alex.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
-  await alex.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
+  await alex.waitForTimeout(200);
+  await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  await alex.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8);
+  await expect(fv.locator('.dk-fv-count')).toHaveText('3 of 5');
+  await alex.mouse.click(box.x + box.width / 2, box.y + box.height * 0.25);
+  await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  // a slow drag up moves through the column's later cards (sideways does nothing)
+  const startY = box.y + box.height * 0.6;
+  await alex.mouse.move(box.x + box.width / 2, startY);
+  await alex.mouse.down();
+  for (let k = 1; k <= 10; k++) {
+    await alex.mouse.move(box.x + box.width / 2, startY - k * 8);
+    await alex.waitForTimeout(20);
+  }
+  await alex.waitForTimeout(150);
+  await alex.mouse.up();
   await expect(fv.locator('.dk-fv-count')).toHaveText('4 of 5');
+  await expect(fv.getByRole('button', { name: 'Next card' })).toHaveText('˅');
   const shown = (await fv.locator('.dk-fv-caption').textContent())!;
   await fv.getByRole('button', { name: 'Close full view' }).click();
   await expect(col.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', shown);
