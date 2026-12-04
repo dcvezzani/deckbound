@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
 import { MetaList } from '../pages/DeckEditor';
-import { seatName } from './store';
-import { focusCard } from './gestures';
+import { seatName, useDeck } from './store';
+import { canSelect, focusCard, toggleCard } from './gestures';
 import { jogIndex, momentumSteps, readFullViewMode, saveFullViewMode, stepIndex } from './handling';
 
 export interface CardInfoModel {
@@ -137,6 +137,13 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   });
   // the table row follows: it rests on the card shown here, so leaving full view finds the row where it was left
   const zoneId = m?.zone.id;
+  // full-view-select: the table's own selection
+  const sel = useDeck((st) => st.sel);
+  const selected = !!zoneId && sel.zone === zoneId && sel.hs.includes(cur);
+  const selCount = zoneId && sel.zone === zoneId ? sel.hs.length : 0;
+  const toggle = () => {
+    if (zoneId) toggleCard(zoneId, live.current.cards[live.current.i]?.h ?? cur);
+  };
   // a column moves through its cards up and down, the way it scrubs on the table
   const vertical = m?.zone.layout === 'column';
   // a column's details scroll when they overflow (and then a drag on them scrolls instead of jogging)
@@ -154,7 +161,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     if (!m) onClose();
   }, [m, onClose]);
   if (!m) return null;
-  const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 150) * 2.5) / 3.5));
+  const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 176) * 2.5) / 3.5));
   const title = m.def ? m.def.name : 'Face-down card';
   return (
     <div
@@ -223,6 +230,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         const size = vertical ? window.innerHeight : window.innerWidth;
         if (pos < size / 3) step(-1);
         else if (pos > (size * 2) / 3) step(1);
+        else toggle(); // full-view-select: the middle third selects or deselects
       }}
     >
       <div className="dk-fv-top">
@@ -243,7 +251,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
       </div>
       {mode === 'card' ? (
         <div className="dk-fv-card">
-          <span data-testid="card-full" style={{ ['--card-w' as string]: `${w}px` } as CSSProperties}>
+          <span
+            data-testid="card-full"
+            className={selected ? 'dk-fv-picked' : undefined}
+            style={{ ['--card-w' as string]: `${w}px` } as CSSProperties}
+          >
             <CardFace card={m.card} decks={view.decks} large upright />
           </span>
           {m.def ? (
@@ -257,7 +269,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
       ) : (
         <div ref={details} className={`dk-fv-details${scrolls ? ' scrolls' : ''}`} data-testid="card-info">
           <div className="dk-fv-head">
-            <button className="dk-fv-thumb" aria-label="Show the whole card" onClick={() => setMode('card')}>
+            <button
+              className={`dk-fv-thumb${selected ? ' dk-fv-picked' : ''}`}
+              aria-label="Show the whole card"
+              onClick={() => setMode('card')}
+            >
               <CardFace card={m.card} decks={view.decks} upright />
             </button>
             <div>
@@ -288,10 +304,20 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         <button aria-label="Previous card" disabled={i <= 0} onClick={() => step(-1)}>
           {vertical ? '˄' : '‹'}
         </button>
+        {zoneId && canSelect(zoneId) && (
+          <button className="dk-fv-select" aria-pressed={selected} onClick={toggle}>
+            {selected ? 'Selected ✓' : 'Select'}
+          </button>
+        )}
         <button aria-label="Next card" disabled={i >= cards.length - 1} onClick={() => step(1)}>
           {vertical ? '˅' : '›'}
         </button>
       </div>
+      {selCount > 0 && (
+        <p className="dk-fv-selcount" data-testid="fv-selected">
+          {selCount} selected
+        </p>
+      )}
     </div>
   );
 }

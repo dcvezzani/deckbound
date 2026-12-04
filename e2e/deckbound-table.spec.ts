@@ -487,6 +487,91 @@ test('full view: drag to jog through cards, flick for momentum, a touch stops it
   await ctx.close();
 });
 
+test('full view selects: Select button and a middle tap toggle; navigation leaves the selection; Details mode; the table selection carries over', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Pick table', { deck: 'builtin-standard-52' });
+  await deal(alex, 7, { justMe: true });
+  await expect(hand(alex)).toHaveCount(7);
+  // one card on the Table spread, for later
+  await drag(alex, hand(alex).last(), await center(alex, alex.getByRole('region', { name: 'Table' })));
+  await expect(hand(alex)).toHaveCount(6);
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  const count = fv.locator('.dk-fv-count');
+  const picked = fv.getByTestId('fv-selected');
+  const select = fv.locator('.dk-fv-select');
+  const hold = async (card: ReturnType<Page['locator']>) => {
+    const c = await center(alex, card);
+    await alex.mouse.move(c.x, c.y);
+    await alex.mouse.down();
+    await alex.waitForTimeout(700);
+    await alex.mouse.up();
+  };
+  await hold(hand(alex).first());
+  await expect(count).toHaveText('1 of 6');
+
+  // Select, next twice, Select
+  await expect(select).toHaveText('Select');
+  await select.click();
+  await expect(select).toHaveText('Selected ✓');
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(fv.locator('.dk-fv-picked')).toHaveCount(1);
+  await fv.getByRole('button', { name: 'Next card' }).click();
+  await fv.getByRole('button', { name: 'Next card' }).click();
+  await expect(count).toHaveText('3 of 6');
+  await expect(select).toHaveText('Select');
+  await select.click();
+  await expect(picked).toHaveText('2 selected');
+
+  // a tap in the middle toggles the card shown
+  await fv.getByRole('button', { name: 'Next card' }).click();
+  const box = (await fv.boundingBox())!;
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await alex.mouse.click(mid.x, mid.y);
+  await expect(picked).toHaveText('3 selected');
+  await alex.mouse.click(mid.x, mid.y);
+  await expect(picked).toHaveText('2 selected');
+  await expect(count).toHaveText('4 of 6');
+
+  // navigation never changes the selection
+  await slowDrag(alex, { x: box.x + box.width * 0.7, y: mid.y }, 80);
+  await expect(count).toHaveText('2 of 6');
+  await alex.mouse.click(box.x + box.width * 0.85, mid.y);
+  await alex.mouse.click(box.x + box.width * 0.15, mid.y);
+  await flick(alex, { x: box.x + box.width * 0.7, y: mid.y }, -150);
+  await alex.waitForTimeout(1500);
+  await expect(picked).toHaveText('2 selected');
+
+  // Details mode: the button selects, a tap on the text does not
+  await fv.getByRole('button', { name: 'Details', exact: true }).click();
+  await fv.getByRole('button', { name: 'Previous card' }).click();
+  const before = await select.textContent();
+  await select.click();
+  await expect(select).not.toHaveText(before!);
+  const after = (await picked.textContent())!;
+  await alex.getByTestId('card-info').click({ position: { x: 20, y: 120 } });
+  await alex.waitForTimeout(200);
+  await expect(picked).toHaveText(after);
+  await fv.getByRole('button', { name: 'Card', exact: true }).click();
+
+  // closing shows the selection toolbar with the same cards
+  const n = parseInt(after);
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText(`${n} selected`);
+  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(n);
+
+  // selecting in another zone starts over
+  await hold(alex.getByTestId('row-Table').locator('[data-h]').first());
+  await expect(count).toHaveText('1 of 1');
+  await select.click();
+  await expect(picked).toHaveText('1 selected');
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(0);
+  await ctx.close();
+});
+
 test('columns rest on the last card scrubbed and follow full view, like rows', async ({ browser }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex');
   await createTable(alex, 'Column rest table', { deck: 'builtin-standard-52' });

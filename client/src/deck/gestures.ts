@@ -295,10 +295,25 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
     pileTimer = window.setTimeout(() => hooks.onPile(zoneId), DOUBLE_TAP_MS);
     return;
   }
-  if (!canHandle(v, z)) return;
+  toggleCard(zoneId, h);
+}
+
+/** Whether the player may select cards in `zoneId` (spectators cannot handle cards). */
+export function canSelect(zoneId: string): boolean {
+  const v = view();
+  const z = v && zoneById(v, zoneId);
+  return !!v && !!z && canHandle(v, z);
+}
+
+/**
+ * Adds a card to the selection or takes it out (the table's tap and full view share it): a card from another zone
+ * starts a new selection, and a new selection starts with Paint on.
+ */
+export function toggleCard(zoneId: string, h: string) {
+  if (!canSelect(zoneId)) return;
+  const st = useDeck.getState();
   const hs = st.sel.zone === zoneId ? st.sel.hs : [];
   const next = hs.includes(h) ? hs.filter((x) => x !== h) : [...hs, h];
-  // a new selection starts with Paint on
   useDeck.setState({
     sel: next.length ? { zone: zoneId, hs: next } : { zone: null, hs: [] },
     ...(hs.length ? {} : { paint: true }),

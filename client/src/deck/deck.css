@@ -1150,6 +1150,45 @@ body.dk-dragging {
 .dk-fv-nav button:disabled {
   opacity: 0.3;
 }
+/* full-view-select: Select sits between the arrows; selected cards get the table's outline and a check */
+.dk-fv-nav .dk-fv-select {
+  flex: 0 1 auto;
+  min-width: 132px;
+  padding: 0 14px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.dk-fv-nav .dk-fv-select[aria-pressed='true'] {
+  background: #f2c14e;
+  border-color: #f2c14e;
+  color: #241a00;
+}
+.dk-fv-picked {
+  position: relative;
+  display: inline-block;
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px #f2c14e;
+}
+.dk-fv-picked::after {
+  content: '✓';
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f2c14e;
+  color: #241a00;
+  font-weight: 800;
+}
+.dk-fv-selcount {
+  margin: 4px 0 0;
+  text-align: center;
+  color: var(--dk-mute, #b9c9bf);
+  font-size: 14px;
+}
 /* rows place every card from the measured width (see telescopeLayout) */
 .dk-row.placed {
   position: relative;
