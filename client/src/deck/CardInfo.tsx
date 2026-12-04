@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
 import { MetaList } from '../pages/DeckEditor';
-import { seatName, useDeck } from './store';
+import { seatName, selHas, useDeck } from './store';
 import { canSelect, focusCard, toggleCard } from './gestures';
 import { jogIndex, momentumSteps, readFullViewMode, saveFullViewMode, stepIndex } from './handling';
 
@@ -139,8 +139,9 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const zoneId = m?.zone.id;
   // full-view-select: the table's own selection
   const sel = useDeck((st) => st.sel);
-  const selected = !!zoneId && sel.zone === zoneId && sel.hs.includes(cur);
-  const selCount = zoneId && sel.zone === zoneId ? sel.hs.length : 0;
+  const selected = !!zoneId && selHas(sel, cur);
+  // multi-zone-selection: the count covers every zone's picks
+  const selCount = sel.items.length;
   const toggle = () => {
     if (zoneId) toggleCard(zoneId, live.current.cards[live.current.i]?.h ?? cur);
   };

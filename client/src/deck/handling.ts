@@ -1,5 +1,6 @@
 /** Pure helpers for handling cards on the Deckbound table (shared by gestures, the pile fan and the drop lens). */
 import type { ZoneView } from '@vct/shared';
+import { selHas, selIn, selZones, type Sel } from './store';
 
 /** A pile is shown bottom to top, left to right; pile index 0 is its top card. */
 export function pileDisplay<T>(cards: T[]): T[] {
@@ -13,19 +14,23 @@ export function displayToPileIndex(i: number, n: number): number {
 
 /**
  * The cards a drag carries when `pressed` is pulled out of `zone`:
- * a selected card carries the selection (in zone order); an unselected column card carries itself and every card
- * cascaded on top of it (a solitaire run); a closed pile gives its top card (or its selection); otherwise just the card.
+ * a selected card carries the whole selection, from every zone (multi-zone-selection): grouped by zone in the order
+ * the zones were first picked from, each group in its zone's order; an unselected column card carries itself and
+ * every card cascaded on top of it (a solitaire run); a closed pile gives its top card (or the selection, when it
+ * holds selected cards); otherwise just the card.
  */
 export function dragSet(
-  zone: Pick<ZoneView, 'layout' | 'cards'>,
+  zone: Pick<ZoneView, 'id' | 'layout' | 'cards'>,
   pressed: string,
-  selected: string[],
+  sel: Sel,
   pileOpen: boolean,
+  cardsIn: (zone: string) => string[],
 ): string[] {
   const hs = zone.cards.map((c) => c.h);
-  if (selected.includes(pressed)) return hs.filter((h) => selected.includes(h));
-  if (zone.layout === 'pile' && !pileOpen)
-    return selected.length ? hs.filter((h) => selected.includes(h)) : hs.slice(0, 1);
+  const whole = () =>
+    selZones(sel).flatMap((z) => (z === zone.id ? hs : cardsIn(z)).filter((h) => selHas(sel, h)));
+  if (selHas(sel, pressed)) return whole();
+  if (zone.layout === 'pile' && !pileOpen) return selIn(sel, zone.id).length ? whole() : hs.slice(0, 1);
   if (zone.layout === 'column') {
     const k = hs.indexOf(pressed);
     if (k >= 0) return hs.slice(k);

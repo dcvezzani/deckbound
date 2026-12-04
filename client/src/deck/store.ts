@@ -31,12 +31,36 @@ export interface Toast {
   loud?: boolean;
 }
 
+/** multi-zone-selection: selected cards in the order they were picked, each with its zone. */
+export type SelItem = { zone: string; h: string };
+export type Sel = { items: SelItem[] };
+export const NO_SEL: Sel = { items: [] };
+
+/** The selected cards in a zone, in picking order. */
+export const selIn = (sel: Sel, zone: string): string[] =>
+  sel.items.filter((i) => i.zone === zone).map((i) => i.h);
+/** The zones with selected cards, in the order they were first picked from. */
+export const selZones = (sel: Sel): string[] => [...new Set(sel.items.map((i) => i.zone))];
+export const selHs = (sel: Sel): string[] => sel.items.map((i) => i.h);
+export const selHas = (sel: Sel, h: string): boolean => sel.items.some((i) => i.h === h);
+/** Adds the card or takes it out; other zones' picks stay. */
+export function toggleSel(sel: Sel, zone: string, h: string): Sel {
+  return selHas(sel, h)
+    ? { items: sel.items.filter((i) => i.h !== h) }
+    : { items: [...sel.items, { zone, h }] };
+}
+/** Only the picks still in their zone. */
+export function pruneSel(sel: Sel, cardsIn: (zone: string) => string[] | undefined): Sel {
+  const items = sel.items.filter((i) => cardsIn(i.zone)?.includes(i.h));
+  return items.length === sel.items.length ? sel : { items };
+}
+
 interface DeckUI {
   /** The area shown; null = the table's first area. */
   area: string | null;
   /** The seat whose side of the table is shown; null = my own. */
   viewSeat: string | null;
-  sel: { zone: string | null; hs: string[] };
+  sel: Sel;
   drag: DragInfo | null;
   /** The zone opened as a drop lens while carrying cards. */
   lens: string | null;
@@ -68,7 +92,7 @@ let toastId = 0;
 export const useDeck = create<DeckUI>((set, get) => ({
   area: null,
   viewSeat: null,
-  sel: { zone: null, hs: [] },
+  sel: NO_SEL,
   drag: null,
   lens: null,
   lensAt: null,
@@ -87,14 +111,14 @@ export const useDeck = create<DeckUI>((set, get) => ({
     set({ toasts: [...get().toasts, { id, text, loud }].slice(-3) });
     setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), loud ? 5000 : 3200);
   },
-  clearSel: () => set({ sel: { zone: null, hs: [] } }),
+  clearSel: () => set({ sel: NO_SEL }),
 }));
 
 export function resetDeckUI() {
   useDeck.setState({
     area: null,
     viewSeat: null,
-    sel: { zone: null, hs: [] },
+    sel: NO_SEL,
     drag: null,
     lens: null,
     openPile: null,

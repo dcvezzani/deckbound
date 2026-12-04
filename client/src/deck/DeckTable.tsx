@@ -20,6 +20,10 @@ import {
   itemZones,
   currentArea,
   handOf,
+  NO_SEL,
+  pruneSel,
+  selHas,
+  selZones,
   playerLabel,
   resetDeckUI,
   seatName,
@@ -66,7 +70,7 @@ export function DeckTable({ view }: { view: TableView }) {
         onChipTap: (seat) =>
           useDeck.setState({
             viewSeat: seat === useTable.getState().view?.me.seatId ? null : seat,
-            sel: { zone: null, hs: [] },
+            sel: NO_SEL,
           }),
         onChipHold: (seat) => chipHold(seat),
         onSwipe: (dir) => {
@@ -91,11 +95,8 @@ export function DeckTable({ view }: { view: TableView }) {
   // a selection drops cards that moved away
   useEffect(() => {
     const { sel } = useDeck.getState();
-    if (!sel.zone) return;
-    const z = view.zones.find((x) => x.id === sel.zone);
-    const keep = sel.hs.filter((h) => z?.cards.some((c) => c.h === h));
-    if (keep.length !== sel.hs.length)
-      useDeck.setState({ sel: keep.length ? { zone: sel.zone, hs: keep } : { zone: null, hs: [] } });
+    const next = pruneSel(sel, (id) => view.zones.find((x) => x.id === id)?.cards.map((c) => c.h));
+    if (next !== sel) useDeck.setState({ sel: next });
   }, [view]);
   // a pile's open fan folds back when the pile is emptied or removed
   useEffect(() => {
@@ -124,18 +125,17 @@ export function DeckTable({ view }: { view: TableView }) {
   const chipHold = (seat: string) => useDeck.getState().setSheet({ kind: 'turn', seat });
 
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
-  const selecting = st.sel.hs.length > 0;
+  const selecting = st.sel.items.length > 0;
   useEffect(() => {
     if (selecting) setDrawer(null);
   }, [selecting]);
   const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
   const seenHand = viewingOther ? handOf(view, seen) : undefined;
   const sel = st.sel;
-  const selZoneView = sel.zone ? view.zones.find((z) => z.id === sel.zone) : undefined;
-  const selInOthers = !!selZoneView && selZoneView.kind !== 'shared' && selZoneView.seatId !== view.me.seatId;
-  const selected = sel.zone
-    ? (view.zones.find((z) => z.id === sel.zone)?.cards.filter((c) => sel.hs.includes(c.h)) ?? [])
-    : [];
+  // multi-zone-selection: the picks of every zone, each zone's cards in its order
+  const selZoneViews = selZones(sel).flatMap((id) => view.zones.find((z) => z.id === id) ?? []);
+  const selInOthers = selZoneViews.some((z) => z.kind !== 'shared' && z.seatId !== view.me.seatId);
+  const selected = selZoneViews.flatMap((z) => z.cards.filter((c) => selHas(sel, c.h)));
 
   return (
     <div className="dk" data-testid="deck-table">
@@ -310,7 +310,10 @@ export function DeckTable({ view }: { view: TableView }) {
       {/* the selection toolbar takes the bottom tabs' place at the same height, so nothing moves */}
       {selected.length > 0 ? (
         <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection">
-          <b data-testid="selection-count">{selected.length} selected</b>
+          <b data-testid="selection-count">
+            {selected.length} selected
+            {selZoneViews.length > 1 ? ` in ${selZoneViews.length} zones` : ''}
+          </b>
           {/* cards still in another player's hand or zone can be taken, not rearranged where they lie */}
           {!selInOthers && (
             <>
@@ -324,9 +327,12 @@ export function DeckTable({ view }: { view: TableView }) {
               <button onClick={() => act({ type: 'rotate', cards: selected.map((c) => c.h), by: 2 })}>
                 Rotate
               </button>
-              <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
-                Reverse
-              </button>
+              {/* reversing reorders cards within one zone */}
+              {selZoneViews.length === 1 && (
+                <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
+                  Reverse
+                </button>
+              )}
             </>
           )}
           {selected.length === 1 && (
@@ -502,7 +508,7 @@ function OtherHand({ view, hand }: { view: TableView; hand: ZoneView }) {
 }
 
 function Card({ view, card }: { view: TableView; card: CardView }) {
-  const sel = useDeck((s) => s.sel.hs.includes(card.h));
+  const sel = useDeck((s) => selHas(s.sel, card.h));
   const lifted = useDeck((s) => !!s.drag?.hs.includes(card.h));
   return (
     <CardFace
@@ -1165,7 +1171,13 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
                 useDeck.setState({
                   openPile: z.id,
                   openPileAt: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
-                  sel: { zone: z.id, hs: z.cards.map((c) => c.h) },
+                  // added to any picks from other zones
+                  sel: {
+                    items: [
+                      ...useDeck.getState().sel.items.filter((i) => i.zone !== z.id),
+                      ...z.cards.map((c) => ({ zone: z.id, h: c.h })),
+                    ],
+                  },
                 });
                 onClose();
               }}
@@ -1366,7 +1378,7 @@ function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; on
         ) : viewing ? (
           <button onClick={go(() => useDeck.setState({ viewSeat: null }))}>Back to my side</button>
         ) : (
-          <button onClick={go(() => useDeck.setState({ viewSeat: seat, sel: { zone: null, hs: [] } }))}>
+          <button onClick={go(() => useDeck.setState({ viewSeat: seat, sel: NO_SEL }))}>
             See {s.name}&apos;s side
           </button>
         )}

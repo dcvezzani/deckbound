@@ -33,6 +33,8 @@ interface RecordedCtx {
 function mapCardRefs(a: Action, f: (h: string) => string): Action {
   const b: any = { ...a };
   if ('cards' in b && Array.isArray(b.cards)) b.cards = b.cards.map(f);
+  // multi-zone-selection: a move's per-card faces are keyed by card too
+  if (b.type === 'move' && b.faces) b.faces = Object.fromEntries(Object.entries(b.faces).map(([h, v]) => [f(h), v]));
   return b as Action;
 }
 

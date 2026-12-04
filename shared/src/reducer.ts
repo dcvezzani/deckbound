@@ -676,14 +676,15 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
   const doMove = (
     ids: string[],
     to: Zone,
-    opts: { index?: number; face?: 'up' | 'down'; pos?: { x: number; y: number } },
+    opts: { index?: number; face?: 'up' | 'down'; faces?: Record<string, 'up' | 'down'>; pos?: { x: number; y: number } },
   ) => {
     if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
     const from = detach(s, ids, loc);
     for (const id of ids) {
       const c = s.cards[id];
       clearReveal(c);
-      if (opts.face) c.faceUp = opts.face === 'up';
+      const face = opts.faces?.[id] ?? opts.face;
+      if (face) c.faceUp = face === 'up';
       touched.add(id);
     }
     insert(s, to, ids, opts.index, loc);
@@ -721,6 +722,32 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         priv[owner] = `${who} took ${listNames(s, ids)} from your ${what}${dest}`;
       if (owner && !priv[owner]) priv[owner] = `${who} took ${desc} from your ${what}${dest}`;
       for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
+    } else if (fromZones.length > 1 && fromZones.some((z) => z && isOthersOwned(s, z, actor))) {
+      // multi-zone-selection: one move from several zones, some another player's; each player taken from is told
+      const dest = isOwnHand(s, to, actor) ? 'their hand' : zoneLabel(s, to);
+      const takenZones = fromZones.filter((z): z is Zone => !!z && isOthersOwned(s, z, actor));
+      const named = takenZones.map((z) => zoneLabel(s, z));
+      text = `${who} moved ${desc} to ${dest}, taking from ${named.join(', ')}`;
+      priv = privateDescs(s, ids, loc, (v, names) => (v === actor ? `You moved ${names} to ${isOwnHand(s, to, actor) ? 'your hand' : zoneLabel(s, to)}` : ''));
+      const prevLoc = locate(prev);
+      const byOwner = new Map<string, { ids: string[]; what: string[] }>();
+      for (const z of takenZones) {
+        const owner = zoneOwner(s, z);
+        if (!owner || (toOther && zoneOwner(s, to) === owner)) continue;
+        const mine = ids.filter((i) => from.get(i) === z.id);
+        const e = byOwner.get(owner) ?? { ids: [], what: [] };
+        e.ids.push(...mine);
+        e.what.push(z.kind === 'hand' ? 'hand' : z.name);
+        byOwner.set(owner, e);
+      }
+      for (const [owner, e] of byOwner) {
+        const sees = e.ids.every((i) => canSee(prev, owner, prev.cards[i], prev.zones[prevLoc.get(i)!]));
+        priv[owner] = `${who} took ${sees ? listNames(s, e.ids) : plural(e.ids.length)} from your ${e.what.join(' and ')}`;
+      }
+      for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
+      log(s, now, actor, text, 'action', priv, true);
+      if (toOther || takenZones.some((z) => z.kind === 'hand')) s.log[s.log.length - 1].announce = true;
+      return;
     } else if (toOther) {
       const target = playerName(s, zoneOwner(s, to));
       text = `${who} passed ${desc} to ${target}`;

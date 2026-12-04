@@ -561,14 +561,15 @@ test('full view selects: Select button and a middle tap toggle; navigation leave
   await expect(alex.getByTestId('selection-count')).toHaveText(`${n} selected`);
   await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(n);
 
-  // selecting in another zone starts over
+  // selecting in another zone adds to the selection
   await hold(alex.getByTestId('row-Table').locator('[data-h]').first());
   await expect(count).toHaveText('1 of 1');
   await select.click();
-  await expect(picked).toHaveText('1 selected');
+  await expect(picked).toHaveText(`${n + 1} selected`);
   await fv.getByRole('button', { name: 'Close full view' }).click();
-  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
-  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(0);
+  await expect(alex.getByTestId('selection-count')).toHaveText(`${n + 1} selected in 2 zones`);
+  await expect(alex.getByTestId('row-hand').locator('.dk-sel')).toHaveCount(n);
+  await expect(alex.getByTestId('row-Table').locator('.dk-sel')).toHaveCount(1);
   await ctx.close();
 });
 
@@ -825,6 +826,85 @@ test('column runs on a phone: a slanting pull carries the run from the pressed c
   await expect(col).toHaveCount(2);
   await expect(hand(alex)).toHaveCount(2);
   await ctx.close();
+});
+
+test("multi-zone selection: picks from several zones and another player's hand move together in one move; one Undo; an unselected card leaves the picks", async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(alex, 'Gather table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Gather table');
+  // an empty spread Middle to gather into
+  await alex.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alex.getByRole('button', { name: '+ Add zone' }).click();
+  await alex.locator('#dk-zn').fill('Middle');
+  await alex.locator('#dk-zl').selectOption('spread');
+  await alex.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(alex.getByTestId('zone-added')).toContainText('Added');
+  await alex.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  for (let i = 0; i < 3; i++) await alex.getByRole('button', { name: 'Move Middle earlier' }).click();
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(alex, 6, { justMe: true });
+  await deal(alex, 2, { only: 'Sam' });
+  await expect(hand(sam)).toHaveCount(2);
+  const table = alex.getByTestId('row-Table').locator('[data-h]');
+  for (let i = 0; i < 2; i++)
+    await drag(alex, hand(alex).first(), await center(alex, alex.getByRole('region', { name: 'Table' })));
+  await expect(table).toHaveCount(2);
+  await expect(hand(alex)).toHaveCount(4);
+  const label = (l: ReturnType<Page['locator']>) => l.getAttribute('aria-label');
+  const [t0, t1] = [await label(table.nth(0)), await label(table.nth(1))];
+
+  // the second Table card, then a hand card, then the first Table card: three picks in two zones
+  await table.nth(1).click();
+  await hand(alex).nth(1).click();
+  await table.nth(0).click();
+  const count = alex.getByTestId('selection-count');
+  await expect(count).toHaveText('3 selected in 2 zones');
+  await expect(alex.getByRole('button', { name: 'Reverse' })).toHaveCount(0);
+  await expect(alex.getByRole('button', { name: 'Flip' })).toBeVisible();
+  const h1 = await label(hand(alex).nth(1));
+
+  // dragging an unselected card moves only it and keeps the picks
+  await drag(alex, hand(alex).nth(3), await center(alex, alex.getByRole('region', { name: 'Discard' })));
+  await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('1');
+  await expect(count).toHaveText('3 selected in 2 zones');
+
+  // dragging the picked hand card carries all three: grouped by zone in picking order (Table first), the hand card face up
+  await alex.getByRole('region', { name: 'Middle' }).scrollIntoViewIfNeeded();
+  await drag(
+    alex,
+    alex.getByTestId('row-hand').locator('.dk-sel'),
+    await center(alex, alex.getByRole('region', { name: 'Middle' })),
+  );
+  const middle = alex.getByTestId('row-Middle').locator('[data-h]');
+  await expect(middle).toHaveCount(3);
+  expect(await middle.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual([
+    t0,
+    t1,
+    h1,
+  ]);
+  await expect(table).toHaveCount(0);
+  await expect(alex.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+  // one Undo puts all three back
+  await alex.getByRole('button', { name: 'Undo' }).click();
+  await expect(middle).toHaveCount(0);
+  await expect(table).toHaveCount(2);
+  await expect(hand(alex)).toHaveCount(3);
+
+  // a card back from Sam's hand and a Table card, together into Alex's hand: Sam is told
+  await alex.getByTestId('seat-Sam').click();
+  await alex.getByTestId('row-other-hand').locator('[data-h]').first().click();
+  await table.nth(0).click();
+  await expect(count).toHaveText('2 selected in 2 zones');
+  // cards still in Sam's hand cannot be flipped where they lie
+  await expect(alex.getByRole('button', { name: 'Flip' })).toHaveCount(0);
+  await drag(alex, table.nth(0), await center(alex, alex.getByRole('region', { name: 'Your hand' })));
+  await expect(hand(alex)).toHaveCount(5);
+  await expect(hand(sam)).toHaveCount(1);
+  await expect(sam.getByText(/^Alex took .+ from your hand$/)).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
 });
 
 test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({

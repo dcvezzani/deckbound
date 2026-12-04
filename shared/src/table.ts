@@ -225,6 +225,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     to: id,
     index: z.number().int().min(0).optional(),
     face: z.enum(['up', 'down']).optional(),
+    // multi-zone-selection: a face per card (wins over `face`), e.g. hand cards played face up among others that keep theirs
+    faces: z.record(z.string(), z.enum(['up', 'down'])).optional(),
     pos: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   }),
   z.object({ type: z.literal('flip'), cards: cardList }),

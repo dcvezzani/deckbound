@@ -10,7 +10,7 @@
  */
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
-import { useDeck } from './store';
+import { selHas, selIn, toggleSel, useDeck, type Sel } from './store';
 import {
   COLUMN_LINE,
   columnScrubs,
@@ -90,7 +90,7 @@ export function isDoubleTap(prev: Tap | null, next: Tap): boolean {
   );
 }
 
-let lastTap: (Tap & { sel: { zone: string | null; hs: string[] } }) | null = null;
+let lastTap: (Tap & { sel: Sel }) | null = null;
 let pileTimer = 0;
 
 export interface GestureHooks {
@@ -323,16 +323,14 @@ export function canSelect(zoneId: string): boolean {
 
 /**
  * Adds a card to the selection or takes it out (the table's tap and full view share it): a card from another zone
- * starts a new selection, and a new selection starts with Paint on.
+ * joins the selection (multi-zone-selection), and a new selection starts with Paint on.
  */
 export function toggleCard(zoneId: string, h: string) {
   if (!canSelect(zoneId)) return;
   const st = useDeck.getState();
-  const hs = st.sel.zone === zoneId ? st.sel.hs : [];
-  const next = hs.includes(h) ? hs.filter((x) => x !== h) : [...hs, h];
   useDeck.setState({
-    sel: next.length ? { zone: zoneId, hs: next } : { zone: null, hs: [] },
-    ...(hs.length ? {} : { paint: true }),
+    sel: toggleSel(st.sel, zoneId, h),
+    ...(st.sel.items.length ? {} : { paint: true }),
   });
 }
 
@@ -341,8 +339,9 @@ function startScrub(p: Extract<Press, { kind: 'card' }>) {
   // paint-from-selection: in the selection's zone, a stroke that starts on a selected card paints more cards in, and
   // one that starts on an unselected card erases: it deselects the cards it passes. Paint off: the scrub only
   // telescopes and magnifies, so a card can then be tapped.
-  const inSel = st.paint && st.sel.zone === p.zone && st.sel.hs.length > 0;
-  p.paint = !inSel ? null : st.sel.hs.includes(p.h) ? 'add' : 'erase';
+  const here = selIn(st.sel, p.zone);
+  const inSel = st.paint && here.length > 0;
+  p.paint = !inSel ? null : here.includes(p.h) ? 'add' : 'erase';
   p.last = null;
 }
 
@@ -402,12 +401,9 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   }
   if (p.paint) {
     const st = useDeck.getState();
-    const has = st.sel.hs.includes(h);
-    if (p.paint === 'add' && !has) useDeck.setState({ sel: { zone: p.zone, hs: [...st.sel.hs, h] } });
-    if (p.paint === 'erase' && has) {
-      const hs = st.sel.hs.filter((x) => x !== h);
-      useDeck.setState({ sel: hs.length ? { zone: p.zone, hs } : { zone: null, hs: [] } });
-    }
+    const has = selHas(st.sel, h);
+    if ((p.paint === 'add' && !has) || (p.paint === 'erase' && has))
+      useDeck.setState({ sel: toggleSel(st.sel, p.zone, h) });
   }
 }
 
@@ -465,7 +461,9 @@ export function closePile() {
   if (!st.openPile) return;
   useDeck.setState({
     openPile: null,
-    ...(st.sel.zone === st.openPile ? { sel: { zone: null, hs: [] } } : {}),
+    ...(selIn(st.sel, st.openPile).length
+      ? { sel: { items: st.sel.items.filter((i) => i.zone !== st.openPile) } }
+      : {}),
   });
 }
 
@@ -508,7 +506,7 @@ function startDrag(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   const v = view()!;
   const z = zoneById(v, p.zone)!;
   const st = useDeck.getState();
-  const hs = dragSet(z, p.cur, st.sel.zone === p.zone ? st.sel.hs : [], pileOpen(z));
+  const hs = dragSet(z, p.cur, st.sel, pileOpen(z), (id) => zoneById(v, id)?.cards.map((c) => c.h) ?? []);
   p.mode = 'drag';
   useDeck.setState({ drag: { hs, from: p.zone, x, y, hover: null }, loupe: null });
   document.body.classList.add('dk-dragging');
@@ -658,9 +656,16 @@ async function endDrag(drop: boolean) {
   const [k, id] = splitKey(d.hover);
   let action: Parameters<ReturnType<typeof useTable.getState>['send']>[0] | null = null;
   // playing a card out of a hand onto the table puts it face up (Flip turns it down again)
-  const fromHand = zoneById(v, d.from)?.kind === 'hand';
+  // multi-zone-selection: the carried cards can come from several zones; only those from a hand turn face up
+  const handCards = d.hs.filter((h) => v.zones.find((z) => z.cards.some((c) => c.h === h))?.kind === 'hand');
   const faceFor = (to: ZoneView | undefined) =>
-    fromHand && to && to.kind !== 'hand' ? { face: 'up' as const } : {};
+    !handCards.length || !to || to.kind === 'hand'
+      ? {}
+      : handCards.length === d.hs.length
+        ? { face: 'up' as const }
+        : { faces: Object.fromEntries(handCards.map((h) => [h, 'up' as const])) };
+  // a drop on a zone that already holds every carried card changes nothing
+  const lands = (z: ZoneView | undefined) => !!z && d.hs.some((h) => !z.cards.some((c) => c.h === h));
   if (k === 'lens') {
     const z = zoneById(v, id);
     if (!z) return;
@@ -681,13 +686,14 @@ async function endDrag(drop: boolean) {
         y: clamp01((d.y - box.top) / box.height - 0.2),
       };
       action = { type: 'move', cards: d.hs, to: id, pos, ...faceFor(z) };
-    } else if (id !== d.from) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
+    } else if (lands(z)) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
   } else if (k === 'seat') {
     const hand = v.zones.find((z) => z.kind === 'hand' && z.seatId === id);
-    if (hand && hand.id !== d.from) action = { type: 'move', cards: d.hs, to: hand.id };
+    if (hand && lands(hand)) action = { type: 'move', cards: d.hs, to: hand.id };
   }
   if (!action) return;
-  useDeck.getState().clearSel();
+  // dropping the selection clears it; moving an unselected card leaves the picks alone
+  if (d.hs.some((h) => selHas(st.sel, h))) useDeck.getState().clearSel();
   await useTable.getState().send(action); // the table store shows any error or notice
 }
 

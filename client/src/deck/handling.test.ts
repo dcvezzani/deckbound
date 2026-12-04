@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { columnScrubs, displayToPileIndex, dragSet, fisheyeScale, pileDisplay } from './handling';
 
-const zone = (layout: 'pile' | 'column' | 'spread', hs: string[]) => ({
+const zone = (layout: 'pile' | 'column' | 'spread', hs: string[], id = 'z') => ({
+  id,
   layout,
   cards: hs.map((h) => ({ h, faceUp: true, known: true })),
 });
+/** A selection of cards all in zone `z` (or `[zone, h]` pairs), in picking order. */
+const sel = (...xs: (string | [string, string])[]) => ({
+  items: xs.map((x) => (typeof x === 'string' ? { zone: 'z', h: x } : { zone: x[0], h: x[1] })),
+});
+const none = () => [];
 
 describe('pile display', () => {
   it('shows a pile bottom to top and maps insertion points back to pile indexes (0 = top)', () => {
@@ -19,23 +25,37 @@ describe('pile display', () => {
 describe('what a drag carries', () => {
   it('an unselected column card carries itself and every card on top of it (a solitaire run)', () => {
     const col = zone('column', ['K', 'Q', 'J', '10']);
-    expect(dragSet(col, 'Q', [], false)).toEqual(['Q', 'J', '10']);
-    expect(dragSet(col, '10', [], false)).toEqual(['10']);
+    expect(dragSet(col, 'Q', sel(), false, none)).toEqual(['Q', 'J', '10']);
+    expect(dragSet(col, '10', sel(), false, none)).toEqual(['10']);
   });
   it('a selected card carries the selection in zone order', () => {
-    expect(dragSet(zone('column', ['K', 'Q', 'J', '10']), 'J', ['10', 'K', 'J'], false)).toEqual([
+    expect(dragSet(zone('column', ['K', 'Q', 'J', '10']), 'J', sel('10', 'K', 'J'), false, none)).toEqual([
       'K',
       'J',
       '10',
     ]);
-    expect(dragSet(zone('spread', ['a', 'b', 'c']), 'c', ['c', 'a'], false)).toEqual(['a', 'c']);
+    expect(dragSet(zone('spread', ['a', 'b', 'c']), 'c', sel('c', 'a'), false, none)).toEqual(['a', 'c']);
   });
   it('a closed pile gives its top card or its selection; an open pile gives the pressed card', () => {
     const pile = zone('pile', ['t', 'm', 'b']);
-    expect(dragSet(pile, 't', [], false)).toEqual(['t']);
-    expect(dragSet(pile, 't', ['b', 'm'], false)).toEqual(['m', 'b']);
-    expect(dragSet(pile, 'm', [], true)).toEqual(['m']);
-    expect(dragSet(pile, 'm', ['t', 'm', 'b'], true)).toEqual(['t', 'm', 'b']);
+    expect(dragSet(pile, 't', sel(), false, none)).toEqual(['t']);
+    expect(dragSet(pile, 't', sel('b', 'm'), false, none)).toEqual(['m', 'b']);
+    expect(dragSet(pile, 'm', sel(), true, none)).toEqual(['m']);
+    expect(dragSet(pile, 'm', sel('t', 'm', 'b'), true, none)).toEqual(['t', 'm', 'b']);
+  });
+  it('multi-zone-selection: a selected card carries every selected card, grouped by zone in picking order', () => {
+    const cards: Record<string, string[]> = { hand: ['h1', 'h2', 'h3'], table: ['t1', 't2'], z: ['a', 'b'] };
+    const s = sel(['table', 't2'], ['hand', 'h3'], ['table', 't1'], ['hand', 'h1'], ['z', 'b']);
+    // zones first picked: table, hand, z; each group in its zone's order
+    expect(dragSet(zone('spread', cards.z), 'b', s, false, (id) => cards[id])).toEqual([
+      't1',
+      't2',
+      'h1',
+      'h3',
+      'b',
+    ]);
+    // an unselected card carries only itself (the picks stay)
+    expect(dragSet(zone('spread', cards.z), 'a', s, false, (id) => cards[id])).toEqual(['a']);
   });
 });
 
