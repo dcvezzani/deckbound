@@ -26,3 +26,8 @@
 - [A tap meant to stop momentum steps one card] -> any press while momentum runs is consumed and never becomes a tap.
 - [Momentum keeps going after the zone changes under it (a card is played away)] -> each step re-reads the zone; if the card left, full view closes as today and the timer chain is cancelled on unmount.
 - [Vibration floods during a fast jog] -> vibrate at most once per step, and the browser already ignores calls where it is unsupported.
+
+## Staying in step with the table
+
+- **Full view drives the row's focus.** Each time full view's card changes, `focusCard(zone, h)` sets the row's resting focus (the same `focus { zone, h, x, y }` a lifted scrub sets) at the middle of that card's visible strip and re-applies the magnification. Full view opens on the card pressed, so entering from a resting row starts on the focus card; leaving finds the row resting where full view stopped. Columns, free zones and closed piles have no row and are left alone.
+- **Rows isolate their stacking.** The fisheye sets `z-index` up to about 145 on cards, which used to escape the row and paint over full view (z-index 120) and other overlays once magnification stayed after the finger lifted. `isolation: isolate` on `.dk-row` and `.dk-col` keeps those z-indexes inside the row.

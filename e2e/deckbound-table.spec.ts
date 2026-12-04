@@ -456,6 +456,34 @@ test('full view: drag to jog through cards, flick for momentum, a touch stops it
   await alex.mouse.click(box.x + box.width * 0.85, mid.y);
   await alex.waitForTimeout(200);
   await expect(count).toHaveText(stopped);
+  await fv.getByRole('button', { name: 'Card', exact: true }).click();
+
+  // the hand row follows full view: it rests magnified on the card shown, and no table card shows through full view
+  const shown = (await fv.locator('.dk-fv-caption').textContent())!;
+  const focusCard = alex.getByTestId('row-hand').locator('.dk-slot.focus [data-h]');
+  await expect(focusCard).toHaveAttribute('aria-label', shown);
+  const covered = await alex
+    .getByTestId('row-hand')
+    .locator('.dk-slot > .card')
+    .evaluateAll((els) =>
+      els
+        .filter((e) => (e as HTMLElement).style.scale)
+        .every((e) => {
+          const r = e.getBoundingClientRect();
+          return !!document
+            .elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+            ?.closest('.dk-fullview');
+        }),
+    );
+  expect(covered).toBe(true);
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+  await expect(focusCard).toHaveAttribute('aria-label', shown);
+  expect(
+    await alex
+      .getByTestId('row-hand')
+      .locator('.dk-slot.focus > .card')
+      .evaluate((e) => (e as HTMLElement).style.scale),
+  ).not.toBe('');
   await ctx.close();
 });
 

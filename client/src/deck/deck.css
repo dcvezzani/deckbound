@@ -314,6 +314,8 @@
   opacity: 0.28;
 }
 .dk-row {
+  /* magnified cards stack above their neighbours but never above sheets, the loupe or full view */
+  isolation: isolate;
   display: flex;
   align-items: flex-end;
   min-height: calc(var(--card-w) * 1.4 + 10px);
@@ -361,6 +363,7 @@
   padding: 1px 6px;
 }
 .dk-col {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

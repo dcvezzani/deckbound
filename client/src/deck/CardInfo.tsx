@@ -3,6 +3,7 @@ import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
 import { MetaList } from '../pages/DeckEditor';
 import { seatName } from './store';
+import { focusCard } from './gestures';
 import { jogIndex, momentumSteps, readFullViewMode, saveFullViewMode, stepIndex } from './handling';
 
 export interface CardInfoModel {
@@ -134,6 +135,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
+  // the table row follows: it rests on the card shown here, so leaving full view finds the row where it was left
+  const zoneId = m?.zone.id;
+  useEffect(() => {
+    if (zoneId) focusCard(zoneId, cur);
+  }, [zoneId, cur]);
   // the card left its zone (or the zone went away): close
   useEffect(() => {
     if (!m) onClose();

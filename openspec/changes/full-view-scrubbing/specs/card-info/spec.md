@@ -45,3 +45,14 @@ In Card mode, tapping the left third of full view SHALL show the previous card a
 #### Scenario: Reading details
 - **WHEN** a player in Details mode taps the description text on the right side of the screen
 - **THEN** full view stays on the same card
+
+### Requirement: Full view and the table stay in step
+When full view moves to another card of a spread, a hand or an open pile's fan, the table's row SHALL rest on that card as if a scrub had lifted on it: in focus and magnified with its neighbours. Leaving full view SHALL show the row resting on the last card shown. Cards magnified on the table SHALL never show through full view, sheets or the loupe.
+
+#### Scenario: Leave full view where it was left
+- **WHEN** a player opens the first card of their hand in full view, moves to the fifth card and closes full view
+- **THEN** the hand rests on the fifth card, magnified as after a scrub
+
+#### Scenario: Nothing shows through
+- **WHEN** a player opens full view from a card that is magnified in their hand
+- **THEN** no card from the table appears over full view

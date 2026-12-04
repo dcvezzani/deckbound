@@ -13,3 +13,8 @@
 ## 3. Verification
 
 - [x] 3.1 Extend the full-view e2e scenario in `e2e/deckbound-table.spec.ts`: a slow drag of about 160 px moves four cards before release and none after; a fast flick moves several cards after release; tapping the right and left thirds steps forward and back; tapping in Details mode does not step; run `npx playwright test --trace off` and `npm test`
+
+## 4. Staying in step with the table
+
+- [x] 4.1 Rest the table row on the card full view shows (`focusCard` in `client/src/deck/gestures.ts`, called whenever full view's card changes); verify in the full-view jog e2e scenario that the hand's focus card matches full view, also after closing it
+- [x] 4.2 Keep magnified table cards from showing through overlays (`isolation: isolate` on rows and columns in `client/src/deck/deck.css`); verify in the same e2e scenario that full view covers every magnified hand card (fails without the fix)
