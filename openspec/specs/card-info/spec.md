@@ -130,13 +130,13 @@ Full view SHALL have a Select button beside the previous and next buttons, in bo
 - **WHEN** a player in Details mode presses Select
 - **THEN** the card is selected, and tapping the description does not change that
 
-### Requirement: Full view uses the table's selection
-Selecting in full view SHALL change the same selection as tapping on the table: cards from one zone at a time, only cards the player may select there, and selecting in a zone other than the selection's SHALL start a new selection. When full view closes, the selection toolbar SHALL show the selection.
+### Requirement: Full view shares the table's selection
+Selecting in full view SHALL change the same selection as tapping on the table: only cards the player may select, and a card from another zone SHALL be added to the selection rather than starting a new one. When full view closes, the selection toolbar SHALL show the selection.
 
 #### Scenario: Close and act on the selection
 - **WHEN** a player selects two cards of their hand in full view and closes it
 - **THEN** the selection toolbar shows "2 selected" and those two cards are outlined in the hand
 
-#### Scenario: Another zone starts over
+#### Scenario: Another zone adds
 - **WHEN** a player with two cards of their hand selected opens a card of the Table spread in full view and presses Select
-- **THEN** only that Table card is selected
+- **THEN** all three cards are selected, and full view shows "3 selected"

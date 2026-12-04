@@ -75,7 +75,7 @@ Tapping a pile SHALL open its actions: Show (when it holds cards the player cann
 - **THEN** every card in the pile is face down, in the same order
 
 ### Requirement: Selected-card actions
-While cards are selected, a toolbar SHALL take the place of the bottom tabs, at the same height, so nothing else on the screen moves, and SHALL show how many are selected and offer Flip, Rotate (a quarter turn clockwise), Reverse (reverse the selected cards among the places they occupy; with one card selected, nothing changes), Paint (see card-handling) and Clear, and Info when exactly one card is selected (see card-info). The bottom tabs SHALL return when the selection clears.
+While cards are selected, a toolbar SHALL replace the bottom tabs at the same height and show how many are selected, and from how many zones when more than one. It SHALL offer Flip, Rotate (a quarter turn), Reverse (one zone only), Paint and Clear, and Info for exactly one card. Flip, Rotate and Reverse SHALL be hidden while any selected card is in another player's hand or per-player zone. The tabs SHALL return when the selection clears.
 
 #### Scenario: Rotate a card
 - **WHEN** a player selects a face-up card and taps Rotate
@@ -88,6 +88,10 @@ While cards are selected, a toolbar SHALL take the place of the bottom tabs, at 
 #### Scenario: The hand stays put
 - **WHEN** a player taps a card in their hand to select it
 - **THEN** the toolbar replaces the bottom tabs and the hand does not move
+
+#### Scenario: Flip across zones
+- **WHEN** a player selects a card in their hand and two in the Table spread and taps Flip
+- **THEN** all three cards turn over, and the toolbar offers no Reverse
 
 ### Requirement: Counters and notes
 Counters SHALL live in counter zones (see table-areas). The table SHALL also have one shared notes text that every seated player can read and edit from the Notes panel. No meaning is attached to counter values or notes.
@@ -125,7 +129,7 @@ The bottom of the table screen SHALL offer Room chat, Lobby chat, Log, Notes and
 - **THEN** the Room chat replaces the Lobby chat
 
 ### Requirement: Taking is visible to everyone
-Taking cards out of another player's hand or per-player zone SHALL be recorded in the table log without naming any card the other players cannot see, and the player taken from SHALL get a notice naming who took how many cards. The player taking SHALL NOT be able to flip, rotate, reverse or shuffle cards while they are still in another player's hand or per-player zone.
+Taking cards out of another player's hand or per-player zone SHALL be recorded in the table log without naming any card the other players cannot see, and each player taken from SHALL get a notice naming who took how many cards, also when one move takes from several players or mixes their cards with others. The player taking SHALL NOT be able to flip, rotate, reverse or shuffle cards while they are still in another player's hand or per-player zone.
 
 #### Scenario: The owner is told
 - **WHEN** Alex takes one face-down card from Sam's hand into his own hand
@@ -134,6 +138,10 @@ Taking cards out of another player's hand or per-player zone SHALL be recorded i
 #### Scenario: Rearranging another player's cards is refused
 - **WHEN** Alex tries to flip a card that is in Sam's hand
 - **THEN** the flip is refused and the card is unchanged
+
+#### Scenario: One move from several hands
+- **WHEN** Alex drags one card from Sam's hand, one from Kim's hand and one from the Table spread to his hand together
+- **THEN** Sam and Kim each get a notice that Alex took a card from them, and the log names no card either of them could not see
 
 ### Requirement: Quick pile actions
 A pile's actions SHALL also offer Select all, which opens the pile's fan with every card selected so that dragging moves the whole pile (or, after deselecting some, part of it), and Flip top card, which turns over only the top card.

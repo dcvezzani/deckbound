@@ -22,6 +22,10 @@ Pulling a card up out of a spread or hand (including out of a scrub), or moving 
 - **WHEN** a player has three cards selected and pulls one of them up
 - **THEN** all three are carried and the drag shows 3
 
+#### Scenario: Both ends of a carried run show
+- **WHEN** a player pulls the Q out of a column holding K, Q, J and 10 (10 on top)
+- **THEN** the drawn copy shows the 10 in front with the Q peeking up behind it, and a count of 3
+
 #### Scenario: Gather from several zones
 - **WHEN** a player has selected a card in each of columns P1, P2 and P3 and drags one of them onto the Foundation pile
 - **THEN** all three cards move to Foundation in one move, and one Undo puts all three back
