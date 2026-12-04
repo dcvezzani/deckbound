@@ -644,18 +644,17 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await expect(hand(alex)).toHaveCount(4);
   await expect(alex.getByRole('region', { name: 'Discard' }).locator('[data-h]')).toHaveCount(0);
 
-  // column: tap one card, slide down across two more: three selected
+  // column: tap one card, then press it and slide down across two more: three selected
   const col = alex.getByTestId('row-P1').locator('[data-h]');
   await alex.getByRole('region', { name: 'P1' }).scrollIntoViewIfNeeded();
   const c0 = (await col.nth(0).boundingBox())!;
   await alex.mouse.click(c0.x + 12, c0.y + 8);
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
-  const c1 = (await col.nth(1).boundingBox())!;
   const c2 = (await col.nth(2).boundingBox())!;
-  await alex.mouse.move(c1.x + 12, c1.y + 8);
+  await alex.mouse.move(c0.x + 12, c0.y + 8);
   await alex.mouse.down();
-  await alex.mouse.move(c1.x + 12, c2.y + 8, { steps: 6 });
-  await alex.mouse.move(c1.x + 12, c2.y + 10, { steps: 2 });
+  await alex.mouse.move(c0.x + 12, c2.y + 8, { steps: 8 });
+  await alex.mouse.move(c0.x + 12, c2.y + 10, { steps: 2 });
   await alex.mouse.up();
   await expect(alex.getByTestId('selection-count')).toHaveText('3 selected');
   await alex.getByRole('button', { name: 'Clear' }).click();
@@ -1007,7 +1006,13 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   // tapping a selected card deselects it
   await hand(alex).nth(5).click();
   await expect(alex.getByTestId('selection-count')).toHaveText('3 selected');
-  await alex.getByRole('button', { name: 'Clear' }).click();
+  // a stroke that starts on an unselected card clears the selection
+  const uy = slots[20].y + slots[20].h - 20;
+  await alex.mouse.move(slots[20].x + 3, uy);
+  await alex.mouse.down();
+  await alex.mouse.move(slots[23].x + 3, uy, { steps: 8 });
+  await alex.mouse.up();
+  await expect(alex.getByTestId('selection-count')).toHaveCount(0);
   await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
   await hand(alex).nth(2).click();
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');

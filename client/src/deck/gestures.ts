@@ -1,7 +1,7 @@
 /**
  * Deckbound's one gesture vocabulary, at window level:
  * - tap a card: select it (a pile: open its actions); hold still or slide along a row: scrub with the loupe;
- *   once a card in the zone is selected, a scrub paints more cards into the selection (wherever it starts).
+ *   once a card in the zone is selected, a scrub from a selected card paints more in; one from an unselected card clears.
  * - pull a card up (or move it in a pile, column or free zone): drag it, with the selection.
  * - while dragging: hold over a target to open it (zone -> lens, top corner -> area map, area -> that area),
  *   hold near the top or bottom edge to scroll, release to drop.
@@ -45,7 +45,7 @@ type Press =
       y0: number;
       mode: 'pending' | 'scrub' | 'drag';
       timer: number;
-      /** paint-from-selection: a stroke in the selection's zone adds every card it passes (wherever it starts). */
+      /** paint-from-selection: a stroke from a selected card adds every card it passes. */
       paint: boolean;
       last: string | null;
     }
@@ -307,8 +307,12 @@ function tapCard(h: string, zoneId: string, hooks: GestureHooks, tap: Tap) {
 
 function startScrub(p: Extract<Press, { kind: 'card' }>) {
   const st = useDeck.getState();
-  // Paint off: the scrub only telescopes and magnifies, so a card can then be tapped
-  p.paint = st.paint && st.sel.zone === p.zone && st.sel.hs.length > 0;
+  // paint-from-selection: in the selection's zone, a stroke that starts on a selected card paints more cards in, and
+  // one that starts on an unselected card clears the selection (and then only previews). Paint off: the scrub only
+  // telescopes and magnifies, so a card can then be tapped.
+  const inSel = st.paint && st.sel.zone === p.zone && st.sel.hs.length > 0;
+  p.paint = inSel && st.sel.hs.includes(p.h);
+  if (inSel && !p.paint) st.clearSel();
   p.last = null;
 }
 
