@@ -12,6 +12,7 @@ import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { selHas, selIn, toggleSel, useDeck, type Sel } from './store';
 import {
+  columnAt,
   COLUMN_LINE,
   columnScrubs,
   displayToPileIndex,
@@ -60,7 +61,19 @@ type Press =
     }
   | { kind: 'pile'; zone: string }
   | { kind: 'chip'; seat: string; x0: number; y0: number; timer: number }
-  | { kind: 'swipe'; x0: number; y0: number };
+  | { kind: 'swipe'; x0: number; y0: number }
+  | {
+      /** overlapping-columns: a free scrub of an overlapped group, from a header or a spot without a card (look only) */
+      kind: 'og';
+      cols: HTMLElement[];
+      lefts: number[];
+      x0: number;
+      y0: number;
+      started: boolean;
+      col: HTMLElement | null;
+      zone: string | null;
+      h: string | null;
+    };
 
 let press: Press | null = null;
 let holdTimer = 0;
@@ -117,6 +130,12 @@ export function installGestures(hooks: GestureHooks): () => void {
       useDeck.setState({ focus: null });
       clearFisheye();
     }
+    // overlapping-columns: an open column stays open until a press outside its group
+    const og = useDeck.getState().ogOpen;
+    if (og) {
+      const g = document.querySelector(`.dk-ocol[data-z="${CSS.escape(og.zone)}"]`)?.closest('.dk-overlap');
+      if (!g || (!g.contains(t) && !t.closest('.dk-selbar'))) useDeck.setState({ ogOpen: null });
+    }
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {
       const seat = chip.dataset.chip!;
@@ -158,6 +177,23 @@ export function installGestures(hooks: GestureHooks): () => void {
       press = p;
       return;
     }
+    const group = t.closest<HTMLElement>('.dk-overlap');
+    if (group && !t.closest('button, input')) {
+      e.preventDefault();
+      const cols = [...group.querySelectorAll<HTMLElement>(':scope > .dk-ocol')];
+      press = {
+        kind: 'og',
+        cols,
+        lefts: cols.map((c) => c.getBoundingClientRect().left),
+        x0: e.clientX,
+        y0: e.clientY,
+        started: false,
+        col: null,
+        zone: null,
+        h: null,
+      };
+      return;
+    }
     if (zoneEl && !t.closest('button, input') && zoneById(v, zoneEl.dataset.z!)?.layout === 'pile') {
       press = { kind: 'pile', zone: zoneEl.dataset.z! };
       return;
@@ -176,6 +212,16 @@ export function installGestures(hooks: GestureHooks): () => void {
         clearTimeout(p.timer);
         press = null;
       }
+      return;
+    }
+    if (p.kind === 'og') {
+      if (!p.started) {
+        if (Math.hypot(x - p.x0, y - p.y0) < SLOP) return;
+        p.started = true;
+        const g = p.cols[0]?.parentElement;
+        if (g) useDeck.setState({ loupeBox: loupePlacement(g.getBoundingClientRect(), window.innerHeight) });
+      }
+      ogScrubAt(p, x, y);
       return;
     }
     if (p.kind !== 'card') return;
@@ -234,6 +280,15 @@ export function installGestures(hooks: GestureHooks): () => void {
     }
     if (p.kind === 'pile') {
       if (!cancel) hooks.onPile(p.zone);
+      return;
+    }
+    if (p.kind === 'og') {
+      p.col?.classList.remove('scrub');
+      if (!p.started) return;
+      useDeck.setState({ loupe: null });
+      clearFisheye();
+      // it rests where the finger lifted: that column opens, with the card in focus
+      if (!cancel && p.zone && p.h) useDeck.setState({ ogOpen: { zone: p.zone, h: p.h }, focus: null });
       return;
     }
     if (p.kind === 'swipe') {
@@ -408,6 +463,33 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
 }
 
 /**
+ * overlapping-columns: a free scrub over an overlapped group. Across, the finger picks the column whose strip it is over
+ * (strips measured when the press began, so nothing slides under the finger); down, the card in that column. The
+ * card shows large; nothing is selected.
+ */
+function ogScrubAt(p: Extract<Press, { kind: 'og' }>, x: number, y: number) {
+  const col = p.cols[columnAt(p.lefts, x)];
+  if (!col) return;
+  if (col !== p.col) {
+    p.col?.classList.remove('scrub');
+    col.classList.add('scrub');
+    p.col = col;
+  }
+  const colEl = col.querySelector<HTMLElement>('.dk-col');
+  if (!colEl || !col.querySelector('.dk-cslot')) return;
+  const el = cardAt(col, x, y);
+  if (!el) return;
+  fisheye(colEl, x, y);
+  const h = el.dataset.h!;
+  p.zone = col.dataset.z!;
+  if (h !== p.h) {
+    p.h = h;
+    vibrate();
+    useDeck.setState({ loupe: h });
+  }
+}
+
+/**
  * Telescoping: the layout holds still while the finger scrubs (moving it would slide cards under the finger and feel
  * jumpy), and when the finger lifts the row stays exactly as it was just before: the last card scrubbed stays in
  * focus, magnified with its neighbours, until a press outside the zone. Returns whether the focus was kept.
@@ -508,6 +590,8 @@ function startDrag(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   const st = useDeck.getState();
   const hs = dragSet(z, p.cur, st.sel, pileOpen(z), (id) => zoneById(v, id)?.cards.map((c) => c.h) ?? []);
   p.mode = 'drag';
+  // overlapping-columns: no telescoping while carrying cards from elsewhere
+  if (st.ogOpen && st.ogOpen.zone !== p.zone) useDeck.setState({ ogOpen: null });
   useDeck.setState({ drag: { hs, from: p.zone, x, y, hover: null }, loupe: null });
   document.body.classList.add('dk-dragging');
   vibrate();

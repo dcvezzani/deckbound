@@ -78,6 +78,8 @@ interface DeckUI {
   loupeBox: { top: number; width: number } | null;
   /** Telescoping focus: the last card scrubbed and where the finger lifted; the row stays magnified around it. */
   focus: { zone: string; h: string; x: number; y: number } | null;
+  /** overlapping-columns: the column an overlapped group rests open on (bigger cards) and the card in focus there. */
+  ogOpen: { zone: string; h: string } | null;
   /** While cards are selected: scrubbing paints the selection (on) or only telescopes and magnifies (off). */
   paint: boolean;
   sheet: DeckSheet | null;
@@ -102,6 +104,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
   loupe: null,
   loupeBox: null,
   focus: null,
+  ogOpen: null,
   paint: true,
   sheet: null,
   toasts: [],
@@ -126,6 +129,7 @@ export function resetDeckUI() {
     loupe: null,
     loupeBox: null,
     focus: null,
+    ogOpen: null,
     paint: true,
     sheet: null,
   });
@@ -159,6 +163,7 @@ type ZoneItem = Extract<AreaItem, { kind: 'zone' }>;
 type ZoneRun =
   | { kind: 'zone'; item: ZoneItem; at: number; newRow: boolean }
   | { kind: 'compact'; items: ZoneItem[]; at: number; newRow: boolean }
+  | { kind: 'overlap'; items: ZoneItem[]; at: number; newRow: boolean }
   | { kind: 'players'; item: Extract<AreaItem, { kind: 'players' }>; at: number; newRow: boolean };
 
 /**
@@ -175,11 +180,25 @@ export function zoneRuns(items: AreaItem[]): ZoneRun[] {
     }
     const newRow = !!it.zone.newRow;
     const prev = out[out.length - 1];
+    // overlapping-columns: two or more overlapping columns in a row form one overlapped group
+    const overlaps = (z: ZoneView) => !!z.overlap && z.layout === 'column';
+    if (overlaps(it.zone)) {
+      if (
+        !newRow &&
+        prev &&
+        (prev.kind === 'overlap' || (prev.kind === 'zone' && overlaps(prev.item.zone)))
+      ) {
+        if (prev.kind === 'overlap') prev.items.push(it);
+        else
+          out[out.length - 1] = { kind: 'overlap', items: [prev.item, it], at: prev.at, newRow: prev.newRow };
+      } else out.push({ kind: 'zone', item: it, at, newRow });
+      return;
+    }
     if (
       it.zone.compact &&
       !newRow &&
       prev &&
-      (prev.kind === 'compact' || (prev.kind === 'zone' && prev.item.zone.compact))
+      (prev.kind === 'compact' || (prev.kind === 'zone' && prev.item.zone.compact && !prev.item.zone.overlap))
     ) {
       if (prev.kind === 'compact') prev.items.push(it);
       else

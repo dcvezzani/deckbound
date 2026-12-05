@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSee, handZoneId, migrateState, slotOf, type TableState } from '@vct/shared';
+import { canSee, expandSetup, handZoneId, migrateState, recordSetup, slotOf, type TableState } from '@vct/shared';
 import { ALEX, SAM, KIM, hand, run, setup, zoneByName } from './helpers.js';
 
 const top = (s: TableState, zid: string, n = 1) => s.zones[zid].cards.slice(0, n);
@@ -258,5 +258,25 @@ describe('compact zones', () => {
         .filter((z) => z.name === 'P1')
         .some((z) => z.compact),
     ).toBe(false);
+  });
+});
+
+describe('overlapping-columns: the overlap setting', () => {
+  it('zoneAdd and zoneUpdate set and clear overlap on every copy; a recorded setup keeps it and expands it back', () => {
+    const { eng } = setup([SAM]);
+    let s = run(
+      eng.state,
+      { type: 'zoneAdd', name: 'P1', layout: 'column', perPlayer: true, overlap: true },
+      ALEX.playerId,
+    ).state;
+    const copies = () => Object.values(s.zones).filter((z) => z.name === 'P1');
+    expect(copies().every((z) => z.overlap)).toBe(true);
+    const c = recordSetup(s, { name: 'Overlap' });
+    expect(c.zones.find((z) => z.name === 'P1')).toMatchObject({ overlap: true });
+    const plan = expandSetup(c, { seats: [{ name: 'Alex' }, { name: 'Sam' }], deckSizes: { s1: 52 } });
+    if (!plan.ok) throw new Error(plan.message);
+    expect(plan.plan.zones.find((z) => z.key === c.zones.find((x) => x.name === "P1")!.key)).toMatchObject({ overlap: true });
+    s = run(s, { type: 'zoneUpdate', zone: copies()[0].id, overlap: false }, ALEX.playerId).state;
+    expect(copies().some((z) => z.overlap)).toBe(false);
   });
 });

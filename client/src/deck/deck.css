@@ -263,6 +263,46 @@
 .dk-zone.k-column .dk-col {
   min-width: var(--card-w);
 }
+/* overlapping-columns: columns across one row, each partly covering the one before it */
+.dk-overlap {
+  position: relative;
+  flex: 1 1 100%;
+  min-width: 0;
+  touch-action: none;
+}
+.dk-zone.dk-ocol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: -3px 0 6px -3px rgba(0, 0, 0, 0.5);
+  transition: left 0.15s;
+}
+.dk-ocol > .dk-zh {
+  height: 22px;
+  margin-bottom: 6px;
+  gap: 4px;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 8px 8px 0 0;
+  background: var(--felt);
+}
+.dk-ocol.hot {
+  outline: 2px solid var(--gold);
+  background: rgba(242, 193, 78, 0.15);
+}
+.dk-ocol.scrub {
+  z-index: 60 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-zone.dk-ocol {
+    transition: none;
+  }
+}
 /* a zone set to start a new row begins a new line */
 .dk-break {
   flex-basis: 100%;
@@ -403,7 +443,7 @@
   align-items: flex-start;
 }
 .dk-cslot {
-  height: calc(var(--card-w) * 0.42);
+  height: var(--cstep, calc(var(--card-w) * 0.42));
 }
 .dk-cslot:last-child {
   height: auto;

@@ -139,6 +139,7 @@ export class Viewer {
       width: z.width ?? defaultZoneWidth(z.layout),
       newRow: !!z.newRow,
       compact: !!z.compact,
+      overlap: !!z.overlap,
       ...(z.group ? { group: z.group } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
     };

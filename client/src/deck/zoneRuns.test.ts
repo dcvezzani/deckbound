@@ -27,4 +27,30 @@ describe('zone-rows-and-width: zone runs', () => {
     const run = runs[2];
     expect(run.kind === 'compact' && run.items.map((i) => i.zone.id)).toEqual(['p1', 'p2', 'p3']);
   });
+  it('overlapping-columns: overlapping columns in a row form one group; a new row splits it; a lone one stays plain', () => {
+    const col = (id: string, extra: Record<string, unknown> = {}) =>
+      zone(id, { layout: 'column', overlap: true, ...extra });
+    const runs = zoneRuns([
+      zone('stock'),
+      col('p1'),
+      col('p2'),
+      col('p3'),
+      col('p4', { newRow: true }),
+      col('p5'),
+      zone('c1', { compact: true }),
+      col('solo', { compact: true }),
+      zone('table'),
+    ]);
+    expect(runs.map((r) => [r.kind, r.newRow, r.at])).toEqual([
+      ['zone', false, 0],
+      ['overlap', false, 1],
+      ['overlap', true, 4],
+      ['zone', false, 6],
+      ['zone', false, 7],
+      ['zone', false, 8],
+    ]);
+    const [, a, b] = runs;
+    expect(a.kind === 'overlap' && a.items.map((i) => i.zone.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(b.kind === 'overlap' && b.items.map((i) => i.zone.id)).toEqual(['p4', 'p5']);
+  });
 });

@@ -67,6 +67,8 @@ export interface Zone {
   newRow?: boolean;
   /** compact-zones-by-player: small cards, only the room they need. */
   compact?: boolean;
+  /** overlapping-columns: a column that overlaps its overlapping neighbours, with bigger cards. */
+  overlap?: boolean;
 }
 
 export interface Seat {
@@ -284,6 +286,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     width: z.enum(WIDTHS).optional(),
     newRow: z.boolean().optional(),
     compact: z.boolean().optional(),
+    overlap: z.boolean().optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
     /** The area it is placed in; missing = the first area. */
@@ -303,6 +306,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     width: z.enum(WIDTHS).nullable().optional(),
     newRow: z.boolean().optional(),
     compact: z.boolean().optional(),
+    overlap: z.boolean().optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),

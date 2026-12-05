@@ -17,8 +17,15 @@ import { Sheet } from '../components/ui';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
-import { closePile, installGestures, lensMove, refreshFocus } from './gestures';
-import { pileDisplay, telescopeLayout, telescopeRole } from './handling';
+import { closePile, focusCard, installGestures, lensMove, refreshFocus } from './gestures';
+import {
+  cascadeHeight,
+  OVERLAP_OPEN,
+  openedStep,
+  pileDisplay,
+  telescopeLayout,
+  telescopeRole,
+} from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -281,6 +288,14 @@ export function DeckTable({ view }: { view: TableView }) {
                 <Fragment key={`run#${run.at}`}>
                   {brk}
                   <div className="dk-compact-run">{run.items.map((it, k) => box(it, run.at + k))}</div>
+                </Fragment>
+              );
+            // overlapping-columns: overlapping columns next to each other share a row, each partly covering the last
+            if (run.kind === 'overlap')
+              return (
+                <Fragment key={`og#${run.at}`}>
+                  {brk}
+                  <OverlapGroup view={view} items={run.items} editOf={editOf} />
                 </Fragment>
               );
             return (
@@ -816,6 +831,89 @@ function ZoneBox({
       </div>
       {body}
     </section>
+  );
+}
+
+/** overlapping-columns: the header strip above an overlapped group's cards. */
+const OG_HEAD = 28;
+
+/**
+ * overlapping-columns: column zones drawn across one row, each partly covering the one before it, so their cards can be
+ * bigger. After a free scrub the column it lifted on opens (bigger cards, a tighter cascade, about as tall as before)
+ * and stays open until a press outside the group. Every column is still its own zone and its own drop target.
+ */
+function OverlapGroup({
+  view,
+  items,
+  editOf,
+}: {
+  view: TableView;
+  items: Extract<AreaItem, { kind: 'zone' }>[];
+  editOf: (slot: string) => SlotEdit | null;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => setW(el.clientWidth);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const open = useDeck((s) => s.ogOpen);
+  const hover = useDeck((s) => s.drag?.hover ?? null);
+  const dragging = useDeck((s) => !!s.drag);
+  const idx = open ? items.findIndex((it) => it.zone.id === open.zone) : -1;
+  const cardW = typeof window !== 'undefined' && window.innerWidth >= 900 ? 80 : 64;
+  const openW = Math.round(cardW * OVERLAP_OPEN);
+  const lay = w ? telescopeLayout(items.length, w, idx >= 0 ? openW : cardW, idx >= 0 ? idx : null) : null;
+  const sizeOf = (i: number) => {
+    const n = items[i].zone.cards.length;
+    if (i !== idx) return { cw: cardW, step: cardW * 0.42, h: cascadeHeight(n, cardW) };
+    const step = openedStep(n, cardW, openW);
+    return { cw: openW, step, h: cascadeHeight(n, openW, step) };
+  };
+  const height = OG_HEAD + Math.max(...items.map((_, i) => sizeOf(i).h)) + 6;
+  // the open column's card stays in focus once it has its bigger size
+  useLayoutEffect(() => {
+    if (open && idx >= 0 && useDeck.getState().focus?.zone !== open.zone) focusCard(open.zone, open.h);
+  }, [open, idx, w]);
+  return (
+    <div className="dk-overlap" ref={ref} data-og="" style={{ height }} data-testid="overlap-group">
+      {items.map((it, i) => {
+        const z = it.zone;
+        const { cw, step } = sizeOf(i);
+        const edit = editOf(it.slot);
+        return (
+          <section
+            key={`${it.slot}#${i}`}
+            className={`dk-zone k-column dk-ocol${i === idx ? ' open' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+            style={
+              {
+                left: lay ? lay.left[i] : i * (cardW + 4),
+                zIndex: i + 1,
+                width: Math.max(cw, lay ? lay.strip[i] : 0),
+                ['--card-w' as string]: `${cw}px`,
+                ['--cstep' as string]: `${step}px`,
+              } as CSSProperties
+            }
+            data-z={z.id}
+            data-t={`zone:${z.id}`}
+            aria-label={z.name}
+          >
+            <div className="dk-zh">
+              <b>{z.name}</b>
+              <span>{z.cards.length}</span>
+              {!dragging && <Watchers view={view} zone={z.id} />}
+              {edit && <EditControls zone={z} edit={edit} />}
+            </div>
+            <ColumnView view={view} zone={z} />
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1537,6 +1635,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [layout, setLayout] = useState<ZoneLayout>('spread');
   const [perPlayer, setPerPlayer] = useState(false);
   const [compact, setCompact] = useState(false);
+  const [overlap, setOverlap] = useState(false);
   const [copies, setCopies] = useState('viewed');
   const [added, setAdded] = useState('');
   return (
@@ -1551,6 +1650,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             layout,
             area: areaId,
             ...(compact ? { compact: true } : {}),
+            ...(overlap && layout === 'column' ? { overlap: true } : {}),
             ...(perPlayer ? { perPlayer: true, copies } : {}),
           });
           // the sheet stays open with its entries, so similar zones can be added one after another
@@ -1583,6 +1683,12 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact
           (small cards, only the room they need)
         </label>
+        {layout === 'column' && (
+          <label className="row small-text" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} /> Overlap
+            with neighbouring columns (bigger cards)
+          </label>
+        )}
         <p className="small-text" role="status" data-testid="zone-added">
           {added}
         </p>
@@ -1677,6 +1783,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
   const [newRow, setNewRow] = useState(!!z?.newRow);
   const [width, setWidth] = useState(z?.width ?? 'fit');
   const [compact, setCompact] = useState(!!z?.compact);
+  const [overlap, setOverlap] = useState(!!z?.overlap);
   if (!z) return null;
   return (
     <Sheet title={`Edit ${z.name}`} onClose={onClose}>
@@ -1692,6 +1799,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
               newRow,
               width,
               compact,
+              overlap: overlap && layout === 'column',
             })
           )
             onClose();
@@ -1721,6 +1829,12 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
           <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact
           (small cards, only the room they need)
         </label>
+        {layout === 'column' && (
+          <label className="row small-text" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} /> Overlap
+            with neighbouring columns (bigger cards)
+          </label>
+        )}
         <div className="actions">
           <button type="button" onClick={onClose}>
             Cancel

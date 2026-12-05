@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { columnScrubs, displayToPileIndex, dragSet, fisheyeScale, pileDisplay } from './handling';
+import {
+  cascadeHeight,
+  columnAt,
+  columnScrubs,
+  displayToPileIndex,
+  dragSet,
+  fisheyeScale,
+  openedStep,
+  pileDisplay,
+} from './handling';
 
 const zone = (layout: 'pile' | 'column' | 'spread', hs: string[], id = 'z') => ({
   id,
@@ -183,5 +192,26 @@ describe('columnScrubs', () => {
     expect(columnScrubs(4, 8)).toBe(false);
     expect(columnScrubs(6, 6)).toBe(false);
     expect(columnScrubs(8, 0)).toBe(false);
+  });
+});
+
+describe('overlapping-columns', () => {
+  it('an opened column tightens its cascade to keep its height, down to a floor', () => {
+    // 8 cards at 64 px: rest height = 7 * 26.88 + 89.6
+    const rest = cascadeHeight(8, 64);
+    const step = openedStep(8, 64, 90);
+    expect(cascadeHeight(8, 90, step)).toBeCloseTo(rest, 5);
+    expect(step).toBeLessThan(90 * 0.42);
+    // two cards: the floor stops it (the column grows a little)
+    expect(openedStep(2, 64, 90)).toBeCloseTo(90 * 0.22, 5);
+    // one card: nothing to tighten
+    expect(openedStep(1, 64, 90)).toBeCloseTo(90 * 0.42, 5);
+  });
+  it('picks the column whose strip holds the point', () => {
+    const lefts = [0, 45, 90, 135];
+    expect(columnAt(lefts, -5)).toBe(0);
+    expect(columnAt(lefts, 44)).toBe(0);
+    expect(columnAt(lefts, 45)).toBe(1);
+    expect(columnAt(lefts, 400)).toBe(3);
   });
 });

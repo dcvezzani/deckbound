@@ -1009,6 +1009,198 @@ test('zone rows and width on a phone: seven compact columns share one line; Star
   await ctx.close();
 });
 
+test('overlapped columns on a phone: seven bigger columns share one line; a new row splits them; drops on a strip, a header and below the cards land in that column', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Overlap rows', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('Overlap with neighbouring columns').click();
+  for (const n of ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  const names = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
+  const box = async (name: string) => (await dave.getByRole('region', { name, exact: true }).boundingBox())!;
+  await dave.getByTestId('overlap-group').scrollIntoViewIfNeeded();
+  const board = (await dave.locator('.dk-zones').boundingBox())!;
+
+  // one line, each column partly covering the one before, every column keeping a strip for its corner index
+  const cols = await Promise.all(names.map(box));
+  for (const c of cols) expect(Math.abs(c.y - cols[0].y)).toBeLessThan(2);
+  for (let i = 1; i < 7; i++) {
+    expect(cols[i].x - cols[i - 1].x).toBeGreaterThan(20);
+    expect(cols[i].x).toBeLessThan(cols[i - 1].x + cols[i - 1].width);
+  }
+  expect(cols[6].x + cols[6].width).toBeLessThanOrEqual(board.x + board.width + 0.5);
+
+  // drops on P3's visible strip, on its header and below its cards each land at the end of P3
+  await deal(dave, 8, { justMe: true });
+  await expect(hand(dave)).toHaveCount(8);
+  const p3 = dave.getByTestId('row-P3').locator('[data-h]');
+  const strip = async (i = 2) => {
+    // at the top of the board, clear of the edge that scrolls it while carrying cards
+    await dave.getByTestId('overlap-group').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    const [a, b] = await Promise.all([box(names[i]), box(names[i + 1])]);
+    return { x: (a.x + b.x) / 2, top: a.y, bottom: a.y + a.height };
+  };
+  // a taller P6 leaves room below P3's cards
+  for (let i = 0; i < 4; i++) {
+    const s6 = await strip(5);
+    await drag(dave, hand(dave).first(), { x: s6.x, y: s6.top + 50 });
+    await expect(dave.getByTestId('row-P6').locator('[data-h]')).toHaveCount(i + 1);
+  }
+  let s3 = await strip();
+  await drag(dave, hand(dave).first(), { x: s3.x, y: s3.top + 50 });
+  await expect(p3).toHaveCount(1);
+  s3 = await strip();
+  const second = await hand(dave).first().getAttribute('aria-label');
+  await drag(dave, hand(dave).first(), { x: s3.x, y: s3.top + 10 });
+  await expect(p3).toHaveCount(2);
+  await expect(p3.last()).toHaveAttribute('aria-label', second!);
+  s3 = await strip();
+  const third = await hand(dave).first().getAttribute('aria-label');
+  const last = (await p3.last().boundingBox())!;
+  expect(s3.bottom - (last.y + last.height)).toBeGreaterThan(30);
+  await drag(dave, hand(dave).first(), { x: s3.x, y: last.y + last.height + 15 });
+  await expect(p3).toHaveCount(3);
+  await expect(p3.last()).toHaveAttribute('aria-label', third!);
+  // bigger than compact cards
+  expect((await p3.first().boundingBox())!.width).toBeGreaterThanOrEqual(63);
+
+  // P4 set to start a new row: P1 to P3 stay, P4 to P7 form a second group on the next line
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: 'Edit P4' }).click();
+  await dave.getByText('Start a new row').click();
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await expect(dave.getByTestId('overlap-group')).toHaveCount(2);
+  await expect(async () => {
+    const [b3, b4, b7] = await Promise.all(['P3', 'P4', 'P7'].map(box));
+    expect(b4.y).toBeGreaterThan(b3.y + b3.height - 1);
+    expect(Math.abs(b7.y - b4.y)).toBeLessThan(2);
+  }).toPass();
+  await ctx.close();
+});
+
+test('scrubbing overlapped columns: a header press looks around freely; it rests open on the card lifted on; paint from there; a sideways pull drags a run', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Overlap scrub', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('Overlap with neighbouring columns').click();
+  const names = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
+  for (const n of names) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  // the group first, so it sits near the top of the board
+  for (const n of names)
+    for (let i = 0; i < 3; i++) await dave.getByRole('button', { name: `Move ${n} earlier` }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  const group = dave.getByTestId('overlap-group');
+  const box = async (name: string) => (await dave.getByRole('region', { name, exact: true }).boundingBox())!;
+  const stripX = async (i: number) => {
+    const [a, b] = await Promise.all([box(names[i]), box(names[i + 1])]);
+    return (a.x + b.x) / 2;
+  };
+  await deal(dave, 9, { justMe: true });
+  await expect(hand(dave)).toHaveCount(9);
+  const p5 = dave.getByTestId('row-P5').locator('[data-h]');
+  for (let i = 0; i < 6; i++) {
+    const top = (await box('P5')).y;
+    await drag(dave, hand(dave).first(), { x: await stripX(4), y: top + 40 });
+    await expect(p5).toHaveCount(i + 1);
+  }
+  for (let i = 0; i < 2; i++) {
+    const top = (await box('P6')).y;
+    await drag(dave, hand(dave).first(), { x: await stripX(5), y: top + 40 });
+  }
+  await expect(dave.getByTestId('row-P6').locator('[data-h]')).toHaveCount(2);
+  const labels = await p5.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const restHeight = (await group.boundingBox())!.height;
+
+  // press P1's header, slide across to P5, down to its third card, across to P6 and back: the loupe follows, nothing is selected
+  const g = (await group.boundingBox())!;
+  const head = g.y + 11;
+  const x1 = await stripX(0);
+  const x5 = await stripX(4);
+  const x6 = await stripX(5);
+  const slot3 = (await dave.getByRole('region', { name: 'P5' }).locator('.dk-cslot').nth(2).boundingBox())!;
+  const y3 = slot3.y + slot3.height / 2;
+  const loupe = dave.getByTestId('loupe');
+  const cdp = await touchPath(
+    dave,
+    [
+      ...line({ x: x1, y: head }, { x: x5, y: head }, 10),
+      ...line({ x: x5, y: head }, { x: x5, y: y3 }, 8).slice(1),
+      ...line({ x: x5, y: y3 }, { x: x6, y: y3 }, 4).slice(1),
+    ],
+    { release: false },
+  );
+  await expect(loupe).toBeVisible();
+  await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+  for (const pt of line({ x: x6, y: y3 }, { x: x5, y: y3 }, 4).slice(1)) {
+    await dave.waitForTimeout(20);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt] });
+  }
+  await dave.waitForTimeout(20);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  // it rests open on P5's third card, about as tall as before
+  const p5Col = dave.getByRole('region', { name: 'P5' });
+  await expect(p5Col).toHaveClass(/\bopen\b/);
+  await expect(loupe).toHaveCount(0);
+  await expect(p5Col.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', labels[2]!);
+  expect(Math.abs((await group.boundingBox())!.height - restHeight)).toBeLessThan(6);
+  expect((await p5.first().boundingBox())!.width).toBeGreaterThan(80);
+  await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+
+  // tap the third card, then paint down across the next two: three selected
+  const sl = async (i: number) => (await p5Col.locator('.dk-cslot').nth(i).boundingBox())!;
+  const s2 = await sl(2);
+  await dave.touchscreen.tap(s2.x + 20, s2.y + 6);
+  const count = dave.getByTestId('selection-count');
+  await expect(count).toHaveText('1 selected');
+  await expect(p5Col).toHaveClass(/\bopen\b/);
+  const [a, b] = [await sl(2), await sl(4)];
+  await touchPath(dave, line({ x: a.x + 20, y: a.y + 6 }, { x: a.x + 22, y: b.y + 6 }, 10));
+  await expect(count).toHaveText('3 selected');
+  await dave.getByRole('button', { name: 'Clear' }).click();
+  await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+  // a press outside the group closes P5
+  await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await group.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+
+  // press its second card and pull it sideways onto the hand: it
+  // and the four cards on top of it go
+  await expect(p5Col).not.toHaveClass(/\bopen\b/);
+  await dave.waitForTimeout(300); // the columns slide back
+  const c1 = (await p5Col.locator('.dk-cslot').nth(1).boundingBox())!;
+  const from = { x: c1.x + 12, y: c1.y + 6 };
+  const hb = (await dave.getByRole('region', { name: 'Your hand' }).boundingBox())!;
+  await touchPath(dave, [
+    from,
+    ...line(from, { x: from.x - 90, y: from.y + 6 }, 8).slice(1),
+    ...line({ x: from.x - 90, y: from.y + 6 }, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }, 10),
+  ]);
+  await expect(p5).toHaveCount(1);
+  await expect(hand(dave)).toHaveCount(6);
+  await expect(hand(dave).last()).toHaveAttribute('aria-label', labels[5]!);
+  await ctx.close();
+});
+
 test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({
   browser,
 }) => {

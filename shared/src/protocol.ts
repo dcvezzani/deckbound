@@ -58,6 +58,8 @@ export interface ZoneView {
   newRow: boolean;
   /** compact-zones-by-player: small cards. */
   compact: boolean;
+  /** overlapping-columns: overlaps its overlapping neighbouring columns. */
+  overlap: boolean;
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   cards: CardView[];
