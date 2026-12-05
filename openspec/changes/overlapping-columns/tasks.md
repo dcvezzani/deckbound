@@ -11,10 +11,10 @@
 
 ## 3. Gestures
 
-- [ ] 3.1 Header strip scrub (gestures.ts): sideways slide telescopes the group, rest on lift, a press outside clears; card presses keep the column gestures
+- [ ] 3.1 Free scrub (gestures.ts): a press on a header or the group's space without a card scrubs both ways until lift (x picks the column, y the card; look only, never paints); rest on lift on the column and card; a press outside clears; card presses keep the column gestures (painting from the rest works as in any column)
 
 ## 4. Tests
 
 - [ ] 4.1 e2e (phone): seven overlap columns on one line with corner indexes visible; P4 new row splits the group; drop on P3's visible strip lands in P3
-- [ ] 4.2 e2e (phone): slide along the headers and lift over P5: P5 open and about as tall; slide down its cards: loupe follows; pull the second card sideways: the run moves
+- [ ] 4.2 e2e (phone): press a header, slide across to P5, down its cards and across to P6: the loupe follows and the selection is unchanged; lift over P5's third card: P5 stays open and about as tall with that card magnified; tap a card and paint down two more: three selected; pull the second card of a column sideways: the run moves
 - [ ] 4.3 Run `npm test` and `npx playwright test --trace off`

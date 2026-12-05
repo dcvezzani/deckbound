@@ -1,15 +1,19 @@
 ## ADDED Requirements
 
 ### Requirement: Scrubbing overlapped columns
-Sliding sideways along an overlapped group's headers SHALL telescope its columns: the column under the finger opens wide with bigger cards while its neighbours make room. An opened column SHALL tighten its cascade so its height stays about the same, never so tight that a card's corner index is hidden. On lift the group SHALL rest on that column until a press outside the group. The cards SHALL keep the usual column gestures.
+A press on an overlapped group's header or on its space without a card SHALL scrub freely in both directions until lift, only looking: across, the column under the finger opens wide with bigger cards; down, its cards magnify and the loupe shows the card under the finger. An opened column SHALL tighten its cascade to keep about its height. On lift the group SHALL rest as it was; a press on a card SHALL keep the usual column gestures.
 
-#### Scenario: Open a column from the headers
-- **WHEN** a player slides along the headers of seven overlapping columns and lifts over P5
-- **THEN** P5 stays open with bigger cards, about as tall as before, and its neighbours make room
+#### Scenario: Look around freely
+- **WHEN** a player presses the headers of seven overlapping columns, slides across to P5, then down its cards and back across to P6
+- **THEN** the column under the finger opens, the loupe follows the card under the finger, and no selection changes
 
-#### Scenario: Look through an opened column
-- **WHEN** a player slides down the cards of an opened column
-- **THEN** the loupe shows each card under the finger, as when scrubbing any column
+#### Scenario: Rest where the finger lifted
+- **WHEN** a player scrubbing freely lifts over the third card of P5
+- **THEN** P5 stays open, about as tall as before, with its third card and neighbours still magnified, until a press outside the group
+
+#### Scenario: Paint in the resting column
+- **WHEN** a player taps a card of the resting P5, then presses that card and slides down across the next two
+- **THEN** three cards of P5 are selected, as when painting in any column
 
 #### Scenario: Drag a run out of an overlapped column
 - **WHEN** a player presses the second card of an overlapped column and pulls it sideways onto another zone
