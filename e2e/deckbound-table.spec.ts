@@ -1161,6 +1161,32 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
       dave.getByRole('region', { name: n }).evaluate((el) => Number(getComputedStyle(el).zIndex));
     expect(await z('P5')).toBeGreaterThan(await z('P4'));
     expect(await z('P5')).toBeGreaterThan(await z('P6'));
+    // to its right each column sits below the one to its left, as in a spread
+    expect(await z('P6')).toBeGreaterThan(await z('P7'));
+    expect(await z('P4')).toBeGreaterThan(await z('P3'));
+    // and it stays magnified around its top card
+    expect(
+      Number(
+        await p5c
+          .locator('.dk-cslot.focus [data-h]')
+          .evaluate((el) => (el as HTMLElement).style.scale || '1'),
+      ),
+    ).toBeGreaterThan(1.1);
+  }
+
+  // down into P6's cards and back up, lifting over its header: P6 rests on top on its top card
+  {
+    const g1 = (await group.boundingBox())!;
+    const x4 = await stripX(5);
+    const deep = g1.y + 70;
+    await touchPath(dave, [
+      ...line({ x: x4, y: g1.y + 11 }, { x: x4 + 2, y: deep }, 8),
+      ...line({ x: x4 + 2, y: deep }, { x: x4, y: g1.y + 14 }, 8).slice(1),
+    ]);
+    const p4c = dave.getByRole('region', { name: 'P6' });
+    await expect(p4c).toHaveClass(/\bfront\b/);
+    const p4top = await dave.getByTestId('row-P6').locator('[data-h]').last().getAttribute('aria-label');
+    await expect(p4c.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', p4top!);
   }
 
   // press P1's header and slide along the headers to P5: P5 is picked, raised above its neighbours and magnified around its top card
@@ -1195,6 +1221,12 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   await expect(loupe).toHaveCount(0);
   const focused = p5Col.locator('.dk-cslot.focus [data-h]');
   await expect(focused).toHaveAttribute('aria-label', labels[2]!);
+  // every card of the column stays below the header strip
+  {
+    const hb = (await dave.getByTestId('ohead-P5').boundingBox())!;
+    for (const c of await p5.all())
+      expect((await c.boundingBox())!.y).toBeGreaterThanOrEqual(hb.y + hb.height);
+  }
   expect(Number(await focused.evaluate((el) => (el as HTMLElement).style.scale || '1'))).toBeGreaterThan(1.1);
   expect(Math.abs((await group.boundingBox())!.height - restHeight)).toBeLessThan(1);
   for (const n of names) {

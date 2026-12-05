@@ -11,6 +11,14 @@ A press on an overlapped group's headers or empty space SHALL scrub until lift, 
 - **WHEN** a player slides along the headers to P5 and lifts there
 - **THEN** P5 rests on top of both neighbours with its top card magnified, as a spread rests on the card lifted on
 
+#### Scenario: Lift over the headers after scrubbing cards
+- **WHEN** a player slides down P6's cards, back up and lifts over P6's header
+- **THEN** P6 rests on top on its top card, as after a lift on the headers
+
+#### Scenario: Columns to the right sit lower
+- **WHEN** P5 rests in front
+- **THEN** P4 sits above P3 and so on leftwards, and P6 sits above P7, each column to the right below the one to its left, as cards around a spread's card in focus
+
 #### Scenario: Scrub down the picked column
 - **WHEN** the player then slides down P5's cards to its third card
 - **THEN** P5 stays in front of its neighbours, its cards magnify around the finger and the loupe follows, as in any column scrub

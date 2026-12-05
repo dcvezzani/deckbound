@@ -876,9 +876,13 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
     >
       {/* (columns appear once the group is measured, so they never slide in from a guessed place) */}
       {lay &&
-        items.map((it, i) => {
+        items.map((it, i, all) => {
           const z = it.zone;
           const up = front === z.id || (!front && focus === z.id);
+          // as a spread around the card in focus: the column in front on top, those to its left each above the one
+          // before, those to its right each below the one before
+          const f = all.findIndex((x) => x.zone.id === (front ?? focus));
+          const zIndex = f < 0 || i < f ? i + 1 : i === f ? 50 : 50 - (i - f);
           return (
             <Fragment key={`${it.slot}#${i}`}>
               <div
@@ -896,7 +900,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
                 style={
                   {
                     left: lay.left[i],
-                    zIndex: i + 1,
+                    zIndex,
                     width: cardW,
                     ['--card-w' as string]: `${cardW}px`,
                   } as CSSProperties

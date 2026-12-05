@@ -28,3 +28,4 @@
 - [More layout code in DeckTable] -> isolated in one group component and the pure `telescopeLayout` / cascade-step helpers, unit tested.
 
 - **Scrolling and editing (after first use on a phone).** The group's empty space allows vertical panning (`touch-action: pan-y`): a vertical start there scrolls the board, a sideways start begins the free scrub, and the header strip (`touch-action: none`) scrubs whichever way it starts. While the area is edited, the group draws as ordinary columns so the edit buttons fit.
+- **Stacking around the column in front (after phone use).** With a column in front (scrubbed, picked or resting), columns to its left keep increasing z-order and columns to its right decrease away from it, as cards around a spread's card in focus. Magnified column cards grow from their top-left corner, so they stay below the header strip. A lift over the header strip rests the column on its top card whatever the scrub did before.

@@ -301,18 +301,24 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (p.kind === 'og') {
       if (!p.started) return;
       useDeck.setState({ loupe: null, ogPick: null, ogFront: null });
-      // lifted down a column: it rests in front on that card, magnified, as a column scrub does
-      const colEl =
-        p.mode === 'col' && p.zone ? ogCol(p, p.zone)?.querySelector<HTMLElement>('.dk-col') : null;
-      if (!cancel && colEl && p.h && fishZone === colEl) {
-        const r = colEl.getBoundingClientRect();
-        useDeck.setState({ focus: { zone: p.zone!, h: p.h, x: e.clientX - r.left, y: e.clientY - r.top } });
-      } else {
+      if (cancel || !p.zone) {
         clearFisheye();
-        // lifted on the headers: the picked column rests on top of both neighbours on its top card, as a spread rests
-        // on the card lifted on
-        if (!cancel && p.mode === 'pick' && p.zone && p.h) focusCard(p.zone, p.h);
+        return;
       }
+      const col = ogCol(p, p.zone);
+      const colEl = col?.querySelector<HTMLElement>('.dk-col');
+      if (p.mode === 'col' && e.clientY >= p.cardsTop && colEl && p.h && fishZone === colEl) {
+        // lifted down a column: it rests in front on that card, magnified, as a column scrub does
+        const r = colEl.getBoundingClientRect();
+        useDeck.setState({ focus: { zone: p.zone, h: p.h, x: e.clientX - r.left, y: e.clientY - r.top } });
+        return;
+      }
+      // lifted over the headers (however the scrub went before): the column rests on top of both neighbours on its
+      // top card, as a spread rests on the card lifted on
+      clearFisheye();
+      const cards = col?.querySelectorAll<HTMLElement>('[data-h]');
+      const top = cards?.[cards.length - 1]?.dataset.h;
+      if (top) focusCard(p.zone, top);
       return;
     }
     if (p.kind === 'swipe') {

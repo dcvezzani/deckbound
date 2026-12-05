@@ -315,8 +315,9 @@
   background: transparent;
 }
 /* the column scrubbed down its cards (or resting after a scrub) comes to the front, so its magnified cards show */
-.dk-zone.dk-ocol.front {
-  z-index: 50 !important;
+/* magnified cards grow down and right from their corner, so they always stay below the header strip */
+.dk-ocol .dk-cslot > .card {
+  transform-origin: 0 0;
 }
 .dk-ocol.hot {
   outline: 2px solid var(--gold);
