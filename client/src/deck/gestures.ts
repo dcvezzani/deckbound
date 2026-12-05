@@ -74,7 +74,7 @@ type Press =
       x0: number;
       y0: number;
       started: boolean;
-      /** pick: along the headers, choosing a column (it rises above its neighbours, magnified); col: down one column's cards */
+      /** pick: along the headers, choosing a column (it rises above its neighbours, not magnified); col: down one column's cards */
       mode: 'pick' | 'col';
       /** where the current column was picked or entered */
       ax: number;
@@ -138,6 +138,10 @@ export function installGestures(hooks: GestureHooks): () => void {
       useDeck.setState({ focus: null });
       clearFisheye();
     }
+    // overlapping-columns: a column left on top after a scrub of its group stays there until a press outside it
+    const front = useDeck.getState().ogFront;
+    if (front && !t.closest(`[data-z="${CSS.escape(front)}"], .dk-selbar`))
+      useDeck.setState({ ogFront: null });
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {
       const seat = chip.dataset.chip!;
@@ -313,12 +317,10 @@ export function installGestures(hooks: GestureHooks): () => void {
         useDeck.setState({ focus: { zone: p.zone, h: p.h, x: e.clientX - r.left, y: e.clientY - r.top } });
         return;
       }
-      // lifted over the headers (however the scrub went before): the column rests on top of both neighbours on its
-      // top card, as a spread rests on the card lifted on
+      // lifted over the headers or empty space (however the scrub went before): the column stays on top of both
+      // neighbours, not magnified (magnifying is for scrubbing cards), until a press outside it
       clearFisheye();
-      const cards = col?.querySelectorAll<HTMLElement>('[data-h]');
-      const top = cards?.[cards.length - 1]?.dataset.h;
-      if (top) focusCard(p.zone, top);
+      useDeck.setState({ ogFront: p.zone, focus: null });
       return;
     }
     if (p.kind === 'swipe') {
@@ -523,10 +525,9 @@ function ogScrubAt(p: Extract<Press, { kind: 'og' }>, x: number, y: number) {
       const top = cards[cards.length - 1]?.dataset.h ?? null;
       p.h = top;
       vibrate();
-      // the picked column rises above its neighbours, magnified around its top card (as it rests on lift)
+      // the picked column rises above its neighbours; its cards magnify only once they are scrubbed
       clearFisheye();
       useDeck.setState({ ogPick: zone, ogFront: zone, loupe: top });
-      if (top) focusCard(zone, top, false);
       return;
     }
     if (y > p.cardsTop && Math.abs(y - p.ay) > COLUMN_LINE && columnScrubs(x - p.ax, y - p.ay)) {
@@ -569,9 +570,9 @@ function focusOnLift(p: Extract<Press, { kind: 'card' }>, x: number, y: number):
 /**
  * Rests a row or column on one card, as if a scrub had lifted on it: used by full view, so the table shows the card
  * full view shows (and full view, opened from the zone, starts on the card in focus). Not free zones, and not a closed
- * pile (it has no row). With `rest` false it only magnifies (an overlapped group's column picked along its headers).
+ * pile (it has no row).
  */
-export function focusCard(zoneId: string, h: string, rest = true) {
+export function focusCard(zoneId: string, h: string) {
   if (typeof CSS === 'undefined' || !CSS.escape) return; // (no layout to rest outside a browser)
   const sel = CSS.escape(zoneId);
   const row =
@@ -586,7 +587,7 @@ export function focusCard(zoneId: string, h: string, rest = true) {
   const vertical = slot.classList.contains('dk-cslot');
   const x = vertical ? r.width / 2 : sr.left - r.left + Math.min(sr.width, card.offsetWidth) / 2;
   const y = vertical ? sr.top - r.top + Math.min(sr.height, card.offsetHeight) / 2 : r.height / 2;
-  if (rest) useDeck.setState({ focus: { zone: zoneId, h, x, y } });
+  useDeck.setState({ focus: { zone: zoneId, h, x, y } });
   fisheye(row, r.left + x, r.top + y);
 }
 

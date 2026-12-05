@@ -1147,7 +1147,7 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
 
   // (centred from here on: the top of the board sits under the area tabs)
   await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  // slide along the headers to P5 and lift: P5 rests on top of both neighbours on its top card
+  // slide along the headers to P5 and lift: P5 stays on top of both neighbours, not magnified
   {
     const g0 = (await group.boundingBox())!;
     await touchPath(
@@ -1156,7 +1156,7 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
     );
     const p5c = dave.getByRole('region', { name: 'P5' });
     await expect(p5c).toHaveClass(/\bfront\b/);
-    await expect(p5c.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', labels[5]!);
+    await expect(p5c.locator('.dk-cslot.focus')).toHaveCount(0);
     const z = (n: string) =>
       dave.getByRole('region', { name: n }).evaluate((el) => Number(getComputedStyle(el).zIndex));
     expect(await z('P5')).toBeGreaterThan(await z('P4'));
@@ -1164,17 +1164,11 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
     // to its right each column sits below the one to its left, as in a spread
     expect(await z('P6')).toBeGreaterThan(await z('P7'));
     expect(await z('P4')).toBeGreaterThan(await z('P3'));
-    // and it stays magnified around its top card
-    expect(
-      Number(
-        await p5c
-          .locator('.dk-cslot.focus [data-h]')
-          .evaluate((el) => (el as HTMLElement).style.scale || '1'),
-      ),
-    ).toBeGreaterThan(1.1);
+    // and nothing is magnified
+    expect(await p5.evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.scale).length)).toBe(0);
   }
 
-  // down into P6's cards and back up, lifting over its header: P6 rests on top on its top card
+  // down into P6's cards and back up, lifting over its header: P6 stays on top, no longer magnified
   {
     const g1 = (await group.boundingBox())!;
     const x4 = await stripX(5);
@@ -1185,11 +1179,17 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
     ]);
     const p4c = dave.getByRole('region', { name: 'P6' });
     await expect(p4c).toHaveClass(/\bfront\b/);
-    const p4top = await dave.getByTestId('row-P6').locator('[data-h]').last().getAttribute('aria-label');
-    await expect(p4c.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', p4top!);
+    await expect(p4c.locator('.dk-cslot.focus')).toHaveCount(0);
+    expect(
+      await dave
+        .getByTestId('row-P6')
+        .locator('[data-h]')
+        .evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.scale).length),
+    ).toBe(0);
+    await expect(dave.getByRole('region', { name: 'P5' })).not.toHaveClass(/\bfront\b/);
   }
 
-  // press P1's header and slide along the headers to P5: P5 is picked, raised above its neighbours and magnified around its top card
+  // press P1's header and slide along the headers to P5: P5 is picked and raised above its neighbours, its cards not magnified
   const g = (await group.boundingBox())!;
   const head = g.y + 11;
   const x1 = await stripX(0);
@@ -1202,9 +1202,7 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   await expect(dave.getByTestId('ohead-P5')).toHaveClass(/\bpick\b/);
   await expect(loupe).toBeVisible();
   await expect(p5Col).toHaveClass(/\bfront\b/);
-  expect(Number(await p5.last().evaluate((el) => (el as HTMLElement).style.scale || '1'))).toBeGreaterThan(
-    1.1,
-  );
+  expect(await p5.evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.scale).length)).toBe(0);
   // then down its cards to the third: an ordinary column scrub, with P5 in front of its neighbours
   for (const pt of line({ x: x5, y: head }, { x: x5 + 2, y: y3 }, 8).slice(1)) {
     await dave.waitForTimeout(20);
