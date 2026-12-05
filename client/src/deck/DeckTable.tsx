@@ -291,6 +291,14 @@ export function DeckTable({ view }: { view: TableView }) {
                 </Fragment>
               );
             // overlapping-columns: overlapping columns next to each other share a row, each partly covering the last
+            // (while editing they draw as ordinary columns, so their edit buttons fit)
+            if (run.kind === 'overlap' && editing)
+              return (
+                <Fragment key={`og#${run.at}`}>
+                  {brk}
+                  {run.items.map((it, k) => box(it, run.at + k))}
+                </Fragment>
+              );
             if (run.kind === 'overlap')
               return (
                 <Fragment key={`og#${run.at}`}>
@@ -882,37 +890,39 @@ function OverlapGroup({
   }, [open, idx, w]);
   return (
     <div className="dk-overlap" ref={ref} data-og="" style={{ height }} data-testid="overlap-group">
-      {items.map((it, i) => {
-        const z = it.zone;
-        const { cw, step } = sizeOf(i);
-        const edit = editOf(it.slot);
-        return (
-          <section
-            key={`${it.slot}#${i}`}
-            className={`dk-zone k-column dk-ocol${i === idx ? ' open' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
-            style={
-              {
-                left: lay ? lay.left[i] : i * (cardW + 4),
-                zIndex: i + 1,
-                width: Math.max(cw, lay ? lay.strip[i] : 0),
-                ['--card-w' as string]: `${cw}px`,
-                ['--cstep' as string]: `${step}px`,
-              } as CSSProperties
-            }
-            data-z={z.id}
-            data-t={`zone:${z.id}`}
-            aria-label={z.name}
-          >
-            <div className="dk-zh">
-              <b>{z.name}</b>
-              <span>{z.cards.length}</span>
-              {!dragging && <Watchers view={view} zone={z.id} />}
-              {edit && <EditControls zone={z} edit={edit} />}
-            </div>
-            <ColumnView view={view} zone={z} />
-          </section>
-        );
-      })}
+      {/* (columns appear once the group is measured, so they never slide in from a guessed place) */}
+      {lay &&
+        items.map((it, i) => {
+          const z = it.zone;
+          const { cw, step } = sizeOf(i);
+          const edit = editOf(it.slot);
+          return (
+            <section
+              key={`${it.slot}#${i}`}
+              className={`dk-zone k-column dk-ocol${i === idx ? ' open' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+              style={
+                {
+                  left: lay.left[i],
+                  zIndex: i + 1,
+                  width: Math.max(cw, lay.strip[i]),
+                  ['--card-w' as string]: `${cw}px`,
+                  ['--cstep' as string]: `${step}px`,
+                } as CSSProperties
+              }
+              data-z={z.id}
+              data-t={`zone:${z.id}`}
+              aria-label={z.name}
+            >
+              <div className="dk-zh">
+                <b>{z.name}</b>
+                <span>{z.cards.length}</span>
+                {!dragging && <Watchers view={view} zone={z.id} />}
+                {edit && <EditControls zone={z} edit={edit} />}
+              </div>
+              <ColumnView view={view} zone={z} />
+            </section>
+          );
+        })}
     </div>
   );
 }

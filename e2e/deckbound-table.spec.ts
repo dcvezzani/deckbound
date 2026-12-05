@@ -1075,6 +1075,9 @@ test('overlapped columns on a phone: seven bigger columns share one line; a new 
 
   // P4 set to start a new row: P1 to P3 stay, P4 to P7 form a second group on the next line
   await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  // while editing, overlapped columns draw as ordinary columns so their edit buttons fit
+  await expect(dave.getByTestId('overlap-group')).toHaveCount(0);
+  await expect(dave.getByRole('button', { name: 'Move P4 later' })).toBeVisible();
   await dave.getByRole('button', { name: 'Edit P4' }).click();
   await dave.getByText('Start a new row').click();
   await dave.getByRole('button', { name: 'Save' }).click();
@@ -1130,6 +1133,16 @@ test('scrubbing overlapped columns: a header press looks around freely; it rests
   await expect(dave.getByTestId('row-P6').locator('[data-h]')).toHaveCount(2);
   const labels = await p5.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   const restHeight = (await group.boundingBox())!.height;
+
+  // a vertical swipe on the group's empty space scrolls the board instead of scrubbing
+  await group.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const gb = (await group.boundingBox())!;
+  const top0 = await dave.locator('.dk-board').evaluate((el) => el.scrollTop);
+  const sx = await stripX(0);
+  await touchPath(dave, line({ x: sx, y: gb.y + 120 }, { x: sx, y: gb.y - 20 }, 10));
+  await expect.poll(() => dave.locator('.dk-board').evaluate((el) => el.scrollTop)).not.toBe(top0);
+  await expect(dave.getByTestId('loupe')).toHaveCount(0);
+  await group.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 
   // press P1's header, slide across to P5, down to its third card, across to P6 and back: the loupe follows, nothing is selected
   const g = (await group.boundingBox())!;

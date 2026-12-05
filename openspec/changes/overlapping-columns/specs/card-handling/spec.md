@@ -11,6 +11,10 @@ A press on an overlapped group's header or on its space without a card SHALL scr
 - **WHEN** a player scrubbing freely lifts over the third card of P5
 - **THEN** P5 opens with bigger cards, about as tall as before, with its third card and neighbours still magnified, until a press outside the group
 
+#### Scenario: Scroll past the group
+- **WHEN** a player swipes up on an overlapped group's space without a card
+- **THEN** the board scrolls and nothing is scrubbed; a sideways start there, or any start on a header, scrubs freely
+
 #### Scenario: Paint in the resting column
 - **WHEN** a player taps a card of the resting P5, then presses that card and slides down across the next two
 - **THEN** three cards of P5 are selected, as when painting in any column

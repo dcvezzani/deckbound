@@ -65,6 +65,8 @@ type Press =
   | {
       /** overlapping-columns: a free scrub of an overlapped group, from a header or a spot without a card (look only) */
       kind: 'og';
+      /** pressed on a header (scrubs whichever way it starts); elsewhere a vertical start scrolls the board instead */
+      head: boolean;
       cols: HTMLElement[];
       lefts: number[];
       x0: number;
@@ -183,6 +185,7 @@ export function installGestures(hooks: GestureHooks): () => void {
       const cols = [...group.querySelectorAll<HTMLElement>(':scope > .dk-ocol')];
       press = {
         kind: 'og',
+        head: !!t.closest('.dk-zh'),
         cols,
         lefts: cols.map((c) => c.getBoundingClientRect().left),
         x0: e.clientX,
@@ -217,6 +220,10 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (p.kind === 'og') {
       if (!p.started) {
         if (Math.hypot(x - p.x0, y - p.y0) < SLOP) return;
+        if (!p.head && Math.abs(y - p.y0) > Math.abs(x - p.x0)) {
+          press = null;
+          return;
+        }
         p.started = true;
         const g = p.cols[0]?.parentElement;
         if (g) useDeck.setState({ loupeBox: loupePlacement(g.getBoundingClientRect(), window.innerHeight) });

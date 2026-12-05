@@ -11,6 +11,10 @@ A column zone SHALL have a setting, Overlap with neighbouring columns, offered w
 - **WHEN** P4 of seven overlapping columns is set to start a new row
 - **THEN** P1 to P3 form one group and P4 to P7 another, on the next line
 
+#### Scenario: Editing draws them as ordinary columns
+- **WHEN** the area holding an overlapped group is being edited
+- **THEN** its columns draw as ordinary columns, each with its own edit buttons, and overlap again when editing is done
+
 #### Scenario: Still separate zones
 - **WHEN** a player drops a card on the visible part of P3 in an overlapped group
 - **THEN** the card lands at the end of P3 and the log names P3

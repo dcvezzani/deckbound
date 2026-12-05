@@ -26,3 +26,5 @@
 - [Narrow visible strips at rest] -> 64 px cards with seven columns leave about 46 px per column, enough for the corner index and a press; tests measure it.
 - [A very long column] -> the floor stops the cascade tightening; the column then grows a little, which is rare and predictable.
 - [More layout code in DeckTable] -> isolated in one group component and the pure `telescopeLayout` / cascade-step helpers, unit tested.
+
+- **Scrolling and editing (after first use on a phone).** The group's empty space allows vertical panning (`touch-action: pan-y`): a vertical start there scrolls the board, a sideways start begins the free scrub, and the header strip (`touch-action: none`) scrubs whichever way it starts. While the area is edited, the group draws as ordinary columns so the edit buttons fit.
