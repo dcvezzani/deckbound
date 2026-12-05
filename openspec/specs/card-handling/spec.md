@@ -66,7 +66,7 @@ Pulling a card up out of a spread or hand (including out of a scrub), or moving 
 - **THEN** only that card moves and the selection is unchanged
 
 ### Requirement: Hold to open a lens
-While dragging, holding over a pile, spread, column or hand for about half a second SHALL open a lens under the finger: the zone's cards in a row (a pile bottom to top) that grow near the finger, with a marker where the cards will land. Only while the finger is on the row SHALL the card under it show large in the loupe. Releasing on the lens SHALL drop the cards at the marker. Crossing empty table SHALL NOT close the lens; reaching another target SHALL.
+While dragging, holding for about half a second over a pile, spread, column or hand that holds cards besides the carried ones SHALL open a lens under the finger: those cards in a row (a pile bottom to top) that grow near the finger, with a marker where the cards will land. Only while the finger is on the row SHALL the card under it show large in the loupe. Releasing on the lens SHALL drop the cards at the marker. Crossing empty table SHALL NOT close the lens; reaching another target SHALL.
 
 #### Scenario: Put a card at the bottom of a pile
 - **WHEN** a player holds a dragged card over the Discard pile until its lens opens, slides to the far left and releases
@@ -79,6 +79,10 @@ While dragging, holding over a pile, spread, column or hand for about half a sec
 #### Scenario: Leaving the lens clears the view
 - **WHEN** a player carrying cards slides off an open lens onto empty table, and then on to another zone
 - **THEN** the loupe hides as the finger leaves the lens row, stays hidden after the lens closes, and the zones it covered are visible
+
+#### Scenario: No lens over an empty zone
+- **WHEN** a player holds a dragged card over an empty spread for a second and releases
+- **THEN** no lens opens, the spread stays highlighted while the finger is over it, and the card becomes its only card
 
 ### Requirement: Dropping without a lens
 Releasing dragged cards over a zone without opening its lens SHALL drop them on top of a pile, at the end of a spread, column or hand, or, in a free zone, where the finger is. Releasing over a player chip SHALL give the cards to that player (see player-views). The target under the finger SHALL be highlighted, and opening a target SHALL give a light vibration where supported.
