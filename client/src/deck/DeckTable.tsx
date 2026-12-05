@@ -872,7 +872,8 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
               <div
                 className={`dk-ohead${pick === z.id ? ' pick' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
                 style={{ left: lay.left[i], width: strip(i) }}
-                data-z={z.id}
+                // (its own attribute: zone lookups by data-z find the column itself)
+                data-zh={z.id}
                 data-t={`zone:${z.id}`}
                 data-testid={`ohead-${z.name}`}
               >

@@ -132,16 +132,20 @@ export function installGestures(hooks: GestureHooks): () => void {
     if (!v) return;
     // a pile's open fan folds back on a press anywhere outside it (the selection toolbar keeps it open)
     const open = useDeck.getState().openPile;
-    if (open && !t.closest(`[data-z="${CSS.escape(open)}"], .dk-selbar`)) closePile();
+    if (open && !t.closest(`[data-z="${CSS.escape(open)}"], [data-zh="${CSS.escape(open)}"], .dk-selbar`))
+      closePile();
     // the telescoping focus stays until a press outside its zone
     const focus = useDeck.getState().focus;
-    if (focus && !t.closest(`[data-z="${CSS.escape(focus.zone)}"], .dk-selbar`)) {
+    if (
+      focus &&
+      !t.closest(`[data-z="${CSS.escape(focus.zone)}"], [data-zh="${CSS.escape(focus.zone)}"], .dk-selbar`)
+    ) {
       useDeck.setState({ focus: null });
       clearFisheye();
     }
     // overlapping-columns: a column left on top after a scrub of its group stays there until a press outside it
     const front = useDeck.getState().ogFront;
-    if (front && !t.closest(`[data-z="${CSS.escape(front)}"], .dk-selbar`))
+    if (front && !t.closest(`[data-z="${CSS.escape(front)}"], [data-zh="${CSS.escape(front)}"], .dk-selbar`))
       useDeck.setState({ ogFront: null });
     const chip = t.closest<HTMLElement>('[data-chip]');
     if (chip) {

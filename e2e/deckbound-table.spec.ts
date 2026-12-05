@@ -1210,6 +1210,12 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   }
   await expect(p5Col).toHaveClass(/\bfront\b/);
   await expect(dave.getByTestId('ohead-P5')).not.toHaveClass(/\bpick\b/);
+  // the large card never covers the columns
+  const clear = async () => {
+    const [lb, gb2] = [(await loupe.boundingBox())!, (await group.boundingBox())!];
+    expect(lb.y + lb.height <= gb2.y + 1 || lb.y >= gb2.y + gb2.height - 1).toBe(true);
+  };
+  await clear();
   await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
   await dave.waitForTimeout(20);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -1238,6 +1244,25 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   }
   await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
   await dave.screenshot({ path: 'test-results/og-rest.png' });
+
+  // a scrub that starts on a card: the large card stays clear of the columns too
+  {
+    const [t0, t3] = [
+      (await p5Col.locator('.dk-cslot').nth(0).boundingBox())!,
+      (await p5Col.locator('.dk-cslot').nth(3).boundingBox())!,
+    ];
+    const cdp2 = await touchPath(
+      dave,
+      line({ x: t0.x + 20, y: t0.y + 6 }, { x: t0.x + 22, y: t3.y + 6 }, 8),
+      {
+        release: false,
+      },
+    );
+    await expect(loupe).toBeVisible();
+    await clear();
+    await dave.waitForTimeout(20);
+    await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
 
   // tap the third card, then paint down across the next two: three selected
   const sl = async (i: number) => (await p5Col.locator('.dk-cslot').nth(i).boundingBox())!;
