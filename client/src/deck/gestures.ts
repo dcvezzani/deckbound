@@ -10,6 +10,7 @@
  */
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
+import { useHand } from './handView';
 import { selHas, selIn, toggleSel, useDeck, type Sel } from './store';
 import {
   columnAt,
@@ -797,6 +798,10 @@ export function lensMove(x: number) {
 
 async function endDrag(drop: boolean) {
   const st = useDeck.getState();
+  // collapsible-hands: my own drops on my hand do not flash it open
+  const mine = view()?.zones.find((z) => z.kind === 'hand' && z.seatId === view()?.me.seatId)?.id;
+  if (mine && st.drag && (st.drag.hover === `zone:${mine}` || st.lens === mine))
+    useHand.setState({ droppedAt: performance.now() });
   const d = st.drag;
   clearTimeout(holdTimer);
   scrolling = 0;

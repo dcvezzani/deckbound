@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { CardView, RequestView, TableView, ZoneView } from '@vct/shared';
+import type { CardView, HandView, RequestView, TableView, ZoneView } from '@vct/shared';
 import { MAX_IDLE_DAYS, MIN_IDLE_DAYS } from '@vct/shared';
 import { useCountdown } from './requestCountdown';
 import { PLAYER_COLORS, Sheet } from '../components/ui';
@@ -18,6 +18,7 @@ import { rotateCards, rotateZone } from './rotate';
 import { reverseCards, reverseZone } from './reverse';
 import { playAgain } from './SetupSheets';
 import { CardRow } from './CardRow';
+import { readHandChoice, useHand, type HandChoice } from '../deck/handView';
 import { CountField } from '../components/CountField';
 import { getLoupeMode, setLoupeMode, type LoupeMode } from '../lib/loupePrefs';
 
@@ -794,6 +795,22 @@ function DeckReference({ view, deckId }: { view: TableView; deckId: string }) {
 }
 
 /** loupe-view-modes: what the card loupe does when the scrubbing finger lifts, for this device only. */
+/** collapsible-hands: this player's own hand view on this device, for this table. */
+function HandChoiceSetting({ view }: { view: TableView }) {
+  const choice = useHand((h) => (h.table === view.id ? h.choice : readHandChoice(view.id)));
+  return (
+    <>
+      <label htmlFor="smyhand">My hand</label>
+      <select id="smyhand" value={choice} onChange={(e) => useHand.getState().choose(view.id, e.target.value as HandChoice)}>
+        <option value="default">Table default</option>
+        <option value="open">Open</option>
+        <option value="collapsed">Collapsed</option>
+        <option value="auto">Collapse when empty</option>
+      </select>
+    </>
+  );
+}
+
 function LoupeSetting() {
   const [mode, setMode] = useState<LoupeMode>(getLoupeMode);
   const choose = (m: LoupeMode) => {
@@ -913,6 +930,7 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
         </button>
       </div>
       <LoupeSetting />
+      {!view.me.spectator && view.me.seatId && <HandChoiceSetting view={view} />}
       {!host && <p className="small-text muted">Only the host can change table settings.</p>}
       {!host && (
         <p className="small-text muted" data-testid="idle-days-readonly">
@@ -958,6 +976,12 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
               {label}
             </label>
           ))}
+          <label htmlFor="shand">Hand view (table default)</label>
+          <select id="shand" value={st.handView ?? 'open'} onChange={(e) => send({ type: 'settings', handView: e.target.value as HandView })}>
+            <option value="open">Open</option>
+            <option value="collapsed">Collapsed</option>
+            <option value="auto">Collapse when empty</option>
+          </select>
           <label htmlFor="svis">Visibility</label>
           <select id="svis" value={st.visibility} onChange={(e) => send({ type: 'settings', visibility: e.target.value })}>
             <option value="public">Public</option>

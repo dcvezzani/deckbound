@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { expandSetup, handZoneId, SetupContentSchema, ActionError, type AnyAction, type TableState } from '@vct/shared';
+import { expandSetup, handZoneId, recordSetup, SetupContentSchema, ActionError, type AnyAction, type TableState } from '@vct/shared';
 import { ALEX, SAM, setup, run, ctx, standardDeck, seqRng } from './helpers.js';
 
 const content = (extra: Record<string, unknown> = {}) =>
@@ -108,5 +108,21 @@ describe('applySetup (table-setups 2.1)', () => {
     const b = run(eng.state, act, ALEX.playerId, { rng: seqRng([4, 11, 29]) }).state;
     expect(b.zones).toEqual(a.zones);
     expect(b.cards).toEqual(a.cards);
+  });
+});
+
+describe('collapsible-hands: the hand view', () => {
+  it('the host sets the table default; a recorded setup keeps it; applying sets it, Open when the setup has none', () => {
+    const { eng } = setup([SAM]);
+    let s = run(eng.state, { type: 'settings', handView: 'auto' }, ALEX.playerId).state;
+    expect(s.settings.handView).toBe('auto');
+    expect(() => run(s, { type: 'settings', handView: 'open' }, SAM.playerId)).toThrow(ActionError);
+    const c = recordSetup(s, { name: 'Solo' });
+    expect(c.handView).toBe('auto');
+    s = run(s, { type: 'settings', handView: 'collapsed' }, ALEX.playerId).state;
+    s = run(s, applyAction(s, content({ handView: 'auto' })), ALEX.playerId).state;
+    expect(s.settings.handView).toBe('auto');
+    s = run(s, applyAction(s), ALEX.playerId).state;
+    expect(s.settings.handView).toBe('open');
   });
 });

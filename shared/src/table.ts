@@ -149,6 +149,10 @@ export const MIN_IDLE_DAYS = 1;
 export const MAX_IDLE_DAYS = 30;
 export const DEFAULT_IDLE_DAYS = 1;
 
+/** collapsible-hands: how a hand dock shows: open, a thin bar, or a bar while it is empty. */
+export type HandView = 'open' | 'collapsed' | 'auto';
+export const HAND_VIEWS = ['open', 'collapsed', 'auto'] as const;
+
 export interface TableSettings {
   name: string;
   seatLimit: number | null;
@@ -160,6 +164,8 @@ export interface TableSettings {
   idleDays: number;
   locked: boolean;
   hasPassword: boolean;
+  /** collapsible-hands: the table's default hand view (missing on older tables = open). */
+  handView?: HandView;
 }
 
 export interface TableState {
@@ -353,6 +359,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     playersMaySwitchMode: z.boolean().optional(),
     idleDays: z.number().int().min(MIN_IDLE_DAYS).max(MAX_IDLE_DAYS).optional(),
     locked: z.boolean().optional(),
+    handView: z.enum(HAND_VIEWS).optional(),
   }),
   z.object({ type: z.literal('moveSeat'), seat: id, toIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('resolveVacated'), seat: id, returnTo: z.union([z.literal('keep'), id]) }),

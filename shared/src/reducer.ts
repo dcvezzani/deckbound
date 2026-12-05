@@ -1432,6 +1432,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       if (action.playersMaySwitchMode !== undefined) st.playersMaySwitchMode = action.playersMaySwitchMode;
       if (action.idleDays !== undefined) st.idleDays = action.idleDays;
+      if (action.handView) st.handView = action.handView;
       if (action.locked !== undefined && action.locked !== st.locked) {
         st.locked = action.locked;
         log(s, now, actor, `${who} ${st.locked ? 'locked' : 'unlocked'} the table`, 'system');
@@ -1495,6 +1496,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'applySetup': {
       // table-setups: zones, cards and counters are replaced; seats, players, chat, log and settings stay
       const { plan, setup } = action;
+      // collapsible-hands: the one table setting a setup sets
+      s.settings.handView = plan.handView ?? 'open';
       const seated = s.seats.filter((x) => x.playerId);
       const hostAt = Math.max(0, seated.findIndex((x) => x.playerId === s.hostId));
       const dealOrder = seated.slice(hostAt).concat(seated.slice(0, hostAt));

@@ -15,7 +15,7 @@ The hand dock (`.dk-dock` in client/src/deck/DeckTable.tsx) is a fixed section u
 - **Collapsed state.** Effective view `collapsed`, or `auto` with no cards, gives a collapsed hand unless a temporary open is active. The chevron toggles a manual state for the moment: from a collapsed view it opens until the chevron is tapped again or a press lands outside the dock, from an open view it collapses until tapped again. (Choosing a view in "My hand" sets the lasting choice.)
 - **Bar.** The dock keeps its `data-z` / `data-t` and `aria-label="Your hand"`; collapsed it renders only the header row (about 32 px) with the chevron button (`aria-label="Open your hand"` / "Collapse your hand"), and no card row.
 - **Hover to open while carrying.** While a drag hovers `zone:<hand>` over a collapsed dock, it renders open (temporary open). The dock opening moves the board's bottom edge; the drop lens opens over the hand row as today. Leaving the hand or dropping ends the temporary open.
-- **Arrivals.** When the hand's card count rises while it shows collapsed and no drag of my own is ending on it, it opens for 2.5 s (timer reset by further arrivals); a press inside the dock during that time keeps it open until a press outside.
+- **Arrivals.** When the hand's card count rises while it shows collapsed, and not within 1.5 s of a drag of mine ending on it, it opens for 2.5 s (timer reset by further arrivals); a press inside the dock during that time keeps it open until a press outside.
 - **Settings sheet.** "Hand view (table default)" select for the host; "My hand" select for every seated player (Table default, Open, Collapsed, Collapse when empty).
 
 ## Risks / Trade-offs

@@ -60,6 +60,8 @@ export const SetupContentSchema = z.object({
     .object({ slot: key.optional(), count: SetupCountSchema, face: z.enum(['down', 'up']).default('down') })
     .optional(),
   counters: z.array(z.object({ label, value: z.number().int().min(-1_000_000).max(1_000_000).default(0), perSeat: z.boolean().optional() })).max(40),
+  /** collapsible-hands: the table's default hand view (missing = open). */
+  handView: z.enum(['open', 'collapsed', 'auto']).optional(),
   /** Opt-in exact arrangement, for the player count it was recorded with. */
   fixed: z
     .object({
@@ -106,6 +108,8 @@ export interface Plan {
   counters: { label: string; value: number; zone?: string }[];
   /** Areas in tab order, each listing zone keys; missing = one area with every zone. */
   areas?: { name: string; zones: string[] }[];
+  /** collapsible-hands: the table's default hand view (missing = open). */
+  handView?: 'open' | 'collapsed' | 'auto';
 }
 
 export type ExpandResult = { ok: true; plan: Plan } | { ok: false; code: string; message: string };
@@ -200,7 +204,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
       for (const card of cards) fixed.push({ ...card, to });
     }
     c.fixed.hands.forEach((cards, i) => cards.forEach((card) => fixed.push({ ...card, to: { hand: i } })));
-    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters } };
+    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters, ...(c.handView ? { handView: c.handView } : {}) } };
   }
 
   // fixed counts first (to know how much 'rest' gets), then emit deals in order
@@ -238,7 +242,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
     const total = handCount === 'rest' ? left(handSlot) : handCount * n;
     for (let k = 0; k < total; k++) deals.push({ slot: handSlot, to: { hand: k % n }, faceUp: handUp, count: 1 });
   }
-  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters } };
+  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters, ...(c.handView ? { handView: c.handView } : {}) } };
 }
 
 // --------------------------------------------------------------------------------- the library
@@ -360,7 +364,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
     counters.push({ label: label.slice(0, 40), value: c.value, ...(who ? { perSeat: true } : {}) });
   }
   const n = Math.max(1, order.length);
-  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters };
+  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}) };
   if (opts.fixed) {
     const card = (id: string) => {
       const c = state.cards[id];

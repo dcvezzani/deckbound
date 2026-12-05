@@ -1270,6 +1270,70 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   await ctx.close();
 });
 
+test('collapsible hands on a phone: the chevron folds my hand; the table default; my choice wins and survives a reload; a drop on the bar; arrivals open it for a moment', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Hand bar', { deck: 'builtin-standard-52' });
+  const dock = dave.getByRole('region', { name: 'Your hand' });
+  const height = async () => (await dock.boundingBox())!.height;
+  const settings = async (fn: () => Promise<void>) => {
+    await dave.getByRole('button', { name: 'Table settings' }).click();
+    await fn();
+    await dave.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dave.getByRole('dialog')).toHaveCount(0);
+  };
+  expect(await height()).toBeGreaterThan(100);
+
+  // the chevron folds it to a thin bar and opens it again
+  await dave.getByRole('button', { name: 'Collapse your hand' }).click();
+  await expect.poll(height).toBeLessThan(45);
+  await expect(dock).toContainText('Your hand');
+  await dave.getByRole('button', { name: 'Open your hand' }).click();
+  await expect.poll(height).toBeGreaterThan(100);
+
+  // the host's table default: Collapse when empty (the quick open ends with the press outside)
+  await settings(() => dave.locator('#shand').selectOption('auto'));
+  await expect.poll(height).toBeLessThan(45);
+  // a card arriving opens it, and it stays open while it holds cards
+  await deal(dave, 2, { justMe: true });
+  await expect(hand(dave)).toHaveCount(2);
+  await dave.waitForTimeout(3000);
+  expect(await height()).toBeGreaterThan(100);
+
+  // my own choice wins, and survives a reload
+  await settings(() => dave.locator('#smyhand').selectOption('collapsed'));
+  await expect.poll(height).toBeLessThan(45);
+  await dave.reload();
+  await expect(dave.getByRole('button', { name: 'Table settings' })).toBeVisible();
+  await expect.poll(height).toBeLessThan(45);
+  await expect(dave.getByRole('button', { name: 'Open your hand' })).toBeVisible();
+
+  // carrying a card over the bar opens the hand row; the card lands there and the hand folds back
+  const bar = await center(dave, dock);
+  await drag(dave, dave.getByTestId('pile-Standard 52').locator('[data-h]').first(), bar, 0, async () => {
+    await expect.poll(height).toBeGreaterThan(100);
+  });
+  await expect(dave.getByRole('region', { name: 'Your hand' })).toContainText('3');
+  await expect.poll(height).toBeLessThan(45);
+
+  // cards dealt to the folded hand open it for a moment, then it folds back
+  await dave.waitForTimeout(1600); // (a moment after my own drop on it, which does not flash it)
+  await deal(dave, 1, { justMe: true });
+  await expect.poll(height, { timeout: 2000 }).toBeGreaterThan(100);
+  await expect.poll(height, { timeout: 5000 }).toBeLessThan(45);
+  // a press inside while it is open keeps it open until a press outside
+  await deal(dave, 1, { justMe: true });
+  await expect.poll(height, { timeout: 2000 }).toBeGreaterThan(100);
+  await dock.click({ position: { x: 5, y: 5 } });
+  await dave.waitForTimeout(3200);
+  expect(await height()).toBeGreaterThan(100);
+  await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await expect.poll(height).toBeLessThan(45);
+  await expect(hand(dave)).toHaveCount(0);
+  await ctx.close();
+});
+
 test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({
   browser,
 }) => {

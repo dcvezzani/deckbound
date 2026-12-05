@@ -586,6 +586,7 @@
   font-weight: 600;
 }
 .dk-dock {
+  position: relative;
   background: rgba(0, 0, 0, 0.32);
   border-top: 1px solid var(--dk-line);
   padding-top: 8px;
@@ -1315,4 +1316,25 @@ body.dk-dragging {
   .dk-row.placed .dk-slot {
     transition: none;
   }
+}
+
+/* collapsible-hands: a folded hand is a thin bar (still a drop target) */
+.dk-dock.collapsed {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.dk-dock.collapsed > .dk-zh {
+  margin-bottom: 0;
+}
+.dk-chev {
+  margin-left: auto;
+  min-width: 36px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--dk-line);
+  background: transparent;
+  color: var(--dk-ink);
+  font-size: 16px;
+  line-height: 1;
 }
