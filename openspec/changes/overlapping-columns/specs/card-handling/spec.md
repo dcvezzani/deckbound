@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Scrubbing overlapped columns
-A press on an overlapped group's headers or space without a card SHALL scrub until lift, only looking. Along the headers or sideways it SHALL pick the column under it in spread order, its top card large. Sliding down SHALL scrub that column's cards as any column scrub, with the column in front so its magnified cards show; back up or sideways picks again. On lift the column SHALL rest on top of both neighbours, on the card lifted on (on the headers, its top card). Headers SHALL never be covered.
+A press on an overlapped group's headers or empty space SHALL scrub until lift, only looking. Along the headers or sideways it SHALL pick the column under it, raised and magnified around its top card. Sliding down SHALL scrub that column's cards as any column scrub, the column in front; back up or sideways picks again. On lift the column SHALL rest on top of both neighbours, on the card lifted on (on the headers, its top card). Headers SHALL never be covered.
 
 #### Scenario: Pick a column along the headers
 - **WHEN** a player presses P1's header of seven overlapping columns and slides along the headers to P5
-- **THEN** P5's header is marked and its top card shows large, the columns keep their spread order, and no selection changes
+- **THEN** P5's header is marked, P5 rises above both neighbours with its cards magnified around its top card, the loupe shows that card, and no selection changes
 
 #### Scenario: Lift on the headers
 - **WHEN** a player slides along the headers to P5 and lifts there
@@ -13,7 +13,7 @@ A press on an overlapped group's headers or space without a card SHALL scrub unt
 
 #### Scenario: Scrub down the picked column
 - **WHEN** the player then slides down P5's cards to its third card
-- **THEN** P5 comes in front of its neighbours, its cards magnify around the finger and the loupe follows, as in any column scrub
+- **THEN** P5 stays in front of its neighbours, its cards magnify around the finger and the loupe follows, as in any column scrub
 
 #### Scenario: Rest where the finger lifted
 - **WHEN** the player lifts over the third card of P5

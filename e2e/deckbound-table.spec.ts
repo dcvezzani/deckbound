@@ -1163,7 +1163,7 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
     expect(await z('P5')).toBeGreaterThan(await z('P6'));
   }
 
-  // press P1's header and slide along the headers to P5: P5 is picked and its top card shows large, in spread order
+  // press P1's header and slide along the headers to P5: P5 is picked, raised above its neighbours and magnified around its top card
   const g = (await group.boundingBox())!;
   const head = g.y + 11;
   const x1 = await stripX(0);
@@ -1175,7 +1175,10 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   const cdp = await touchPath(dave, line({ x: x1, y: head }, { x: x5, y: head }, 10), { release: false });
   await expect(dave.getByTestId('ohead-P5')).toHaveClass(/\bpick\b/);
   await expect(loupe).toBeVisible();
-  await expect(p5Col).not.toHaveClass(/\bfront\b/);
+  await expect(p5Col).toHaveClass(/\bfront\b/);
+  expect(Number(await p5.last().evaluate((el) => (el as HTMLElement).style.scale || '1'))).toBeGreaterThan(
+    1.1,
+  );
   // then down its cards to the third: an ordinary column scrub, with P5 in front of its neighbours
   for (const pt of line({ x: x5, y: head }, { x: x5 + 2, y: y3 }, 8).slice(1)) {
     await dave.waitForTimeout(20);
