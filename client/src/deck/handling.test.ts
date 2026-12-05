@@ -6,7 +6,6 @@ import {
   displayToPileIndex,
   dragSet,
   fisheyeScale,
-  openedStep,
   pileDisplay,
 } from './handling';
 
@@ -196,16 +195,9 @@ describe('columnScrubs', () => {
 });
 
 describe('overlapping-columns', () => {
-  it('an opened column tightens its cascade to keep its height, down to a floor', () => {
-    // 8 cards at 64 px: rest height = 7 * 26.88 + 89.6
-    const rest = cascadeHeight(8, 64);
-    const step = openedStep(8, 64, 90);
-    expect(cascadeHeight(8, 90, step)).toBeCloseTo(rest, 5);
-    expect(step).toBeLessThan(90 * 0.42);
-    // two cards: the floor stops it (the column grows a little)
-    expect(openedStep(2, 64, 90)).toBeCloseTo(90 * 0.22, 5);
-    // one card: nothing to tighten
-    expect(openedStep(1, 64, 90)).toBeCloseTo(90 * 0.42, 5);
+  it('a column is as tall as its cascade plus one whole card', () => {
+    expect(cascadeHeight(0, 64)).toBeCloseTo(89.6, 5);
+    expect(cascadeHeight(3, 64)).toBeCloseTo(2 * 26.88 + 89.6, 5);
   });
   it('picks the column whose strip holds the point', () => {
     const lefts = [0, 45, 90, 135];

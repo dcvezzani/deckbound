@@ -6,15 +6,15 @@
 ## 2. Layout
 
 - [x] 2.1 `zoneRuns` gains an overlap run (two or more consecutive overlap columns, split by new row); unit tests
-- [x] 2.2 Pure helpers in handling.ts: column lefts for a group (via `telescopeLayout`) and the opened column's cascade step with its floor; unit tests
-- [x] 2.3 Group component: header strip, overlapping columns at 64 px (80 px wide screens), z-order, opened column with bigger cards and tighter cascade; CSS
+- [x] 2.2 Pure helpers in handling.ts: a column's cascade height and the column under a point; unit tests
+- [x] 2.3 Group component: header strip, overlapping columns at 64 px (80 px wide screens), z-order, a header strip that is never covered, the scrubbed or resting column in front; CSS
 
 ## 3. Gestures
 
-- [x] 3.1 Free scrub (gestures.ts): a press on a header or the group's space without a card scrubs both ways until lift (x picks the column, y the card; look only, never paints); rest on lift on the column and card; a press outside clears; card presses keep the column gestures (painting from the rest works as in any column)
+- [x] 3.1 Header scrub (gestures.ts): a press on a header, or a sideways start on the group's space without a card, picks a column along the headers (spread order kept), then scrubs down the picked column as any column scrub with it in front; back up or sideways picks again; look only; rest in front on lift down a column; a vertical start on empty space scrolls the board
 
 ## 4. Tests
 
 - [x] 4.1 e2e (phone): seven overlap columns on one line with corner indexes visible; P4 new row splits the group; drop on P3's visible strip, on its header and below its cards each lands in P3
-- [x] 4.2 e2e (phone): press a header, slide across to P5, down its cards and across to P6: the loupe follows and the selection is unchanged; lift over P5's third card: P5 stays open and about as tall with that card magnified; tap a card and paint down two more: three selected; pull the second card of a column sideways: the run moves
+- [x] 4.2 e2e (phone): a vertical swipe on empty space scrolls; slide along the headers to P5: P5 is picked, not in front, its top card in the loupe; down to its third card: P5 in front; lift: it rests there magnified, same height, no header covered; tap and paint two more: three selected; pull the second card sideways: the run moves
 - [x] 4.3 Run `npm test` and `npx playwright test --trace off`

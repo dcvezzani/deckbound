@@ -174,27 +174,13 @@ export function momentumSteps(speed: number, opts: { grow?: number; cutoff?: num
   return delays;
 }
 
-/** overlapping-columns: how much bigger an opened column draws its cards. */
-export const OVERLAP_OPEN = 1.4;
 /** A card is 1.4 times as tall as it is wide; a column's cascade shows this share of each covered card. */
 const CARD_H = 1.4;
 const CASCADE = 0.42;
-/** The tightest an opened column's cascade gets: still shows the corner index. */
-const CASCADE_FLOOR = 0.22;
 
 /** Height of a column's cards: `n` cards of width `cardW` cascaded `step` apart (the last card whole). */
 export function cascadeHeight(n: number, cardW: number, step = cardW * CASCADE): number {
   return n <= 0 ? cardW * CARD_H : step * (n - 1) + cardW * CARD_H;
-}
-
-/**
- * overlapping-columns: the cascade step of an opened column, whose cards are drawn `openW` wide instead of `cardW`:
- * as tight as needed to keep the column's height at rest, never tighter than the corner index needs.
- */
-export function openedStep(n: number, cardW: number, openW: number): number {
-  if (n <= 1) return openW * CASCADE;
-  const fit = (cascadeHeight(n, cardW) - openW * CARD_H) / (n - 1);
-  return Math.min(openW * CASCADE, Math.max(openW * CASCADE_FLOOR, fit));
 }
 
 /** The column whose strip (from its left edge to the next column's) holds `x`, measured from the group's left. */

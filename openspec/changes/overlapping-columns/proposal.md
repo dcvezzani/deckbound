@@ -6,8 +6,7 @@ Seven columns only fit across a phone as compact columns, with cards too small t
 
 - New zone setting for column zones, **Overlap with neighbouring columns**, in the Add zone and Edit sheets (next to Compact), saved with setups.
 - Consecutive columns with it on form one overlapped group: each column covers the right part of the one before it, so the top-left corner of every card stays visible, and the cards are drawn larger than compact cards. Start a new row splits a group.
-- A press on the group's headers or on its space without a card scrubs freely both ways until lift: across, the column under the finger telescopes open (its neighbours make room); down, its cards magnify with the loupe. This free scrub only looks, never paints. On lift the group rests as it was (open column, magnified card) until a press outside it; from there a press on a card paints and selects as in any column.
-- An opened column draws its cards bigger but tightens its cascade, so its height stays about the same (never tighter than the corner index needs).
+- Headers sit in their own strip, never covered. Sliding along the headers picks a column (spread order kept, its top card shown large); sliding down from there scrubs that column like any column, drawn in front of its neighbours so its magnified cards show whole. This scrub only looks, never paints. On lift down a column it rests in front on that card until a press outside it; from there a press on a card paints and selects as in any column. The layout and height never change for a scrub.
 - The cards keep the usual column gestures: slide up or down to scrub (and look at buried cards in the loupe), pull sideways to drag a run, tap to select, drops and the column's own lens as now.
 - Each column stays its own zone: moves, undo, selection, per-player copies and the log are unchanged. By-player rows are unchanged.
 

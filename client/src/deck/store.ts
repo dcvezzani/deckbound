@@ -78,8 +78,10 @@ interface DeckUI {
   loupeBox: { top: number; width: number } | null;
   /** Telescoping focus: the last card scrubbed and where the finger lifted; the row stays magnified around it. */
   focus: { zone: string; h: string; x: number; y: number } | null;
-  /** overlapping-columns: the column an overlapped group rests open on (bigger cards) and the card in focus there. */
-  ogOpen: { zone: string; h: string } | null;
+  /** overlapping-columns: the column being scrubbed down its cards, drawn in front of its neighbours. */
+  ogFront: string | null;
+  /** overlapping-columns: the column picked while scrubbing along the headers. */
+  ogPick: string | null;
   /** While cards are selected: scrubbing paints the selection (on) or only telescopes and magnifies (off). */
   paint: boolean;
   sheet: DeckSheet | null;
@@ -104,7 +106,8 @@ export const useDeck = create<DeckUI>((set, get) => ({
   loupe: null,
   loupeBox: null,
   focus: null,
-  ogOpen: null,
+  ogFront: null,
+  ogPick: null,
   paint: true,
   sheet: null,
   toasts: [],
@@ -129,7 +132,8 @@ export function resetDeckUI() {
     loupe: null,
     loupeBox: null,
     focus: null,
-    ogOpen: null,
+    ogFront: null,
+    ogPick: null,
     paint: true,
     sheet: null,
   });

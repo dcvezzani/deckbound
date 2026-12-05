@@ -17,15 +17,8 @@ import { Sheet } from '../components/ui';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
-import { closePile, focusCard, installGestures, lensMove, refreshFocus } from './gestures';
-import {
-  cascadeHeight,
-  OVERLAP_OPEN,
-  openedStep,
-  pileDisplay,
-  telescopeLayout,
-  telescopeRole,
-} from './handling';
+import { closePile, installGestures, lensMove, refreshFocus } from './gestures';
+import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -303,7 +296,7 @@ export function DeckTable({ view }: { view: TableView }) {
               return (
                 <Fragment key={`og#${run.at}`}>
                   {brk}
-                  <OverlapGroup view={view} items={run.items} editOf={editOf} />
+                  <OverlapGroup view={view} items={run.items} />
                 </Fragment>
               );
             return (
@@ -846,19 +839,12 @@ function ZoneBox({
 const OG_HEAD = 28;
 
 /**
- * overlapping-columns: column zones drawn across one row, each partly covering the one before it, so their cards can be
- * bigger. After a free scrub the column it lifted on opens (bigger cards, a tighter cascade, about as tall as before)
- * and stays open until a press outside the group. Every column is still its own zone and its own drop target.
+ * overlapping-columns: column zones drawn across one row, each partly covering the one before it (as cards in a
+ * spread), so their cards can be bigger. The headers sit in their own strip and are never covered. A column being
+ * scrubbed down its cards, or resting after a scrub, comes to the front so its magnified cards show whole. Every
+ * column is still its own zone and its own drop target.
  */
-function OverlapGroup({
-  view,
-  items,
-  editOf,
-}: {
-  view: TableView;
-  items: Extract<AreaItem, { kind: 'zone' }>[];
-  editOf: (slot: string) => SlotEdit | null;
-}) {
+function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaItem, { kind: 'zone' }>[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
@@ -870,57 +856,58 @@ function OverlapGroup({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const open = useDeck((s) => s.ogOpen);
+  const focus = useDeck((s) => s.focus?.zone ?? null);
+  const front = useDeck((s) => s.ogFront);
+  const pick = useDeck((s) => s.ogPick);
   const hover = useDeck((s) => s.drag?.hover ?? null);
-  const dragging = useDeck((s) => !!s.drag);
-  const idx = open ? items.findIndex((it) => it.zone.id === open.zone) : -1;
   const cardW = typeof window !== 'undefined' && window.innerWidth >= 900 ? 80 : 64;
-  const openW = Math.round(cardW * OVERLAP_OPEN);
-  const lay = w ? telescopeLayout(items.length, w, idx >= 0 ? openW : cardW, idx >= 0 ? idx : null) : null;
-  const sizeOf = (i: number) => {
-    const n = items[i].zone.cards.length;
-    if (i !== idx) return { cw: cardW, step: cardW * 0.42, h: cascadeHeight(n, cardW) };
-    const step = openedStep(n, cardW, openW);
-    return { cw: openW, step, h: cascadeHeight(n, openW, step) };
-  };
-  const height = OG_HEAD + Math.max(...items.map((_, i) => sizeOf(i).h)) + 6;
-  // the open column's card stays in focus once it has its bigger size
-  useLayoutEffect(() => {
-    if (open && idx >= 0 && useDeck.getState().focus?.zone !== open.zone) focusCard(open.zone, open.h);
-  }, [open, idx, w]);
+  // even strips, as a spread at rest: the layout never changes for a scrub
+  const lay = w ? telescopeLayout(items.length, w, cardW, null) : null;
+  const height = OG_HEAD + Math.max(...items.map((it) => cascadeHeight(it.zone.cards.length, cardW))) + 6;
+  const strip = (i: number) =>
+    lay ? (i < items.length - 1 ? lay.left[i + 1] - lay.left[i] : w - lay.left[i]) : 0;
   return (
-    <div className="dk-overlap" ref={ref} data-og="" style={{ height }} data-testid="overlap-group">
+    <div
+      className="dk-overlap"
+      ref={ref}
+      data-og=""
+      style={{ height, ['--card-w' as string]: `${cardW}px` } as CSSProperties}
+      data-testid="overlap-group"
+    >
       {/* (columns appear once the group is measured, so they never slide in from a guessed place) */}
       {lay &&
         items.map((it, i) => {
           const z = it.zone;
-          const { cw, step } = sizeOf(i);
-          const edit = editOf(it.slot);
+          const up = front === z.id || (!front && focus === z.id);
           return (
-            <section
-              key={`${it.slot}#${i}`}
-              className={`dk-zone k-column dk-ocol${i === idx ? ' open' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
-              style={
-                {
-                  left: lay.left[i],
-                  zIndex: i + 1,
-                  width: Math.max(cw, lay.strip[i]),
-                  ['--card-w' as string]: `${cw}px`,
-                  ['--cstep' as string]: `${step}px`,
-                } as CSSProperties
-              }
-              data-z={z.id}
-              data-t={`zone:${z.id}`}
-              aria-label={z.name}
-            >
-              <div className="dk-zh">
+            <Fragment key={`${it.slot}#${i}`}>
+              <div
+                className={`dk-ohead${pick === z.id ? ' pick' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+                style={{ left: lay.left[i], width: strip(i) }}
+                data-z={z.id}
+                data-t={`zone:${z.id}`}
+                data-testid={`ohead-${z.name}`}
+              >
                 <b>{z.name}</b>
                 <span>{z.cards.length}</span>
-                {!dragging && <Watchers view={view} zone={z.id} />}
-                {edit && <EditControls zone={z} edit={edit} />}
               </div>
-              <ColumnView view={view} zone={z} />
-            </section>
+              <section
+                className={`dk-zone k-column dk-ocol${up ? ' front' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+                style={
+                  {
+                    left: lay.left[i],
+                    zIndex: i + 1,
+                    width: cardW,
+                    ['--card-w' as string]: `${cardW}px`,
+                  } as CSSProperties
+                }
+                data-z={z.id}
+                data-t={`zone:${z.id}`}
+                aria-label={z.name}
+              >
+                <ColumnView view={view} zone={z} />
+              </section>
+            </Fragment>
           );
         })}
     </div>

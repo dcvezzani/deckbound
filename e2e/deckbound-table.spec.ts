@@ -1060,7 +1060,8 @@ test('overlapped columns on a phone: seven bigger columns share one line; a new 
   await expect(p3).toHaveCount(1);
   s3 = await strip();
   const second = await hand(dave).first().getAttribute('aria-label');
-  await drag(dave, hand(dave).first(), { x: s3.x, y: s3.top + 10 });
+  const h3 = (await dave.getByTestId('ohead-P3').boundingBox())!;
+  await drag(dave, hand(dave).first(), { x: h3.x + 10, y: h3.y + h3.height / 2 });
   await expect(p3).toHaveCount(2);
   await expect(p3.last()).toHaveAttribute('aria-label', second!);
   s3 = await strip();
@@ -1092,7 +1093,7 @@ test('overlapped columns on a phone: seven bigger columns share one line; a new 
   await ctx.close();
 });
 
-test('scrubbing overlapped columns: a header press looks around freely; it rests open on the card lifted on; paint from there; a sideways pull drags a run', async ({
+test('scrubbing overlapped columns: along the headers picks a column in spread order; down its cards scrubs it in front and rests there; paint from there; a sideways pull drags a run', async ({
   browser,
 }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
@@ -1144,41 +1145,50 @@ test('scrubbing overlapped columns: a header press looks around freely; it rests
   await expect(dave.getByTestId('loupe')).toHaveCount(0);
   await group.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 
-  // press P1's header, slide across to P5, down to its third card, across to P6 and back: the loupe follows, nothing is selected
+  // press P1's header and slide along the headers to P5: P5 is picked and its top card shows large, in spread order
   const g = (await group.boundingBox())!;
   const head = g.y + 11;
   const x1 = await stripX(0);
   const x5 = await stripX(4);
-  const x6 = await stripX(5);
-  const slot3 = (await dave.getByRole('region', { name: 'P5' }).locator('.dk-cslot').nth(2).boundingBox())!;
+  const p5Col = dave.getByRole('region', { name: 'P5' });
+  const slot3 = (await p5Col.locator('.dk-cslot').nth(2).boundingBox())!;
   const y3 = slot3.y + slot3.height / 2;
   const loupe = dave.getByTestId('loupe');
-  const cdp = await touchPath(
-    dave,
-    [
-      ...line({ x: x1, y: head }, { x: x5, y: head }, 10),
-      ...line({ x: x5, y: head }, { x: x5, y: y3 }, 8).slice(1),
-      ...line({ x: x5, y: y3 }, { x: x6, y: y3 }, 4).slice(1),
-    ],
-    { release: false },
-  );
+  const cdp = await touchPath(dave, line({ x: x1, y: head }, { x: x5, y: head }, 10), { release: false });
+  await expect(dave.getByTestId('ohead-P5')).toHaveClass(/\bpick\b/);
   await expect(loupe).toBeVisible();
-  await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
-  for (const pt of line({ x: x6, y: y3 }, { x: x5, y: y3 }, 4).slice(1)) {
+  await expect(p5Col).not.toHaveClass(/\bfront\b/);
+  // then down its cards to the third: an ordinary column scrub, with P5 in front of its neighbours
+  for (const pt of line({ x: x5, y: head }, { x: x5 + 2, y: y3 }, 8).slice(1)) {
     await dave.waitForTimeout(20);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt] });
   }
+  await expect(p5Col).toHaveClass(/\bfront\b/);
+  await expect(dave.getByTestId('ohead-P5')).not.toHaveClass(/\bpick\b/);
+  await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
   await dave.waitForTimeout(20);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-  // it rests open on P5's third card, about as tall as before
-  const p5Col = dave.getByRole('region', { name: 'P5' });
-  await expect(p5Col).toHaveClass(/\bopen\b/);
+  // it rests in front on P5's third card, magnified; the layout and height are unchanged and no header is covered
+  await expect(p5Col).toHaveClass(/\bfront\b/);
   await expect(loupe).toHaveCount(0);
-  await expect(p5Col.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', labels[2]!);
-  expect(Math.abs((await group.boundingBox())!.height - restHeight)).toBeLessThan(6);
-  expect((await p5.first().boundingBox())!.width).toBeGreaterThan(80);
+  const focused = p5Col.locator('.dk-cslot.focus [data-h]');
+  await expect(focused).toHaveAttribute('aria-label', labels[2]!);
+  expect(Number(await focused.evaluate((el) => (el as HTMLElement).style.scale || '1'))).toBeGreaterThan(1.1);
+  expect(Math.abs((await group.boundingBox())!.height - restHeight)).toBeLessThan(1);
+  // (centred, clear of the tabs above the board)
+  await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  for (const n of names) {
+    const hb = (await dave.getByTestId(`ohead-${n}`).boundingBox())!;
+    const hit = await dave.evaluate(
+      ([x, y]) =>
+        document.elementFromPoint(x, y)?.closest('[data-testid^="ohead-"]')?.getAttribute('data-testid'),
+      [hb.x + 8, hb.y + hb.height / 2],
+    );
+    expect(hit).toBe(`ohead-${n}`);
+  }
   await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+  await dave.screenshot({ path: 'test-results/og-rest.png' });
 
   // tap the third card, then paint down across the next two: three selected
   const sl = async (i: number) => (await p5Col.locator('.dk-cslot').nth(i).boundingBox())!;
@@ -1186,20 +1196,17 @@ test('scrubbing overlapped columns: a header press looks around freely; it rests
   await dave.touchscreen.tap(s2.x + 20, s2.y + 6);
   const count = dave.getByTestId('selection-count');
   await expect(count).toHaveText('1 selected');
-  await expect(p5Col).toHaveClass(/\bopen\b/);
   const [a, b] = [await sl(2), await sl(4)];
   await touchPath(dave, line({ x: a.x + 20, y: a.y + 6 }, { x: a.x + 22, y: b.y + 6 }, 10));
   await expect(count).toHaveText('3 selected');
   await dave.getByRole('button', { name: 'Clear' }).click();
   await expect(dave.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
-  // a press outside the group closes P5
+  // a press outside the group sends P5 back into spread order
   await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
   await group.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(p5Col).not.toHaveClass(/\bfront\b/);
 
-  // press its second card and pull it sideways onto the hand: it
-  // and the four cards on top of it go
-  await expect(p5Col).not.toHaveClass(/\bopen\b/);
-  await dave.waitForTimeout(300); // the columns slide back
+  // press its second card and pull it sideways onto the hand: it and the four cards on top of it go
   const c1 = (await p5Col.locator('.dk-cslot').nth(1).boundingBox())!;
   const from = { x: c1.x + 12, y: c1.y + 6 };
   const hb = (await dave.getByRole('region', { name: 'Your hand' }).boundingBox())!;
