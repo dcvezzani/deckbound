@@ -622,7 +622,7 @@ test('columns rest on the last card scrubbed and follow full view, like rows', a
   await expect(hand(alex)).toHaveCount(5);
   for (let i = 0; i < 5; i++) {
     const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
-    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 14 });
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 40 });
   }
   const col = alex.getByTestId('row-P1');
   await expect(col.locator('[data-h]')).toHaveCount(5);
@@ -714,9 +714,9 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   for (let i = 0; i < 4; i++)
     await drag(alex, hand(alex).first(), await center(alex, alex.getByRole('region', { name: 'Discard' })));
   for (let i = 0; i < 4; i++) {
-    // aim high in P1: its lower part can sit in the board's bottom scroll strip
+    // aim high in P1 (below the top scroll strip): its lower part can sit in the bottom one
     const b = (await alex.getByRole('region', { name: 'P1' }).boundingBox())!;
-    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 14 });
+    await drag(alex, hand(alex).first(), { x: b.x + b.width / 2, y: b.y + 40 });
   }
   await expect(alex.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('4');
   await expect(alex.getByTestId('row-P1').locator('[data-h]')).toHaveCount(4);
@@ -743,7 +743,7 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   await expect(fan.nth(0)).not.toHaveAttribute('aria-label', 'Face-down card');
   await expect(fan.nth(2)).not.toHaveAttribute('aria-label', 'Face-down card');
   // a press elsewhere folds it back
-  await alex.getByRole('button', { name: 'Main', exact: true }).click();
+  await alex.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
   await expect(alex.getByTestId('fan-Discard')).toHaveCount(0);
 
   // Flip top card turns over only the top card
@@ -938,6 +938,75 @@ test("multi-zone selection: picks from several zones and another player's hand m
   await expect(hand(sam)).toHaveCount(1);
   await expect(sam.getByText(/^Alex took .+ from your hand$/)).toBeVisible();
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('zone rows and width on a phone: seven compact columns share one line; Start a new row breaks it; two half-width spreads sit side by side', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Solitaire rows', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('Compact (small').click();
+  for (const n of ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.locator('#dk-zn').fill('Middle');
+  await dave.locator('#dk-zl').selectOption('spread');
+  await dave.getByText('Compact (small').click();
+  await dave.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dave.getByTestId('zone-added')).toHaveText('Added Middle');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  // measured out of Edit mode (its buttons widen each zone)
+  const editMode = (on: boolean) =>
+    dave
+      .getByRole('button', { name: on ? 'Edit' : 'Done', exact: true })
+      .first()
+      .click();
+  await editMode(false);
+  const box = async (name: string) => (await dave.getByRole('region', { name, exact: true }).boundingBox())!;
+  const board = (await dave.locator('.dk-zones').boundingBox())!;
+
+  // seven compact columns side by side on one line, inside the board
+  const cols = await Promise.all(['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map(box));
+  for (const c of cols) expect(Math.abs(c.y - cols[0].y)).toBeLessThan(2);
+  expect(cols[6].x + cols[6].width).toBeLessThanOrEqual(board.x + board.width + 0.5);
+
+  // P4 set to start a new row: P1 to P3 stay, P4 to P7 go to the next line, starting at the edge
+  await editMode(true);
+  await dave.getByRole('button', { name: 'Edit P4' }).click();
+  await dave.getByText('Start a new row').click();
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+  await editMode(false);
+  await expect(async () => {
+    const [p3, p4, p7] = await Promise.all(['P3', 'P4', 'P7'].map(box));
+    expect(p4.y).toBeGreaterThan(p3.y + p3.height - 1);
+    expect(Math.abs(p4.x - board.x)).toBeLessThan(2);
+    expect(Math.abs(p7.y - p4.y)).toBeLessThan(2);
+  }).toPass();
+
+  // Table and Middle at half width share a line, each about half of it
+  await editMode(true);
+  // Middle right after Table
+  for (let i = 0; i < 7; i++) await dave.getByRole('button', { name: 'Move Middle earlier' }).click();
+  for (const n of ['Table', 'Middle']) {
+    await dave.getByRole('button', { name: `Edit ${n}` }).click();
+    await dave.locator('#dk-ew').selectOption('half');
+    await dave.getByRole('button', { name: 'Save' }).click();
+    await expect(dave.getByRole('dialog')).toHaveCount(0);
+  }
+  await editMode(false);
+  await expect(async () => {
+    const [t, m] = await Promise.all(['Table', 'Middle'].map(box));
+    expect(Math.abs(t.y - m.y)).toBeLessThan(2);
+    expect(Math.abs(t.width - board.width / 2)).toBeLessThan(8);
+    expect(m.x).toBeGreaterThan(t.x);
+  }).toPass();
+  await ctx.close();
 });
 
 test('Deal sheet: draw several (Just me), deal to one player, and be told when the pile runs out', async ({

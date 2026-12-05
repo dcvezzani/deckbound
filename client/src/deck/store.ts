@@ -155,6 +155,42 @@ export type AreaItem =
   | { kind: 'group'; slot: string; name: string; zones: ZoneView[] }
   | { kind: 'players'; groups: { slot: string; name: string; zones: ZoneView[] }[] };
 
+type ZoneItem = Extract<AreaItem, { kind: 'zone' }>;
+type ZoneRun =
+  | { kind: 'zone'; item: ZoneItem; at: number; newRow: boolean }
+  | { kind: 'compact'; items: ZoneItem[]; at: number; newRow: boolean }
+  | { kind: 'players'; item: Extract<AreaItem, { kind: 'players' }>; at: number; newRow: boolean };
+
+/**
+ * zone-rows-and-width: an area's items in display order, with two or more compact zones in a row gathered into one
+ * run (they sit close together). A zone set to start a new row also starts a new run.
+ */
+export function zoneRuns(items: AreaItem[]): ZoneRun[] {
+  const out: ZoneRun[] = [];
+  items.forEach((it, at) => {
+    if (it.kind === 'group') return;
+    if (it.kind === 'players') {
+      out.push({ kind: 'players', item: it, at, newRow: !!it.groups[0]?.zones[0]?.newRow });
+      return;
+    }
+    const newRow = !!it.zone.newRow;
+    const prev = out[out.length - 1];
+    if (
+      it.zone.compact &&
+      !newRow &&
+      prev &&
+      (prev.kind === 'compact' || (prev.kind === 'zone' && prev.item.zone.compact))
+    ) {
+      if (prev.kind === 'compact') prev.items.push(it);
+      else
+        out[out.length - 1] = { kind: 'compact', items: [prev.item, it], at: prev.at, newRow: prev.newRow };
+      return;
+    }
+    out.push({ kind: 'zone', item: it, at, newRow });
+  });
+  return out;
+}
+
 /** What an area shows for the given seat, in order (see parseSlot for the slot forms). */
 export function areaItems(view: TableView, areaId: string | null, seat: string | null): AreaItem[] {
   const a = currentArea(view, areaId);

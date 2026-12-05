@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Action, CardView, TableView, ZoneLayout, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
@@ -30,6 +38,8 @@ import {
   shownSeatOf,
   useDeck,
   zoneTitle,
+  zoneRuns,
+  type AreaItem,
 } from './store';
 import './deck.css';
 
@@ -248,15 +258,37 @@ export function DeckTable({ view }: { view: TableView }) {
       <div className="dk-board dk-px" ref={boardRef}>
         {seenHand && <OtherHand view={view} hand={seenHand} />}
         <div className="dk-zones">
-          {items.map((it, i) => {
+          {zoneRuns(items).map((run, r) => {
             const editOf = (slot: string): SlotEdit | null =>
               editing && area
                 ? { areaId: area.id, slot, index: area.slots.indexOf(slot), count: area.slots.length }
                 : null;
-            if (it.kind === 'players')
-              return <PlayersBlock key={it.groups[0].slot} view={view} groups={it.groups} editOf={editOf} />;
-            if (it.kind === 'group') return null;
-            return <ZoneBox key={`${it.slot}#${i}`} view={view} zone={it.zone} edit={editOf(it.slot)} />;
+            const box = (it: Extract<AreaItem, { kind: 'zone' }>, i: number) => (
+              <ZoneBox key={`${it.slot}#${i}`} view={view} zone={it.zone} edit={editOf(it.slot)} />
+            );
+            // zone-rows-and-width: a zone set to start a new row begins a new line
+            const brk = run.newRow && r > 0 ? <div className="dk-break" aria-hidden /> : null;
+            if (run.kind === 'players')
+              return (
+                <Fragment key={run.item.groups[0].slot}>
+                  {brk}
+                  <PlayersBlock view={view} groups={run.item.groups} editOf={editOf} />
+                </Fragment>
+              );
+            // compact zones next to each other sit close together, so seven columns fit across a phone
+            if (run.kind === 'compact')
+              return (
+                <Fragment key={`run#${run.at}`}>
+                  {brk}
+                  <div className="dk-compact-run">{run.items.map((it, k) => box(it, run.at + k))}</div>
+                </Fragment>
+              );
+            return (
+              <Fragment key={`z#${run.at}`}>
+                {brk}
+                {box(run.item, run.at)}
+              </Fragment>
+            );
           })}
         </div>
         {!zones.length && (
@@ -770,7 +802,8 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout}${hot ? ' hot' : ''}${compact ? ' compact' : ''}`}
+      className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}`}
+      style={{ ['--n' as string]: Math.max(2, zone.cards.length) } as CSSProperties}
       data-z={zone.id}
       {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}
