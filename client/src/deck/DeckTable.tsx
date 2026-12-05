@@ -17,7 +17,7 @@ import { Sheet } from '../components/ui';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
-import { effectiveHandView, handCollapsed, useHand } from './handView';
+import { effectiveHandView, handCollapsed, readHeaderHidden, useHand } from './handView';
 import { closePile, installGestures, lensMove, refreshFocus } from './gestures';
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
@@ -68,6 +68,9 @@ export function DeckTable({ view }: { view: TableView }) {
   const items = areaItems(view, area?.id ?? null, seen);
   const zones = items.flatMap(itemZones);
   const myHand = handOf(view, view.me.seatId);
+  // collapsible-hands: the player chips and area tabs can be folded away (remembered per table on this device)
+  const headerHidden = useHand((h) => (h.table === view.id ? h.headerHidden : readHeaderHidden(view.id)));
+  useEffect(() => useHand.getState().load(view.id), [view.id]);
   const editing = !!area && view.areaLocks[area.id] === view.me.playerId;
   const boardRef = useRef<HTMLDivElement>(null);
 
@@ -166,6 +169,14 @@ export function DeckTable({ view }: { view: TableView }) {
         {view.canUndo && <UndoButton ms={view.undoMsLeft} version={view.version} />}
         <button
           className="dk-icon"
+          aria-label={headerHidden ? 'Show players and areas' : 'Hide players and areas'}
+          aria-expanded={!headerHidden}
+          onClick={() => useHand.getState().setHeaderHidden(view.id, !headerHidden)}
+        >
+          {headerHidden ? '\u25BE' : '\u25B4'}
+        </button>
+        <button
+          className="dk-icon"
           aria-label="Table settings"
           onClick={() => useUI.getState().setSheet({ kind: 'settings' })}
         >
@@ -173,42 +184,44 @@ export function DeckTable({ view }: { view: TableView }) {
         </button>
       </header>
 
-      <div className="dk-chips dk-px" role="list" aria-label="Players">
-        {view.seats
-          .filter((s) => s.playerId)
-          .map((s) => {
-            const turn = view.mode === 'turn' && view.turn.active === s.id;
-            const lookers = view.views.filter((v) => v.zone === `hand:${s.id}`).length;
-            return (
-              <button
-                key={s.id}
-                role="listitem"
-                className={`dk-chip${turn ? ' turn' : ''}${seen === s.id ? ' viewing' : ''}${st.drag?.hover === `seat:${s.id}` ? ' hot' : ''}`}
-                data-chip={s.id}
-                data-t={`seat:${s.id}`}
-                data-testid={`seat-${s.name}`}
-                style={{ ['--pc' as string]: s.color } as CSSProperties}
-                aria-label={`${s.name}${s.id === view.me.seatId ? ' (you)' : ''}, ${s.handCount} cards${turn ? ', their turn' : ''}`}
-              >
-                <span className="dot" />
-                {s.name}
-                {s.id === view.me.seatId && <span className="you"> (you)</span>}
-                <span className="n">{s.handCount}</span>
-                {turn && <span className="t">turn</span>}
-                {lookers > 0 && (
-                  <span className="eye" title="Someone is viewing this hand">
-                    ◉
-                  </span>
-                )}
-                {(s.guest || s.phoneHost) && !s.connected ? (
-                  <span className="off">shared phone</span>
-                ) : (
-                  s.disconnected && <span className="off">away</span>
-                )}
-              </button>
-            );
-          })}
-      </div>
+      {!headerHidden && (
+        <div className="dk-chips dk-px" role="list" aria-label="Players">
+          {view.seats
+            .filter((s) => s.playerId)
+            .map((s) => {
+              const turn = view.mode === 'turn' && view.turn.active === s.id;
+              const lookers = view.views.filter((v) => v.zone === `hand:${s.id}`).length;
+              return (
+                <button
+                  key={s.id}
+                  role="listitem"
+                  className={`dk-chip${turn ? ' turn' : ''}${seen === s.id ? ' viewing' : ''}${st.drag?.hover === `seat:${s.id}` ? ' hot' : ''}`}
+                  data-chip={s.id}
+                  data-t={`seat:${s.id}`}
+                  data-testid={`seat-${s.name}`}
+                  style={{ ['--pc' as string]: s.color } as CSSProperties}
+                  aria-label={`${s.name}${s.id === view.me.seatId ? ' (you)' : ''}, ${s.handCount} cards${turn ? ', their turn' : ''}`}
+                >
+                  <span className="dot" />
+                  {s.name}
+                  {s.id === view.me.seatId && <span className="you"> (you)</span>}
+                  <span className="n">{s.handCount}</span>
+                  {turn && <span className="t">turn</span>}
+                  {lookers > 0 && (
+                    <span className="eye" title="Someone is viewing this hand">
+                      ◉
+                    </span>
+                  )}
+                  {(s.guest || s.phoneHost) && !s.connected ? (
+                    <span className="off">shared phone</span>
+                  ) : (
+                    s.disconnected && <span className="off">away</span>
+                  )}
+                </button>
+              );
+            })}
+        </div>
+      )}
 
       {view.mode === 'turn' && (
         <div className="dk-px">
@@ -227,34 +240,36 @@ export function DeckTable({ view }: { view: TableView }) {
 
       <Banners view={view} editing={editing} areaName={area?.name ?? ''} areaId={area?.id ?? ''} />
 
-      <nav className="dk-tabs dk-px" aria-label="Areas">
-        {view.areas.map((a) => {
-          const holder = view.areaLocks[a.id];
-          return (
-            <button
-              key={a.id}
-              className={`dk-tab${a.id === area?.id ? ' on' : ''}`}
-              aria-pressed={a.id === area?.id}
-              onClick={() => useDeck.setState({ area: a.id })}
-            >
-              {a.name}
-              {holder && holder !== view.me.playerId && <small> · {playerLabel(view, holder)}</small>}
-            </button>
-          );
-        })}
-        <button className="dk-tab end" onClick={() => useDeck.setState({ map: 'tap' })}>
-          Map
-        </button>
-        {!view.me.spectator && area && (
-          <button
-            className="dk-tab"
-            aria-pressed={editing}
-            onClick={() => act({ type: 'areaEdit', area: area.id, on: !editing })}
-          >
-            {editing ? 'Done' : 'Edit'}
+      {!headerHidden && (
+        <nav className="dk-tabs dk-px" aria-label="Areas">
+          {view.areas.map((a) => {
+            const holder = view.areaLocks[a.id];
+            return (
+              <button
+                key={a.id}
+                className={`dk-tab${a.id === area?.id ? ' on' : ''}`}
+                aria-pressed={a.id === area?.id}
+                onClick={() => useDeck.setState({ area: a.id })}
+              >
+                {a.name}
+                {holder && holder !== view.me.playerId && <small> · {playerLabel(view, holder)}</small>}
+              </button>
+            );
+          })}
+          <button className="dk-tab end" onClick={() => useDeck.setState({ map: 'tap' })}>
+            Map
           </button>
-        )}
-      </nav>
+          {!view.me.spectator && area && (
+            <button
+              className="dk-tab"
+              aria-pressed={editing}
+              onClick={() => act({ type: 'areaEdit', area: area.id, on: !editing })}
+            >
+              {editing ? 'Done' : 'Edit'}
+            </button>
+          )}
+        </nav>
+      )}
 
       <div className="dk-board dk-px" ref={boardRef}>
         {seenHand && <OtherHand view={view} hand={seenHand} />}

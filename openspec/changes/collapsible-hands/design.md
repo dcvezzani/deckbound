@@ -22,3 +22,4 @@ The hand dock (`.dk-dock` in client/src/deck/DeckTable.tsx) is a fixed section u
 
 - The board's height changes when the dock opens or folds; a drag in progress keeps working because drop targets are hit-tested at the finger each move.
 - localStorage can be unavailable; then players follow the table default.
+- **Folding the header (added after first use).** A button on the top line ("Hide players and areas" / "Show players and areas", ▴/▾) folds away the chips row and the area tabs; stored like the hand choice under `deckbound.header.<tableId>`. The top line, turn bar and banners stay, so turns and editing remain visible; areas can still be switched by swiping the board.

@@ -1295,7 +1295,7 @@ test('scrubbing overlapped columns: along the headers picks a column in spread o
   await ctx.close();
 });
 
-test('collapsible hands on a phone: the chevron folds my hand; the table default; my choice wins and survives a reload; a drop on the bar; arrivals open it for a moment', async ({
+test('collapsible hands on a phone: the chevron folds my hand; the table default; my choice wins and survives a reload; a drop on the bar; arrivals open it for a moment; the players and areas fold away', async ({
   browser,
 }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
@@ -1356,6 +1356,18 @@ test('collapsible hands on a phone: the chevron folds my hand; the table default
   await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
   await expect.poll(height).toBeLessThan(45);
   await expect(hand(dave)).toHaveCount(0);
+
+  // the player chips and area tabs fold away; the top line stays; it is remembered after a reload
+  await dave.getByRole('button', { name: 'Hide players and areas' }).click();
+  await expect(dave.getByRole('list', { name: 'Players' })).toHaveCount(0);
+  await expect(dave.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
+  await expect(dave.getByRole('button', { name: 'Back to lobby' })).toBeVisible();
+  await dave.reload();
+  await expect(dave.getByRole('button', { name: 'Table settings' })).toBeVisible();
+  await expect(dave.getByRole('list', { name: 'Players' })).toHaveCount(0);
+  await dave.getByRole('button', { name: 'Show players and areas' }).click();
+  await expect(dave.getByRole('list', { name: 'Players' })).toBeVisible();
+  await expect(dave.getByRole('navigation', { name: 'Areas' })).toBeVisible();
   await ctx.close();
 });
 

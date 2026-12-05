@@ -8,12 +8,13 @@ The hand dock always takes about 145 px at the bottom of a phone, even in games 
 - A **table default** for the hand view in the table settings, changed by the host, recorded when the table is saved as a setup and set when a setup is applied.
 - Each player can override it for their own hand: a chevron on the hand bar for a quick open or collapse, and a "My hand" choice (Table default, Open, Collapsed, Collapse when empty) remembered on that device for that table. Nothing about a player's choice is shared.
 - A collapsed hand stays a drop target. Carrying a card over the bar opens the hand row, so the drop lens works, and it folds back after the drop or when the card moves off.
+- The same for the top of the table: a button on the top line folds away the player chips and the area tabs (the top line, turn bar and banners stay), remembered per table on that device.
 - When cards arrive in a collapsed hand from a deal, a transfer or another player, the hand opens for about 2.5 seconds, then folds back; a press inside keeps it open until a press outside.
 
 ## Capabilities
 
 ### Modified Capabilities
-- `table-play`: new requirement for collapsing the hand dock (the three views, the player's choice, arrivals and drops)
+- `table-play`: new requirements for collapsing the hand dock (the three views, the player's choice, arrivals and drops) and for folding away the player chips and area tabs
 - `table-setups`: new requirement that setups carry the table's hand default
 
 ## Impact

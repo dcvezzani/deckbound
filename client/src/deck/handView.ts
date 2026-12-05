@@ -5,6 +5,16 @@ import type { HandView } from '@vct/shared';
 export type HandChoice = 'default' | HandView;
 
 const key = (tableId: string) => `deckbound.handView.${tableId}`;
+const headerKey = (tableId: string) => `deckbound.header.${tableId}`;
+
+/** collapsible-hands: whether this player folded away the player chips and area tabs at this table. */
+export function readHeaderHidden(tableId: string): boolean {
+  try {
+    return localStorage.getItem(headerKey(tableId)) === 'hidden';
+  } catch {
+    return false;
+  }
+}
 
 export function readHandChoice(tableId: string): HandChoice {
   try {
@@ -27,7 +37,10 @@ interface HandUI {
   hold: boolean;
   /** When a drag of mine last ended on my hand (my own drops do not flash it open). */
   droppedAt: number;
+  /** The player chips and area tabs folded away (the top line stays). */
+  headerHidden: boolean;
   load(tableId: string): void;
+  setHeaderHidden(tableId: string, hidden: boolean): void;
   choose(tableId: string, c: HandChoice): void;
 }
 
@@ -38,9 +51,26 @@ export const useHand = create<HandUI>((set, get) => ({
   flash: false,
   hold: false,
   droppedAt: 0,
+  headerHidden: false,
   load: (tableId) => {
     if (get().table !== tableId)
-      set({ table: tableId, choice: readHandChoice(tableId), manual: null, flash: false, hold: false });
+      set({
+        table: tableId,
+        choice: readHandChoice(tableId),
+        headerHidden: readHeaderHidden(tableId),
+        manual: null,
+        flash: false,
+        hold: false,
+      });
+  },
+  setHeaderHidden: (tableId, hidden) => {
+    try {
+      if (hidden) localStorage.setItem(headerKey(tableId), 'hidden');
+      else localStorage.removeItem(headerKey(tableId));
+    } catch {
+      /* it still holds until the page reloads */
+    }
+    set({ headerHidden: hidden });
   },
   choose: (tableId, c) => {
     try {
