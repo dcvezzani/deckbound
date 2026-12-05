@@ -1072,38 +1072,56 @@ function DragAids({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
   const dragging = useDeck((s) => !!s.drag);
   const hover = useDeck((s) => s.drag?.hover ?? null);
   const map = useDeck((s) => s.map);
-  const [box, setBox] = useState<{ b: DOMRect; t: DOMRect } | null>(null);
+  const [box, setBox] = useState<{ b: DOMRect; bands: { top: number; bottom: number }[] } | null>(null);
   useLayoutEffect(() => {
     if (!dragging) return setBox(null);
     const b = boardRef.current?.getBoundingClientRect();
-    const t = document.querySelector('.dk-tabs')?.getBoundingClientRect();
-    if (b && t) setBox({ b, t });
+    // drag-header-scroll: the top line of the header (always there) and, when shown, the area tabs down to the board;
+    // the player chips between them stay drop targets
+    const top = document.querySelector('.dk-top')?.getBoundingClientRect();
+    const tabs = document.querySelector('.dk-tabs')?.getBoundingClientRect();
+    if (!b || !top) return;
+    const bands = [{ top: top.top, bottom: tabs ? top.bottom : b.top }];
+    if (tabs) bands.push({ top: tabs.top, bottom: b.top });
+    setBox({ b, bands });
   }, [dragging, boardRef]);
   if (!dragging || !box || map) return null;
-  const { b, t } = box;
+  const { b, bands } = box;
   const cw = 78;
-  const h = b.top - t.top + 20;
   return (
     <>
-      <div
-        className={`dk-corner${hover === 'corner' ? ' hot' : ''}`}
-        data-t="corner"
-        style={{ left: b.left, top: t.top, width: cw, height: h }}
-      >
-        Area map
-      </div>
-      <div
-        className={`dk-corner r${hover === 'corner' ? ' hot' : ''}`}
-        data-t="corner"
-        style={{ left: b.right - cw, top: t.top, width: cw, height: h }}
-      >
-        Area map
-      </div>
-      <div
-        className="dk-edge"
-        data-t="edge:up"
-        style={{ left: b.left + cw, width: b.width - 2 * cw, top: t.top, height: b.top - t.top }}
-      />
+      {bands.map((band, i) => {
+        // the band next to the board reaches a little into it, as the corners always have
+        const h = band.bottom - band.top + (i === bands.length - 1 ? 20 : 0);
+        return (
+          <Fragment key={i}>
+            <div
+              className={`dk-corner${hover === 'corner' ? ' hot' : ''}`}
+              data-t="corner"
+              style={{ left: b.left, top: band.top, width: cw, height: h }}
+            >
+              Area map
+            </div>
+            <div
+              className={`dk-corner r${hover === 'corner' ? ' hot' : ''}`}
+              data-t="corner"
+              style={{ left: b.right - cw, top: band.top, width: cw, height: h }}
+            >
+              Area map
+            </div>
+            <div
+              className="dk-edge"
+              data-t="edge:up"
+              style={{
+                left: b.left + cw,
+                width: b.width - 2 * cw,
+                top: band.top,
+                height: band.bottom - band.top,
+              }}
+            />
+          </Fragment>
+        );
+      })}
       <div
         className="dk-edge down"
         data-t="edge:down"
@@ -1720,7 +1738,15 @@ type DropSpot = 'default' | 'inplace' | 'lens';
 const offersDrop = (l: ZoneLayout) => l === 'column' || l === 'spread';
 
 /** in-place-drop: the Drop spot select of the Add zone and Edit sheets. */
-function DropSpotChoice({ id, value, onChange }: { id: string; value: DropSpot; onChange: (v: DropSpot) => void }) {
+function DropSpotChoice({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: DropSpot;
+  onChange: (v: DropSpot) => void;
+}) {
   return (
     <>
       <label htmlFor={id}>Drop spot</label>

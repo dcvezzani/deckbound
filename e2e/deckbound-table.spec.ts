@@ -271,7 +271,7 @@ test('areas: one editor at a time with loud announcements; a dragged card reache
   await alex.mouse.move(c.x, c.y);
   await alex.mouse.down();
   await alex.mouse.move(c.x, c.y - 60, { steps: 6 });
-  const corner = (await alex.locator('.dk-corner.r').boundingBox())!;
+  const corner = (await alex.locator('.dk-corner.r').last().boundingBox())!;
   await alex.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2, { steps: 8 });
   await expect(alex.getByRole('dialog', { name: 'Area map' })).toBeVisible();
   await alex.mouse.move(
@@ -1914,5 +1914,80 @@ test('dropping in place on a phone: into the middle of a column; a quick release
   const left = await cards('Col').count();
   await expect(hand(dave)).toHaveCount(1 + 4 - left);
   await expect(hand(dave).last()).toHaveAttribute('aria-label', carriedBack!);
+  await ctx.close();
+});
+
+test('drag edges with the header folded (phone): holding over the middle of the header scrolls up to a zone above; the header end opens the area map; the bottom edge scrolls down', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Long board', { deck: 'builtin-standard-52' });
+  // a long area: rows of spreads below the piles
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  for (const n of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(dave, 3, { justMe: true });
+  await expect(hand(dave)).toHaveCount(3);
+  await dave.getByRole('button', { name: 'Hide players and areas' }).click();
+  await expect(dave.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
+
+  const board = dave.locator('.dk-board');
+  const scrollTop = () => board.evaluate((el) => el.scrollTop);
+  const toBottom = () => board.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const head = (await dave.locator('.dk-top').boundingBox())!;
+  const discard = dave.getByRole('region', { name: 'Discard' });
+
+  // carried up to the title row, the board scrolls up until Discard shows; the card drops there
+  await toBottom();
+  await expect.poll(scrollTop).toBeGreaterThan(100);
+  const c = await center(dave, hand(dave).first());
+  await dave.mouse.move(c.x, c.y);
+  await dave.mouse.down();
+  await dave.mouse.move(c.x, c.y - 60, { steps: 6 });
+  await dave.mouse.move(head.x + head.width / 2, head.y + head.height / 2, { steps: 8 });
+  await expect.poll(scrollTop).toBe(0);
+  await expect(dave.getByRole('dialog', { name: 'Area map' })).toHaveCount(0);
+  await dave.mouse.move(
+    ...(Object.values(
+      await discard.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+    ) as [number, number]),
+    { steps: 8 },
+  );
+  await dave.mouse.up();
+  await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('1');
+
+  // the left end of the header is the Area map corner
+  const c2 = await center(dave, hand(dave).first());
+  await dave.mouse.move(c2.x, c2.y);
+  await dave.mouse.down();
+  await dave.mouse.move(c2.x, c2.y - 60, { steps: 6 });
+  const corner = (await dave.locator('.dk-corner').first().boundingBox())!;
+  const top = (await dave.locator('.dk-top').boundingBox())!;
+  expect(corner.y).toBeLessThanOrEqual(top.y + 1);
+  await dave.mouse.move(corner.x + corner.width / 2, top.y + top.height / 2, { steps: 8 });
+  await expect(dave.getByRole('dialog', { name: 'Area map' })).toBeVisible();
+  await dave.mouse.up();
+  await dave.keyboard.press('Escape');
+
+  // the bottom edge still scrolls down
+  await board.evaluate((el) => el.scrollTo(0, 0));
+  await expect(dave.getByRole('dialog', { name: 'Area map' })).toHaveCount(0);
+  const c3 = await center(dave, hand(dave).first());
+  await dave.mouse.move(c3.x, c3.y);
+  await dave.mouse.down();
+  await dave.mouse.move(c3.x, c3.y - 60, { steps: 6 });
+  const down = (await dave.locator('.dk-edge.down').boundingBox())!;
+  await dave.mouse.move(down.x + down.width / 2, down.y + down.height / 2, { steps: 6 });
+  await expect.poll(scrollTop).toBeGreaterThan(100);
+  await dave.mouse.up();
   await ctx.close();
 });

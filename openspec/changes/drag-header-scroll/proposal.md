@@ -5,7 +5,7 @@ With the players and areas folded away, a dragged card cannot reach zones scroll
 ## What Changes
 
 - The drag targets are placed from the header's top line whether or not the players and areas are shown, so scrolling up and down and the Area map corners work with the header folded.
-- While carrying cards, the whole header (from its top line down to the board) is the top edge: holding there scrolls the board up, and its left and right ends are the Area map corners. The header's buttons cannot be pressed mid-drag, so nothing is lost.
+- While carrying cards, the header's top line (the title row) is part of the top edge too, as the area tabs already are: holding there scrolls the board up, and its left and right ends are Area map corners. Its buttons cannot be pressed mid-drag, so nothing is lost. The player chips between them stay drop targets.
 - Unchanged: the bottom edge scrolls down; a hold in a corner opens the area map.
 
 ## Capabilities

@@ -10,7 +10,8 @@
 
 ## Decisions
 
-- **Measure from the header.** `DragAids` takes the top from `.dk-top` (the header's top line), always present, instead of `.dk-tabs`. The top targets span from there to the board's top: corners `cw` wide at each end, `edge:up` between them. The corners' height stays the span plus the existing 20px overlap into the board.
+- **Measure from the header.** `DragAids` no longer needs `.dk-tabs`. It draws one band of top targets per strip: the header's top line (`.dk-top`, always present; down to the board when the tabs are folded) and, when shown, the area tabs down to the board. Each band has corners `cw` wide at its ends and `edge:up` between them; the band next to the board keeps the 20px overlap into it.
+- **Chips uncovered.** The player chips (seat drop targets) sit between the two bands and stay droppable.
 - **Header covered.** The targets are fixed overlays above the header (as today over the tabs), so the header's buttons sit under them only while carrying cards.
 - **Bottom edge** no longer depends on the tabs; it shows whenever a drag is on.
 
