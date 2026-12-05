@@ -189,3 +189,29 @@ export function columnAt(lefts: number[], x: number): number {
   for (let i = 0; i < lefts.length; i++) if (lefts[i] <= x) k = i;
   return k;
 }
+
+/** A card's span along a row (x) or down a column (y): where it starts, where its visible strip ends, where it ends. */
+export interface Span {
+  start: number;
+  strip: number;
+  end: number;
+}
+
+/**
+ * in-place-drop: the drop spot under the finger at `pos` along the zone's other cards (the carried ones left out).
+ * Each card but the last is split at the middle of its visible strip; the last at its middle. 0 = before the first.
+ */
+export function caretIndex(spans: Span[], pos: number): number {
+  let i = 0;
+  spans.forEach((s, k) => {
+    const mid = k === spans.length - 1 ? (s.start + s.end) / 2 : (s.start + s.strip) / 2;
+    if (mid < pos) i = k + 1;
+  });
+  return i;
+}
+
+/** in-place-drop: where the caret sits for drop spot `index`: before a card's start, or after the last card's end. */
+export function caretAt(spans: Span[], index: number): number {
+  if (!spans.length) return 0;
+  return index >= spans.length ? spans[spans.length - 1].end : spans[Math.max(0, index)].start;
+}

@@ -249,7 +249,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; perPlayer?: boolean; area?: string; copies?: string },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; perPlayer?: boolean; area?: string; copies?: string },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -270,6 +270,7 @@ function addZone(
   if (o.newRow) z.newRow = true;
   if (o.compact) z.compact = true;
   if (o.overlap) z.overlap = true;
+  if (o.drop) z.drop = o.drop;
   s.zones[id] = z;
   let at = s.zoneOrder.length;
   if (place === 'pileRow') {
@@ -1173,6 +1174,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         if (action.overlap) z.overlap = true;
         else delete z.overlap;
       }
+      if (action.drop === null) delete z.drop;
+      else if (action.drop) z.drop = action.drop;
       }
       break;
     }
@@ -1519,7 +1522,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
-        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
         zoneOf[pz.key] = z.group ?? z.id;
       }
       const target = (t: PlanTarget): Zone => {

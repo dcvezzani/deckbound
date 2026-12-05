@@ -66,6 +66,12 @@ interface DeckUI {
   lens: string | null;
   /** Where the finger was when the lens opened: it opens under the finger. */
   lensAt: { x: number; y: number } | null;
+  /** in-place-drop: the drop spot shown in the zone itself while carrying cards, and where its caret is drawn. */
+  place: {
+    zone: string;
+    index: number;
+    bar: { x: number; y: number; len: number; vertical: boolean };
+  } | null;
   /** A pile fanned out in place as a row (open after a scrub along it, or Select all) until a press elsewhere. */
   openPile: string | null;
   /** Where the fan opens (the finger that opened it, or the pile's middle). */
@@ -100,6 +106,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
   drag: null,
   lens: null,
   lensAt: null,
+  place: null,
   openPile: null,
   openPileAt: null,
   map: null,
@@ -127,6 +134,7 @@ export function resetDeckUI() {
     sel: NO_SEL,
     drag: null,
     lens: null,
+    place: null,
     openPile: null,
     map: null,
     loupe: null,

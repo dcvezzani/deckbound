@@ -39,6 +39,7 @@ export const SetupZoneSchema = z.object({
   newRow: z.boolean().optional(),
   compact: z.boolean().optional(),
   overlap: z.boolean().optional(),
+  drop: z.enum(['inplace', 'lens']).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   perSeat: z.boolean().optional(),
   /** Slot this zone's cards come from (defaults to the first slot). */
@@ -86,6 +87,7 @@ export interface PlanZone {
   newRow?: boolean;
   compact?: boolean;
   overlap?: boolean;
+  drop?: 'inplace' | 'lens';
   color?: string;
   /** One copy per seat (per-player zone); deals target `{ zone, seat }`. */
   perPlayer?: boolean;
@@ -178,7 +180,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -340,6 +342,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.newRow ? { newRow: true } : {}),
       ...(z.compact ? { compact: true } : {}),
       ...(z.overlap ? { overlap: true } : {}),
+      ...(z.drop ? { drop: z.drop } : {}),
       color: z.color,
       ...(z.kind === 'player' ? { perSeat: true } : {}),
       ...(slot && slot !== firstSlot ? { slot } : {}),

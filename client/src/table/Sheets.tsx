@@ -20,6 +20,7 @@ import { playAgain } from './SetupSheets';
 import { CardRow } from './CardRow';
 import { readHandChoice, useHand, type HandChoice } from '../deck/handView';
 import { CountField } from '../components/CountField';
+import { getDropMode, setDropMode, type DropMode } from '../lib/dropPrefs';
 import { getLoupeMode, setLoupeMode, type LoupeMode } from '../lib/loupePrefs';
 
 const send = (a: any, predict?: any) => useTable.getState().send(a, predict);
@@ -836,7 +837,36 @@ function LoupeSetting() {
           </span>
         </label>
       </div>
+      <DropModeSetting />
     </fieldset>
+  );
+}
+
+/** in-place-drop: this device's default for zones whose Drop spot is Default. */
+function DropModeSetting() {
+  const [mode, setMode] = useState<DropMode>(getDropMode);
+  const choose = (m: DropMode) => {
+    setDropMode(m);
+    setMode(m);
+  };
+  return (
+    <div role="radiogroup" aria-label="Drop spot" style={{ marginTop: 8 }}>
+      <span className="small-text">Dropping into columns and spreads</span>
+      <label className="row" style={{ alignItems: 'flex-start', gap: 8, margin: '4px 0' }}>
+        <input type="radio" name="drop-mode" value="lens" checked={mode === 'lens'} onChange={() => choose('lens')} />
+        <span>
+          <strong>Lens</strong>
+          <span className="small-text muted"> Hold over a zone to open its cards in a row and pick the spot.</span>
+        </span>
+      </label>
+      <label className="row" style={{ alignItems: 'flex-start', gap: 8, margin: '4px 0' }}>
+        <input type="radio" name="drop-mode" value="inplace" checked={mode === 'inplace'} onChange={() => choose('inplace')} />
+        <span>
+          <strong>In place</strong>
+          <span className="small-text muted"> Hold over a zone, then slide along its cards to pick the spot.</span>
+        </span>
+      </label>
+    </div>
   );
 }
 

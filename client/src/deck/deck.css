@@ -1341,3 +1341,14 @@ body.dk-dragging {
   font-size: 16px;
   line-height: 1;
 }
+/* in-place-drop: the drop spot's caret in the zone itself */
+.dk-place-caret {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  background: var(--gold);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 8px var(--gold);
+}

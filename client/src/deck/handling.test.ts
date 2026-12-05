@@ -207,3 +207,23 @@ describe('overlapping-columns', () => {
     expect(columnAt(lefts, 400)).toBe(3);
   });
 });
+
+import { caretAt, caretIndex } from './handling';
+describe('in-place-drop: caret index (2.2)', () => {
+  // a column cascade: strips of 20 from 0, each card 90 tall
+  const spans = [0, 20, 40].map((s) => ({ start: s, strip: s + 20, end: s + 90 }));
+  it('splits each card at the middle of its strip, the last at its middle', () => {
+    expect(caretIndex(spans, -5)).toBe(0);
+    expect(caretIndex(spans, 9)).toBe(0);
+    expect(caretIndex(spans, 11)).toBe(1);
+    expect(caretIndex(spans, 35)).toBe(2);
+    expect(caretIndex(spans, 80)).toBe(2);
+    expect(caretIndex(spans, 90)).toBe(3);
+    expect(caretIndex([], 50)).toBe(0);
+  });
+  it('places the caret before a card or after the last', () => {
+    expect(caretAt(spans, 0)).toBe(0);
+    expect(caretAt(spans, 2)).toBe(40);
+    expect(caretAt(spans, 3)).toBe(130);
+  });
+});

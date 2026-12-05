@@ -60,6 +60,8 @@ export interface ZoneView {
   compact: boolean;
   /** overlapping-columns: overlaps its overlapping neighbouring columns. */
   overlap: boolean;
+  /** in-place-drop: Drop spot; 'default' follows each player's own default. */
+  drop: 'default' | 'inplace' | 'lens';
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   cards: CardView[];

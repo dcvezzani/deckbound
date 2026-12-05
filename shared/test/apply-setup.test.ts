@@ -126,3 +126,20 @@ describe('collapsible-hands: the hand view', () => {
     expect(s.settings.handView).toBe('open');
   });
 });
+
+describe('in-place-drop: the Drop spot setting', () => {
+  it('zoneAdd and zoneUpdate set and clear drop; a recorded setup keeps it and applying it restores it', () => {
+    const { eng } = setup([SAM]);
+    let s = run(eng.state, { type: 'zoneAdd', name: 'Row', layout: 'spread', drop: 'inplace' }, ALEX.playerId).state;
+    expect(byName(s, 'Row').drop).toBe('inplace');
+    s = run(s, { type: 'zoneUpdate', zone: byName(s, 'Row').id, drop: 'lens' }, ALEX.playerId).state;
+    expect(byName(s, 'Row').drop).toBe('lens');
+    s = run(s, { type: 'zoneUpdate', zone: byName(s, 'Row').id, drop: null }, ALEX.playerId).state;
+    expect(byName(s, 'Row').drop).toBeUndefined();
+    s = run(s, { type: 'zoneUpdate', zone: byName(s, 'Row').id, drop: 'inplace' }, ALEX.playerId).state;
+    const c = recordSetup(s, { name: 'Drops' });
+    expect(c.zones.find((z) => z.name === 'Row')).toMatchObject({ drop: 'inplace' });
+    s = run(s, applyAction(s, SetupContentSchema.parse({ ...c, homes: c.homes })), ALEX.playerId).state;
+    expect(byName(s, 'Row').drop).toBe('inplace');
+  });
+});

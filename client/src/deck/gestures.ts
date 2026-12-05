@@ -20,7 +20,11 @@ import {
   dragSet,
   fisheyeScale,
   loupePlacement,
+  caretAt,
+  caretIndex,
+  type Span,
 } from './handling';
+import { dropMode, getDropMode } from '../lib/dropPrefs';
 
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
@@ -90,6 +94,8 @@ let lensIdx = 0;
 /** Where the lens opened: its marker stays at the default spot (the row's right end) until the finger moves away. */
 let lensHold: { x: number } | null = null;
 const LENS_HOLD_PX = 8;
+/** in-place-drop: where the caret appeared (it stays at the default spot until the finger moves away) and whether it raised an overlapped column. */
+let placeHold: { x: number; y: number } | null = null;
 let scrolling = 0;
 let raf = 0;
 
@@ -688,14 +694,72 @@ export function dragMove(x: number, y: number) {
     // (crossing empty table on the way to it does not close it; reaching another target does)
     if (st.lens && key && key !== `lens:${st.lens}` && key !== `zone:${st.lens}`)
       useDeck.setState({ lens: null });
+    // in-place-drop: leaving the zone (for another target or open table) takes its caret away
+    const placing = !!st.place && key === `zone:${st.place.zone}`;
+    if (st.place && !placing) endPlace();
     // lens-preview-on-row: the large card shows only while the finger is on the lens's row (lensMove brings it back),
     // so it never hides the zones the finger is heading for
-    if (!key?.startsWith('lens:') && st.loupe) useDeck.setState({ loupe: null });
+    if (!key?.startsWith('lens:') && !placing && st.loupe) useDeck.setState({ loupe: null });
     if (key && !key.startsWith('lens') && !key.startsWith('edge'))
       holdTimer = window.setTimeout(() => openTarget(key), HOLD_MS);
   }
   useDeck.setState({ drag: { ...d, x, y, hover: key } });
   if (key?.startsWith('lens:')) lensMove(x);
+  const pl = useDeck.getState().place;
+  if (pl && key === `zone:${pl.zone}`) placeMove(x, y);
+}
+
+/**
+ * in-place-drop: moves the caret in the zone itself. The drop spot is found along the zone's other cards (the carried
+ * ones left out), down a column or along a row; the cards near the finger grow and the one at the caret shows large.
+ */
+function placeMove(x: number, y: number) {
+  const st = useDeck.getState();
+  const pl = st.place;
+  const d = st.drag;
+  if (!pl || !d) return;
+  const zEl = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(pl.zone)}"]`);
+  const slots = zEl
+    ? [...zEl.querySelectorAll<HTMLElement>('.dk-slot, .dk-cslot')].filter(
+        (sl) => !d.hs.includes(sl.querySelector<HTMLElement>('[data-h]')?.dataset.h ?? ''),
+      )
+    : [];
+  if (!zEl || !slots.length) return; // (a folded hand opening: the next move finds its row)
+  const vertical = slots[0].classList.contains('dk-cslot');
+  const spans: Span[] = slots.map((sl) => {
+    const r = sl.getBoundingClientRect();
+    const card = sl.querySelector<HTMLElement>('.card');
+    const len = (vertical ? card?.offsetHeight : card?.offsetWidth) || (vertical ? r.height : r.width);
+    const start = vertical ? r.top : r.left;
+    return { start, strip: start + Math.min(vertical ? r.height : r.width, len), end: start + len };
+  });
+  if (placeHold && Math.hypot(x - placeHold.x, y - placeHold.y) > LENS_HOLD_PX) placeHold = null;
+  const index = placeHold ? spans.length : caretIndex(spans, vertical ? y : x);
+  const row = slots[0].closest<HTMLElement>('.dk-row, .dk-col') ?? zEl;
+  fisheye(row, x, y);
+  const first = slots[0].getBoundingClientRect();
+  const card = slots[0].querySelector<HTMLElement>('.card');
+  const at = caretAt(spans, index);
+  const bar = vertical
+    ? { x: first.left, y: at, len: card?.offsetWidth || first.width, vertical }
+    : { x: at, y: first.top, len: card?.offsetHeight || first.height, vertical };
+  if (index !== pl.index) vibrate();
+  const h =
+    slots[Math.max(0, Math.min(slots.length - 1, index - 1))].querySelector<HTMLElement>('[data-h]')?.dataset
+      .h;
+  useDeck.setState({
+    place: { zone: pl.zone, index, bar },
+    ...(h && h !== st.loupe
+      ? { loupe: h, loupeBox: loupePlacement(zEl.getBoundingClientRect(), window.innerHeight) }
+      : {}),
+  });
+}
+
+/** in-place-drop: takes the caret away (the finger left the zone, or the drag ended). */
+function endPlace() {
+  clearFisheye();
+  placeHold = null;
+  useDeck.setState({ place: null, loupe: null });
 }
 
 function openTarget(key: string) {
@@ -716,7 +780,26 @@ function openTarget(key: string) {
     // carried) there is only one spot, so a hold just acknowledges the zone
     const rest = z ? z.cards.filter((c) => !d.hs.includes(c.h)).length : 0;
     if (z && !rest) vibrate();
-    else if (z && z.layout !== 'free' && z.layout !== 'counters') {
+    else if (
+      z &&
+      z.layout !== 'free' &&
+      z.layout !== 'counters' &&
+      dropMode(z, getDropMode()) === 'inplace'
+    ) {
+      // in-place-drop: a caret in the zone itself, at the default spot (the end) until the finger moves away;
+      // an overlapped column rises above its neighbours while it shows
+      vibrate();
+      placeHold = { x: d.x, y: d.y };
+      useDeck.setState({
+        place: { zone: id, index: rest, bar: { x: 0, y: 0, len: 0, vertical: false } },
+        ...(z.overlap ? { ogFront: id } : {}),
+      });
+      placeMove(d.x, d.y);
+      requestAnimationFrame(() => {
+        const s2 = useDeck.getState();
+        if (s2.place?.zone === id && s2.drag) placeMove(s2.drag.x, s2.drag.y);
+      });
+    } else if (z && z.layout !== 'free' && z.layout !== 'counters') {
       vibrate();
       lensIdx = 0;
       lensHold = { x: d.x };
@@ -807,6 +890,8 @@ async function endDrag(drop: boolean) {
   if (mine && st.drag && (st.drag.hover === `zone:${mine}` || st.lens === mine))
     useHand.setState({ droppedAt: performance.now() });
   const d = st.drag;
+  const pl = st.place;
+  if (pl) endPlace();
   clearTimeout(holdTimer);
   scrolling = 0;
   cancelAnimationFrame(raf);
@@ -847,7 +932,9 @@ async function endDrag(drop: boolean) {
         y: clamp01((d.y - box.top) / box.height - 0.2),
       };
       action = { type: 'move', cards: d.hs, to: id, pos, ...faceFor(z) };
-    } else if (lands(z)) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
+    } else if (pl?.zone === id)
+      action = { type: 'move', cards: d.hs, to: id, index: pl.index, ...faceFor(z) };
+    else if (lands(z)) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
   } else if (k === 'seat') {
     const hand = v.zones.find((z) => z.kind === 'hand' && z.seatId === id);
     if (hand && lands(hand)) action = { type: 'move', cards: d.hs, to: hand.id };

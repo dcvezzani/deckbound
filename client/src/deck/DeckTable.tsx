@@ -422,6 +422,7 @@ export function DeckTable({ view }: { view: TableView }) {
       <Ghost view={view} />
       <Loupe view={view} />
       <Lens view={view} />
+      <PlaceCaret />
       <PileFan view={view} />
       <AreaMap view={view} seat={seen} />
       <DeckSheets view={view} seat={seen} areaId={area?.id ?? ''} />
@@ -989,6 +990,16 @@ function HandDock({ view, hand, viewing }: { view: TableView; hand: ZoneView; vi
       {!collapsed && <CardRowView view={view} zone={hand} />}
     </section>
   );
+}
+
+/** in-place-drop: the gold bar marking where carried cards will land in the zone itself (across a column, upright in a row). */
+function PlaceCaret() {
+  const bar = useDeck((s) => s.place?.bar);
+  if (!bar || !bar.len) return null;
+  const style = bar.vertical
+    ? { left: bar.x, top: bar.y - 2, width: bar.len, height: 4 }
+    : { left: bar.x - 2, top: bar.y, width: 4, height: bar.len };
+  return <div className="dk-place-caret" data-testid="place-caret" style={style} />;
 }
 
 function Counters({ view, zone }: { view: TableView; zone: ZoneView }) {
@@ -1704,12 +1715,31 @@ function CopiesChoice({
   );
 }
 
+type DropSpot = 'default' | 'inplace' | 'lens';
+/** in-place-drop: whether a layout offers the Drop spot setting (piles always use the lens). */
+const offersDrop = (l: ZoneLayout) => l === 'column' || l === 'spread';
+
+/** in-place-drop: the Drop spot select of the Add zone and Edit sheets. */
+function DropSpotChoice({ id, value, onChange }: { id: string; value: DropSpot; onChange: (v: DropSpot) => void }) {
+  return (
+    <>
+      <label htmlFor={id}>Drop spot</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as DropSpot)}>
+        <option value="default">Default (each player's own)</option>
+        <option value="inplace">In place</option>
+        <option value="lens">Lens</option>
+      </select>
+    </>
+  );
+}
+
 function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
   const [name, setName] = useState('');
   const [layout, setLayout] = useState<ZoneLayout>('spread');
   const [perPlayer, setPerPlayer] = useState(false);
   const [compact, setCompact] = useState(false);
   const [overlap, setOverlap] = useState(false);
+  const [drop, setDrop] = useState<DropSpot>('default');
   const [copies, setCopies] = useState('viewed');
   const [added, setAdded] = useState('');
   return (
@@ -1725,6 +1755,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             area: areaId,
             ...(compact ? { compact: true } : {}),
             ...(overlap && layout === 'column' ? { overlap: true } : {}),
+            ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
             ...(perPlayer ? { perPlayer: true, copies } : {}),
           });
           // the sheet stays open with its entries, so similar zones can be added one after another
@@ -1763,6 +1794,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             with neighbouring columns (bigger cards)
           </label>
         )}
+        {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
         <p className="small-text" role="status" data-testid="zone-added">
           {added}
         </p>
@@ -1858,6 +1890,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
   const [width, setWidth] = useState(z?.width ?? 'fit');
   const [compact, setCompact] = useState(!!z?.compact);
   const [overlap, setOverlap] = useState(!!z?.overlap);
+  const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
   if (!z) return null;
   return (
     <Sheet title={`Edit ${z.name}`} onClose={onClose}>
@@ -1874,6 +1907,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
               width,
               compact,
               overlap: overlap && layout === 'column',
+              drop: drop !== 'default' && offersDrop(layout) ? drop : null,
             })
           )
             onClose();
@@ -1909,6 +1943,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
             with neighbouring columns (bigger cards)
           </label>
         )}
+        {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
         <div className="actions">
           <button type="button" onClick={onClose}>
             Cancel

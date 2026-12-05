@@ -1789,3 +1789,130 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   await expect(alex.getByRole('navigation', { name: 'Panels' })).toBeVisible();
   await ctx.close();
 });
+
+test('dropping in place on a phone: into the middle of a column; a quick release lands at the end; piles keep the lens; a zone set to Lens wins; an overlapped column rises; a folded hand opens with its caret', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'In place', { deck: 'builtin-standard-52' });
+  // my own default: In place
+  await dave.getByRole('button', { name: 'Table settings' }).click();
+  await dave.getByRole('radio', { name: /In place/ }).check();
+  await dave.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  const add = async (name: string, layout: string, drop = 'default', overlap = false) => {
+    await dave.locator('#dk-zl').selectOption(layout);
+    await dave.locator('#dk-zd').selectOption(drop);
+    const box = dave.getByRole('checkbox', { name: /Overlap/ });
+    if (layout === 'column' && (await box.isChecked()) !== overlap) await box.click();
+    await dave.locator('#dk-zn').fill(name);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${name}`);
+  };
+  await add('Col', 'column');
+  await add('Row', 'spread');
+  await add('Lensed', 'column', 'lens');
+  for (const n of ['O1', 'O2', 'O3']) await add(n, 'column', 'default', true);
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  await deal(dave, 14, { justMe: true });
+  await expect(hand(dave)).toHaveCount(14);
+  const cards = (name: string) => dave.getByTestId(`row-${name}`).locator('[data-h]');
+  const zone = (name: string) => dave.getByRole('region', { name, exact: true });
+  const caret = dave.getByTestId('place-caret');
+  const lens = dave.locator('.dk-lens');
+  // quick drops (no hold) land at the end as before
+  const quick = async (name: string, n: number) => {
+    for (let i = 0; i < n; i++) {
+      await zone(name).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await drag(dave, hand(dave).first(), await center(dave, zone(name)));
+      await expect(cards(name)).toHaveCount(i + 1);
+    }
+  };
+  await quick('Col', 3);
+  await quick('Row', 2);
+  await quick('Lensed', 1);
+  await quick('O2', 2);
+
+  // In place into the middle of Col: the caret shows in the column (no lens), the finger slides up between its
+  // second and third cards, and the card lands third
+  await zone('Col').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const colBox = (await cards('Col').last().boundingBox())!;
+  let moved = await hand(dave).first().getAttribute('aria-label');
+  await drag(
+    dave,
+    hand(dave).first(),
+    { x: colBox.x + colBox.width / 2, y: colBox.y + colBox.height - 10 },
+    700,
+    async () => {
+      await expect(caret).toBeVisible();
+      await expect(lens).toHaveCount(0);
+      const third = (await dave.getByTestId('row-Col').locator('.dk-cslot').nth(2).boundingBox())!;
+      await dave.mouse.move(third.x + third.width / 2, third.y + 6, { steps: 6 });
+      await expect(dave.getByTestId('loupe')).toBeVisible();
+    },
+  );
+  await expect(cards('Col')).toHaveCount(4);
+  await expect(cards('Col').nth(2)).toHaveAttribute('aria-label', moved!);
+  await expect(caret).toHaveCount(0);
+
+  // released at once after the hold: the end of Row
+  await zone('Row').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  moved = await hand(dave).first().getAttribute('aria-label');
+  await drag(dave, hand(dave).first(), await center(dave, zone('Row')), 700, async () => {
+    await expect(caret).toBeVisible();
+  });
+  await expect(cards('Row')).toHaveCount(3);
+  await expect(cards('Row').last()).toHaveAttribute('aria-label', moved!);
+
+  // piles keep the lens
+  const pile = dave.getByRole('region', { name: 'Standard 52' });
+  await pile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await drag(dave, hand(dave).first(), await center(dave, pile), 700, async () => {
+    await expect(dave.getByLabel('Choose where in Standard 52')).toBeVisible();
+    await expect(caret).toHaveCount(0);
+  });
+  // a column set to Lens opens its lens
+  await zone('Lensed').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await drag(dave, hand(dave).first(), await center(dave, zone('Lensed')), 700, async () => {
+    await expect(dave.getByLabel('Choose where in Lensed')).toBeVisible();
+    await expect(caret).toHaveCount(0);
+  });
+  await expect(cards('Lensed')).toHaveCount(2);
+
+  // an overlapped column rises above its neighbours while its caret shows
+  await dave.getByTestId('overlap-group').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const o2 = (await zone('O2').boundingBox())!;
+  const o3 = (await zone('O3').boundingBox())!;
+  await drag(dave, hand(dave).first(), { x: (o2.x + o3.x) / 2, y: o2.y + 50 }, 700, async () => {
+    await expect(caret).toBeVisible();
+    await expect(zone('O2')).toHaveClass(/front/);
+  });
+  await expect(cards('O2')).toHaveCount(3);
+
+  // a folded hand opens while a card is held over it, and shows its caret along the row
+  await dave.getByRole('button', { name: 'Collapse your hand' }).click();
+  await expect(dave.getByTestId('row-hand')).toHaveCount(0);
+  const carriedBack = await cards('Col').last().getAttribute('aria-label');
+  await zone('Col').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await drag(
+    dave,
+    cards('Col').last(),
+    await center(dave, dave.getByRole('region', { name: 'Your hand' })),
+    900,
+    async () => {
+      await expect(dave.getByTestId('row-hand')).toBeVisible();
+      await expect(caret).toBeVisible();
+    },
+  );
+  // it folds again after the drop; opened, the card is at the end of the row
+  await dave.getByRole('button', { name: 'Open your hand' }).click();
+  const left = await cards('Col').count();
+  await expect(hand(dave)).toHaveCount(1 + 4 - left);
+  await expect(hand(dave).last()).toHaveAttribute('aria-label', carriedBack!);
+  await ctx.close();
+});

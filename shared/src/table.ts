@@ -69,6 +69,8 @@ export interface Zone {
   compact?: boolean;
   /** overlapping-columns: a column that overlaps its overlapping neighbours, with bigger cards. */
   overlap?: boolean;
+  /** in-place-drop: how carried cards are placed (missing = each player's own default). */
+  drop?: 'inplace' | 'lens';
 }
 
 export interface Seat {
@@ -293,6 +295,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     newRow: z.boolean().optional(),
     compact: z.boolean().optional(),
     overlap: z.boolean().optional(),
+    drop: z.enum(['inplace', 'lens']).optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
     /** The area it is placed in; missing = the first area. */
@@ -313,6 +316,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     newRow: z.boolean().optional(),
     compact: z.boolean().optional(),
     overlap: z.boolean().optional(),
+    /** null returns to each player's own default. */
+    drop: z.enum(['inplace', 'lens']).nullable().optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
