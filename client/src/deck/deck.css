@@ -270,8 +270,11 @@
   min-width: 0;
   /* a vertical swipe on the group's empty space scrolls the board; a sideways start scrubs */
   touch-action: pan-y;
+  /* its own stacking layer: the headers stay above the group's columns, while the drop lens, the carried card and
+     other overlays still cover them */
+  isolation: isolate;
 }
-/* the headers have their own strip, never covered */
+/* the headers have their own strip, never covered by the group's own columns */
 .dk-ohead {
   position: absolute;
   top: 0;

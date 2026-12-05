@@ -1039,6 +1039,11 @@ test('overlapped columns on a phone: seven bigger columns share one line; a new 
   }
   expect(cols[6].x + cols[6].width).toBeLessThanOrEqual(board.x + board.width + 0.5);
 
+  // the headers stay above the group's columns only: the group is its own stacking layer, so overlays cover them
+  expect(await dave.getByTestId('overlap-group').evaluate((el) => getComputedStyle(el).isolation)).toBe(
+    'isolate',
+  );
+
   // drops on P3's visible strip, on its header and below its cards each land at the end of P3
   await deal(dave, 8, { justMe: true });
   await expect(hand(dave)).toHaveCount(8);
