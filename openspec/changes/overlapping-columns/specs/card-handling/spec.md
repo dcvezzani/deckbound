@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Scrubbing overlapped columns
-A press on an overlapped group's header strip or its space without a card SHALL scrub until lift, only looking. Along the headers, or sideways, the finger SHALL pick the column under it, keeping the spread order, and show its top card large. Sliding down SHALL scrub that column's cards as any column scrub, with the column in front so its magnified cards show; back up or a wide sideways move picks again. On lift down a column it SHALL rest in front on that card. Headers SHALL never be covered.
+A press on an overlapped group's headers or space without a card SHALL scrub until lift, only looking. Along the headers or sideways it SHALL pick the column under it in spread order, its top card large. Sliding down SHALL scrub that column's cards as any column scrub, with the column in front so its magnified cards show; back up or sideways picks again. On lift the column SHALL rest on top of both neighbours, on the card lifted on (on the headers, its top card). Headers SHALL never be covered.
 
 #### Scenario: Pick a column along the headers
 - **WHEN** a player presses P1's header of seven overlapping columns and slides along the headers to P5
 - **THEN** P5's header is marked and its top card shows large, the columns keep their spread order, and no selection changes
+
+#### Scenario: Lift on the headers
+- **WHEN** a player slides along the headers to P5 and lifts there
+- **THEN** P5 rests on top of both neighbours with its top card magnified, as a spread rests on the card lifted on
 
 #### Scenario: Scrub down the picked column
 - **WHEN** the player then slides down P5's cards to its third card

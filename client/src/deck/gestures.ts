@@ -307,7 +307,12 @@ export function installGestures(hooks: GestureHooks): () => void {
       if (!cancel && colEl && p.h && fishZone === colEl) {
         const r = colEl.getBoundingClientRect();
         useDeck.setState({ focus: { zone: p.zone!, h: p.h, x: e.clientX - r.left, y: e.clientY - r.top } });
-      } else clearFisheye();
+      } else {
+        clearFisheye();
+        // lifted on the headers: the picked column rests on top of both neighbours on its top card, as a spread rests
+        // on the card lifted on
+        if (!cancel && p.mode === 'pick' && p.zone && p.h) focusCard(p.zone, p.h);
+      }
       return;
     }
     if (p.kind === 'swipe') {
