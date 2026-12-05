@@ -20,7 +20,7 @@ The table SHALL organize cards into zones. A zone SHALL be shared, or one per pl
 - **THEN** all four are visible side by side and the header shows 4
 
 ### Requirement: Zone layout
-Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone MAY start a new row. A compact zone SHALL draw its cards small and take only the room they need, so several fit side by side.
+Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone set to start a new row SHALL begin a new line. A compact zone SHALL draw its cards small and take only the room they need, and compact zones next to each other SHALL sit close together, so several fit side by side.
 
 #### Scenario: Piles share a row
 - **WHEN** an area holds Draw and Discard piles followed by a spread
@@ -29,6 +29,14 @@ Each area SHALL lay its zones out in order, wrapping into rows; piles and column
 #### Scenario: Compact columns side by side
 - **WHEN** an area holds seven compact columns on a phone
 - **THEN** they sit side by side in one or two rows with small cards
+
+#### Scenario: Seven columns on their own line
+- **WHEN** an area holds Discard and Stock piles followed by seven compact columns P1 to P7, with P1 set to start a new row, on a 375 px wide phone
+- **THEN** the two piles share the first line and all seven columns sit side by side on the next
+
+#### Scenario: Half width
+- **WHEN** two spreads are both set to half width
+- **THEN** they sit side by side, each taking half the row
 
 ### Requirement: Card face state
 Every card SHALL be face up or face down. A face-down card SHALL show its back to everyone, including its owner outside the hand. Cards in a player's own hand SHALL always show their faces to that player. A card moved from a player's hand onto any zone that is not a hand SHALL be played face up. Flip SHALL turn the selected cards over, and Turn over SHALL turn a whole pile over, reversing its order.
