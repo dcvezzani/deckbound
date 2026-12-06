@@ -130,6 +130,24 @@ export interface GestureHooks {
   onSwipe(dir: 1 | -1): void;
 }
 
+// TEMPORARY diagnostics for drops in Safari: on with ?debugdrop=1 (remembered on this device), off with ?debugdrop=0
+const debugDrop = (() => {
+  try {
+    if (location.search.includes('debugdrop=1')) localStorage.setItem('deckbound.debugDrop', '1');
+    if (location.search.includes('debugdrop=0')) localStorage.removeItem('deckbound.debugDrop');
+    return localStorage.getItem('deckbound.debugDrop') === '1';
+  } catch {
+    return false;
+  }
+})();
+const desc = (el: Element | null | undefined) =>
+  !el
+    ? 'none'
+    : `${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).slice(0, 2).join('.')}`;
+function dbg(text: string) {
+  if (debugDrop) useDeck.getState().toast(text, true);
+}
+
 export function installGestures(hooks: GestureHooks): () => void {
   // zone-arrival-face: only the finger that pressed moves and ends a press (a second finger can tap Turn over)
   let pointer: number | null = null;
@@ -305,7 +323,11 @@ export function installGestures(hooks: GestureHooks): () => void {
   };
 
   const up = (e: PointerEvent, cancel = false) => {
-    if (press && pointer !== null && e.pointerId !== pointer) return;
+    if (press && pointer !== null && e.pointerId !== pointer) {
+      if (press.kind === 'card' && press.mode === 'drag')
+        dbg(`ignored ${e.type} id ${e.pointerId} (drag ${pointer})`);
+      return;
+    }
     const p = press;
     press = null;
     if (!p) return;
@@ -356,7 +378,16 @@ export function installGestures(hooks: GestureHooks): () => void {
       return;
     }
     // the target under the finger where it lifted: Safari can send the last move before the finger reached it
+    const before = useDeck.getState().drag?.hover ?? null;
     if (!cancel && Number.isFinite(e.clientX) && (e.clientX || e.clientY)) dragMove(e.clientX, e.clientY);
+    if (debugDrop) {
+      const x = Math.round(e.clientX);
+      const y = Math.round(e.clientY);
+      const stack = document.elementsFromPoint(e.clientX, e.clientY).slice(0, 4).map(desc).join(' > ');
+      dbg(
+        `${e.type} ${e.pointerType} at ${x},${y}; hover ${before} -> ${useDeck.getState().drag?.hover ?? null}; top ${desc(document.elementFromPoint(e.clientX, e.clientY))}; stack ${stack}`,
+      );
+    }
     void endDrag(!cancel);
   };
 
@@ -949,7 +980,10 @@ async function endDrag(drop: boolean) {
   document.body.classList.remove('dk-dragging');
   useDeck.setState({ drag: null, lens: null, map: null, loupe: null });
   const v = view();
-  if (!d || !drop || !d.hover || !v) return;
+  if (!d || !drop || !d.hover || !v) {
+    dbg(`no drop: ${!d ? 'no drag' : !drop ? 'cancelled' : !d.hover ? 'no target' : 'no view'}`);
+    return;
+  }
   const [k, id] = splitKey(d.hover);
   let action: Parameters<ReturnType<typeof useTable.getState>['send']>[0] | null = null;
   // zone-arrival-face: each card's face as the carried card showed it (the zone's Face on arrival wins on the server too)
@@ -983,7 +1017,11 @@ async function endDrag(drop: boolean) {
     const hand = v.zones.find((z) => z.kind === 'hand' && z.seatId === id);
     if (hand && lands(hand)) action = { type: 'move', cards: d.hs, to: hand.id, ...faceFor(hand) };
   }
-  if (!action) return;
+  if (!action) {
+    dbg(`no drop: nothing to do on ${d.hover}`);
+    return;
+  }
+  dbg(`sent move to ${d.hover}`);
   // dropping the selection clears it; moving an unselected card leaves the picks alone
   if (d.hs.some((h) => selHas(st.sel, h))) useDeck.getState().clearSel();
   await useTable.getState().send(action); // the table store shows any error or notice
