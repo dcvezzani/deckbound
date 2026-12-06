@@ -511,6 +511,12 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <option value="half">Half</option>
                 <option value="full">Full</option>
               </select>
+              {/* zone-arrival-face: every card placed in the zone turns this way (Default: played from a hand face up, others keep their face) */}
+              <select aria-label={`Zone ${i + 1} face on arrival`} value={z.face ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].face = e.target.value as 'up' | 'down') : delete c.zones[i].face))}>
+                <option value="">Arrive: default</option>
+                <option value="up">Arrive face up</option>
+                <option value="down">Arrive face down</option>
+              </select>
               <CountText caption="Face down" label={`Zone ${i + 1} face down`} value={z.down} onChange={(v) => update((c) => void (c.zones[i].down = v))} />
               <CountText caption="Face up" label={`Zone ${i + 1} face up`} value={z.up} onChange={(v) => update((c) => void (c.zones[i].up = v))} />
               <label className="row small-text" style={{ margin: 0 }}>
