@@ -355,6 +355,8 @@ export function installGestures(hooks: GestureHooks): () => void {
       if (cancel || !focusOnLift(p, e.clientX, e.clientY)) clearFisheye();
       return;
     }
+    // the target under the finger where it lifted: Safari can send the last move before the finger reached it
+    if (!cancel && Number.isFinite(e.clientX) && (e.clientX || e.clientY)) dragMove(e.clientX, e.clientY);
     void endDrag(!cancel);
   };
 

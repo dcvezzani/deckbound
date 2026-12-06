@@ -2096,3 +2096,44 @@ test('face on arrival on a phone: a Face down pile takes a hand card down; Defau
   await expect(cards('Col').last()).toHaveAttribute('aria-label', /of/);
   await ctx.close();
 });
+
+test('a quick drop lands where the finger lifts, even when the last move was reported short of the card (Safari)', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Late moves', { deck: 'builtin-standard-52' });
+  await deal(dave, 3, { justMe: true });
+  await expect(hand(dave)).toHaveCount(3);
+  const table = dave.getByTestId('row-Table').locator('[data-h]');
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Table' })));
+  await expect(table).toHaveCount(1);
+  // the last move stops over the hand; the finger lifts over Table's card
+  const c = await center(dave, hand(dave).first());
+  const t = await center(dave, table.first());
+  await dave.mouse.move(c.x, c.y);
+  await dave.mouse.down();
+  await dave.mouse.move(c.x, c.y - 60, { steps: 6 });
+  await expect(dave.getByTestId('drag-ghost')).toBeVisible();
+  const pid = await dave.evaluate(
+    ({ x, y }) =>
+      new Promise<number>((res) => {
+        // the pointer id the browser gives the mouse
+        const once = (e: PointerEvent) => res(e.pointerId);
+        document.addEventListener('pointermove', once, { once: true });
+        document.dispatchEvent(
+          new PointerEvent('pointermove', { clientX: x, clientY: y, pointerId: 1, isPrimary: true }),
+        );
+      }),
+    { x: c.x, y: c.y - 60 },
+  );
+  await dave.evaluate(
+    ({ x, y, pid }) =>
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { clientX: x, clientY: y, pointerId: pid, isPrimary: true }),
+      ),
+    { x: t.x, y: t.y, pid },
+  );
+  await expect(table).toHaveCount(2);
+  await dave.mouse.up();
+  await ctx.close();
+});
