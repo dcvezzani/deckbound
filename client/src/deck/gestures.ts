@@ -144,6 +144,19 @@ const desc = (el: Element | null | undefined) =>
   !el
     ? 'none'
     : `${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).slice(0, 2).join('.')}`;
+const zname = (key: string | null) => {
+  if (!key) return 'nothing';
+  const i = key.indexOf(':');
+  const z = i > 0 ? view()?.zones.find((x) => x.id === key.slice(i + 1)) : undefined;
+  return z ? `${key.slice(0, i)} ${z.kind === 'hand' ? 'hand' : z.name}` : key;
+};
+/** A dot where the browser says the finger lifted, for two seconds. */
+function dbgDot(x: number, y: number) {
+  const d = document.createElement('div');
+  d.style.cssText = `position:fixed;left:${x - 7}px;top:${y - 7}px;width:14px;height:14px;border-radius:50%;background:#f0f;border:2px solid #fff;z-index:200;pointer-events:none`;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 2500);
+}
 function dbg(text: string) {
   if (debugDrop) useDeck.getState().toast(text, true);
 }
@@ -384,8 +397,10 @@ export function installGestures(hooks: GestureHooks): () => void {
       const x = Math.round(e.clientX);
       const y = Math.round(e.clientY);
       const stack = document.elementsFromPoint(e.clientX, e.clientY).slice(0, 4).map(desc).join(' > ');
+      const vv = window.visualViewport;
+      dbgDot(e.clientX, e.clientY);
       dbg(
-        `${e.type} ${e.pointerType} at ${x},${y}; hover ${before} -> ${useDeck.getState().drag?.hover ?? null}; top ${desc(document.elementFromPoint(e.clientX, e.clientY))}; stack ${stack}`,
+        `${e.type} ${e.pointerType} at ${x},${y}; over ${zname(before)} -> ${zname(useDeck.getState().drag?.hover ?? null)}; stack ${stack}; win ${Math.round(scrollX)},${Math.round(scrollY)} ${innerWidth}x${innerHeight}; vv ${vv ? `${Math.round(vv.offsetLeft)},${Math.round(vv.offsetTop)} x${vv.scale.toFixed(2)}` : 'none'}`,
       );
     }
     void endDrag(!cancel);
@@ -1021,10 +1036,21 @@ async function endDrag(drop: boolean) {
     dbg(`no drop: nothing to do on ${d.hover}`);
     return;
   }
-  dbg(`sent move to ${d.hover}`);
+  const fromZone = (h: string) => v.zones.find((z) => z.cards.some((c) => c.h === h));
+  const wasIn = fromZone(d.hs[d.hs.length - 1]);
+  dbg(
+    `sending move of ${d.hs.length} from ${wasIn?.kind === 'hand' ? 'hand' : wasIn?.name} to ${zname(d.hover)}`,
+  );
   // dropping the selection clears it; moving an unselected card leaves the picks alone
   if (d.hs.some((h) => selHas(st.sel, h))) useDeck.getState().clearSel();
-  await useTable.getState().send(action); // the table store shows any error or notice
+  const ack = await useTable.getState().send(action); // the table store shows any error or notice
+  if (debugDrop) {
+    const h = d.hs[d.hs.length - 1];
+    const now = useTable.getState().view?.zones.find((z) => z.cards.some((c) => c.h === h));
+    dbg(
+      `server: ${ack.ok ? 'ok' : `refused (${ack.code ?? ''} ${ack.error ?? ''})`}; card now in ${now?.kind === 'hand' ? 'hand' : now?.name}`,
+    );
+  }
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(0.92, n));
