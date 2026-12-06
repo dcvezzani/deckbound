@@ -249,7 +249,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; perPlayer?: boolean; area?: string; copies?: string },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -271,6 +271,7 @@ function addZone(
   if (o.compact) z.compact = true;
   if (o.overlap) z.overlap = true;
   if (o.drop) z.drop = o.drop;
+  if (o.face && o.layout !== 'counters') z.face = o.face;
   s.zones[id] = z;
   let at = s.zoneOrder.length;
   if (place === 'pileRow') {
@@ -685,7 +686,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     for (const id of ids) {
       const c = s.cards[id];
       clearReveal(c);
-      const face = opts.faces?.[id] ?? opts.face;
+      // zone-arrival-face: the zone's face wins over the move's
+      const face = to.face ?? opts.faces?.[id] ?? opts.face;
       if (face) c.faceUp = face === 'up';
       touched.add(id);
     }
@@ -1176,6 +1178,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       if (action.drop === null) delete z.drop;
       else if (action.drop) z.drop = action.drop;
+      if (action.face !== undefined && z.kind === 'hand') fail('HAND_ZONE', 'Hands have no Face on arrival');
+      if (action.face === null) delete z.face;
+      else if (action.face) z.face = action.face;
       }
       break;
     }
@@ -1522,7 +1527,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
-        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
         zoneOf[pz.key] = z.group ?? z.id;
       }
       const target = (t: PlanTarget): Zone => {

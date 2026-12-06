@@ -16,7 +16,7 @@
 - **UI.** A Face on arrival select (Default, Face up, Face down) in the Add zone and Edit sheets for every layout but counters (`DropSpotChoice` is the pattern).
 
 - **Landing face rule.** A pure `landingFace({ faceUp, fromHand, turned, zoneFace })` in client/src/deck/handling.ts: `zoneFace` when set; otherwise the default (`fromHand` ? up : `faceUp`), the other way when `turned`. The ghost and `endDrag` both use it, so what shows is what lands; `endDrag` sends each card's face in `faces` (replacing `faceFor`), and the server's zone face still wins.
-- **Turn over.** `useDeck.drag.turned: boolean`, false at each drag start. A fixed Turn over button shows while dragging, above the bottom scroll edge and clear of `data-t` targets; it toggles on its own pointerdown (a second finger), which the gestures ignore for the drag in progress. F toggles it with a keyboard.
+- **Turn over.** `useDeck.drag.turned: boolean`, false at each drag start. A fixed Turn over button shows while dragging, over the panel tabs (unusable while carrying; above the board's bottom scroll edge when the selection bar replaces them); drop hit-testing looks through it, so a drop under it lands on what is beneath; it toggles on its own pointerdown (a second finger); the gestures follow only the finger that pressed, so the second finger neither moves nor ends the drag. F toggles it with a keyboard.
 - **Ghost.** The ghost reads the hovered zone (`zone:` or `lens:` key; a `seat:` key is that player's hand, no zone face) and draws each carried card with its landing face: the face for a known card landing up, the back for down, and the back with a gold Face up mark for a card the player cannot see landing up (the client does not know its face before the drop).
 
 ## Risks / Trade-offs

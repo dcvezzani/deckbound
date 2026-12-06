@@ -141,6 +141,7 @@ export class Viewer {
       compact: !!z.compact,
       overlap: !!z.overlap,
       drop: z.drop ?? 'default',
+      face: z.face ?? 'default',
       ...(z.group ? { group: z.group } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
     };

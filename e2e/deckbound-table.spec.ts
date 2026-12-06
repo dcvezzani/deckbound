@@ -1991,3 +1991,108 @@ test('drag edges with the header folded (phone): holding over the middle of the 
   await dave.mouse.up();
   await ctx.close();
 });
+
+test('face on arrival on a phone: a Face down pile takes a hand card down; Default plays it up; Turn over plays face down and turns a hidden card up; a Face up spread turns cards up; the zone wins; the carried card shows how it lands', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Faces', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  const add = async (name: string, layout: string, face: string) => {
+    await dave.locator('#dk-zl').selectOption(layout);
+    await dave.locator('#dk-zf').selectOption(face);
+    await dave.locator('#dk-zn').fill(name);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${name}`);
+  };
+  await add('Crib', 'pile', 'down');
+  await add('Waste', 'spread', 'up');
+  await add('Col', 'column', 'default');
+  await add('Spare', 'pile', 'default');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(dave, 5, { justMe: true });
+  await expect(hand(dave)).toHaveCount(5);
+  const zone = (name: string) => dave.getByRole('region', { name, exact: true });
+  const cards = (name: string) => dave.getByTestId(`row-${name}`).locator('[data-h]');
+  const ghost = dave.getByTestId('drag-top');
+  const at = async (name: string) => {
+    await zone(name).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    return center(dave, zone(name));
+  };
+
+  // a hand card over the Default Discard pile shows its face, over the Face down pile its back; it lands face down there
+  const mid = async (name: string) => {
+    const b = (await zone(name).boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 60) };
+  };
+  let to = await at('Crib');
+  await drag(dave, hand(dave).first(), to, 0, async () => {
+    const other = await mid('Discard');
+    await dave.mouse.move(other.x, other.y, { steps: 4 });
+    await expect(ghost).toHaveAttribute('data-face', 'up');
+    const crib = await mid('Crib');
+    await dave.mouse.move(crib.x, crib.y, { steps: 4 });
+    await expect(ghost).toHaveAttribute('data-face', 'down');
+    await expect(ghost.locator('.card')).toHaveClass(/back/);
+  });
+  await expect(dave.getByTestId('pile-Crib').locator('.dk-ct')).toHaveText('1');
+  await expect(dave.getByTestId('pile-Crib').locator('[data-h]')).toHaveAttribute(
+    'aria-label',
+    'Face-down card',
+  );
+
+  // Default: a hand card plays face up
+  await drag(dave, hand(dave).first(), await at('Col'));
+  await expect(cards('Col')).toHaveCount(1);
+  await expect(cards('Col').first()).toHaveAttribute('aria-label', /of/);
+
+  // Turn over (a tap with a second finger) plays a hand card face down on the Default column
+  to = await at('Col');
+  await drag(dave, hand(dave).first(), to, 0, async () => {
+    const b = (await dave.getByRole('button', { name: 'Turn over' }).boundingBox())!;
+    await dave.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(dave.getByRole('button', { name: 'Turn over' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(ghost).toHaveAttribute('data-face', 'down');
+  });
+  await expect(cards('Col')).toHaveCount(2);
+  await expect(cards('Col').last()).toHaveAttribute('aria-label', 'Face-down card');
+
+  // turned over again (F with a keyboard), that hidden card lands face up on the Default Spare pile; it showed a Face up mark
+  await zone('Col').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const lc = await center(dave, cards('Col').last());
+  await dave.mouse.move(lc.x, lc.y);
+  await dave.mouse.down();
+  await dave.mouse.move(lc.x + 70, lc.y - 10, { steps: 6 });
+  const d = await mid('Spare');
+  await dave.mouse.move(d.x, d.y, { steps: 10 });
+  await expect(dave.getByRole('button', { name: 'Turn over' })).toHaveAttribute('aria-pressed', 'false');
+  await dave.keyboard.press('f');
+  await expect(ghost).toHaveAttribute('data-face', 'up');
+  await expect(ghost.locator('.dk-upmark')).toHaveText('Face up');
+  await dave.mouse.up();
+  await expect(dave.getByTestId('pile-Spare').locator('[data-h]')).toHaveAttribute('aria-label', /of/);
+
+  // the Face up spread turns a face-down card up (from the Face down pile)
+  await drag(dave, dave.getByTestId('pile-Crib').locator('[data-h]'), await at('Waste'));
+  await expect(cards('Waste')).toHaveCount(1);
+  await expect(cards('Waste').first()).toHaveAttribute('aria-label', /of/);
+
+  // the zone wins over Turn over
+  to = await at('Crib');
+  await drag(dave, hand(dave).first(), to, 0, async () => {
+    await dave.keyboard.press('f');
+    await expect(ghost).toHaveAttribute('data-face', 'down');
+  });
+  await expect(dave.getByTestId('pile-Crib').locator('[data-h]')).toHaveAttribute(
+    'aria-label',
+    'Face-down card',
+  );
+
+  // Turn over resets with each drag: the next hand card plays face up
+  await drag(dave, hand(dave).first(), await at('Col'));
+  await expect(cards('Col')).toHaveCount(2);
+  await expect(cards('Col').last()).toHaveAttribute('aria-label', /of/);
+  await ctx.close();
+});

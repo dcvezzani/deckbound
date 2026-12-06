@@ -1352,3 +1352,35 @@ body.dk-dragging {
     0 0 0 1px rgba(0, 0, 0, 0.45),
     0 0 8px var(--gold);
 }
+/* zone-arrival-face: Turn over while carrying (tapped with a second finger) */
+.dk-turnover {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 66;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 2px solid var(--gold);
+  background: rgba(11, 38, 27, 0.92);
+  color: var(--gold);
+  font-weight: 700;
+  touch-action: none;
+}
+.dk-turnover.on {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+/* a card the player cannot see yet that will land face up */
+.dk-upmark {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  background: var(--gold);
+  color: var(--gold-ink);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}

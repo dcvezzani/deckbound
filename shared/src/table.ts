@@ -71,6 +71,8 @@ export interface Zone {
   overlap?: boolean;
   /** in-place-drop: how carried cards are placed (missing = each player's own default). */
   drop?: 'inplace' | 'lens';
+  /** zone-arrival-face: every card placed here turns this way (missing = Default). */
+  face?: 'up' | 'down';
 }
 
 export interface Seat {
@@ -296,6 +298,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     compact: z.boolean().optional(),
     overlap: z.boolean().optional(),
     drop: z.enum(['inplace', 'lens']).optional(),
+    face: z.enum(['up', 'down']).optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
     /** The area it is placed in; missing = the first area. */
@@ -318,6 +321,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     overlap: z.boolean().optional(),
     /** null returns to each player's own default. */
     drop: z.enum(['inplace', 'lens']).nullable().optional(),
+    /** null returns to Default. */
+    face: z.enum(['up', 'down']).nullable().optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),

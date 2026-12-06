@@ -20,6 +20,7 @@ import {
   dragSet,
   fisheyeScale,
   loupePlacement,
+  landingFace,
   caretAt,
   caretIndex,
   type Span,
@@ -130,8 +131,11 @@ export interface GestureHooks {
 }
 
 export function installGestures(hooks: GestureHooks): () => void {
+  // zone-arrival-face: only the finger that pressed moves and ends a press (a second finger can tap Turn over)
+  let pointer: number | null = null;
   const down = (e: PointerEvent) => {
     if (e.button > 0 || useDeck.getState().drag || useDeck.getState().sheet) return;
+    pointer = e.pointerId;
     const t = e.target as Element | null;
     if (!t || t.closest('.overlay, .dk-map, .sheet, .dk-drawer, .dk-fullview')) return;
     const v = view();
@@ -226,7 +230,7 @@ export function installGestures(hooks: GestureHooks): () => void {
 
   const move = (e: PointerEvent) => {
     const p = press;
-    if (!p) return;
+    if (!p || (pointer !== null && e.pointerId !== pointer)) return;
     const x = e.clientX;
     const y = e.clientY;
     if (p.kind === 'chip') {
@@ -301,6 +305,7 @@ export function installGestures(hooks: GestureHooks): () => void {
   };
 
   const up = (e: PointerEvent, cancel = false) => {
+    if (press && pointer !== null && e.pointerId !== pointer) return;
     const p = press;
     press = null;
     if (!p) return;
@@ -363,6 +368,14 @@ export function installGestures(hooks: GestureHooks): () => void {
     hooks.onInfo(card.dataset.h!);
   };
   const onUp = (e: PointerEvent) => up(e);
+  // zone-arrival-face: F turns the carried cards over (with a keyboard)
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.key === 'f' || e.key === 'F') && useDeck.getState().drag) {
+      e.preventDefault();
+      turnCarried();
+    }
+  };
+  document.addEventListener('keydown', onKey);
   const onCancel = (e: PointerEvent) => up(e, true);
   document.addEventListener('pointerdown', down);
   document.addEventListener('pointermove', move, { passive: false });
@@ -370,6 +383,7 @@ export function installGestures(hooks: GestureHooks): () => void {
   document.addEventListener('pointercancel', onCancel);
   document.addEventListener('contextmenu', onContext);
   return () => {
+    document.removeEventListener('keydown', onKey);
     document.removeEventListener('contextmenu', onContext);
     clearTimeout(pileTimer);
     document.removeEventListener('pointerdown', down);
@@ -664,7 +678,7 @@ function startDrag(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   const hs = dragSet(z, p.cur, st.sel, pileOpen(z), (id) => zoneById(v, id)?.cards.map((c) => c.h) ?? []);
   p.mode = 'drag';
   if (st.ogFront) useDeck.setState({ ogFront: null });
-  useDeck.setState({ drag: { hs, from: p.zone, x, y, hover: null }, loupe: null });
+  useDeck.setState({ drag: { hs, from: p.zone, x, y, hover: null, turned: false }, loupe: null });
   document.body.classList.add('dk-dragging');
   vibrate();
   dragMove(x, y);
@@ -677,8 +691,43 @@ function startDrag(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   raf = requestAnimationFrame(loop);
 }
 
+/** zone-arrival-face: turns the carried cards over for this move (and back). */
+export function turnCarried() {
+  const d = useDeck.getState().drag;
+  if (!d) return;
+  vibrate();
+  useDeck.setState({ drag: { ...d, turned: !d.turned } });
+}
+
+/** zone-arrival-face: where a drop on `hover` puts cards: a zone (with its Face on arrival), a hand, or (over no zone) a Default zone. */
+function landingTarget(v: TableView, hover: string | null): { toHand: boolean; zoneFace?: ZoneView['face'] } {
+  const [k, id] = hover ? splitKey(hover) : ['', ''];
+  if (k === 'seat') return { toHand: true };
+  const z = k === 'zone' || k === 'lens' ? zoneById(v, id) : undefined;
+  return z ? { toHand: z.kind === 'hand', zoneFace: z.face } : { toHand: false };
+}
+
+/** zone-arrival-face: how each carried card lands over `hover` (shared by the ghost and the drop). */
+export function landingFaces(
+  v: TableView,
+  hs: string[],
+  hover: string | null,
+  turned: boolean,
+): Record<string, 'up' | 'down'> {
+  const t = landingTarget(v, hover);
+  const out: Record<string, 'up' | 'down'> = {};
+  for (const h of hs) {
+    const z = v.zones.find((x) => x.cards.some((c) => c.h === h));
+    const c = z?.cards.find((x) => x.h === h);
+    if (c) out[h] = landingFace({ faceUp: c.faceUp, fromHand: z!.kind === 'hand', turned, ...t });
+  }
+  return out;
+}
+
 function targetAt(x: number, y: number): string | null {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-t]');
+  // (the Turn over button is looked through: a drop under it lands on what is beneath)
+  const top = document.elementsFromPoint(x, y).find((e) => !e.closest('.dk-turnover'));
+  const el = top?.closest<HTMLElement>('[data-t]');
   return el?.dataset.t ?? null;
 }
 
@@ -901,15 +950,8 @@ async function endDrag(drop: boolean) {
   if (!d || !drop || !d.hover || !v) return;
   const [k, id] = splitKey(d.hover);
   let action: Parameters<ReturnType<typeof useTable.getState>['send']>[0] | null = null;
-  // playing a card out of a hand onto the table puts it face up (Flip turns it down again)
-  // multi-zone-selection: the carried cards can come from several zones; only those from a hand turn face up
-  const handCards = d.hs.filter((h) => v.zones.find((z) => z.cards.some((c) => c.h === h))?.kind === 'hand');
-  const faceFor = (to: ZoneView | undefined) =>
-    !handCards.length || !to || to.kind === 'hand'
-      ? {}
-      : handCards.length === d.hs.length
-        ? { face: 'up' as const }
-        : { faces: Object.fromEntries(handCards.map((h) => [h, 'up' as const])) };
+  // zone-arrival-face: each card's face as the carried card showed it (the zone's Face on arrival wins on the server too)
+  const faceFor = (_to: ZoneView | undefined) => ({ faces: landingFaces(v, d.hs, d.hover, !!d.turned) });
   // a drop on a zone that already holds every carried card changes nothing
   const lands = (z: ZoneView | undefined) => !!z && d.hs.some((h) => !z.cards.some((c) => c.h === h));
   if (k === 'lens') {
@@ -937,7 +979,7 @@ async function endDrag(drop: boolean) {
     else if (lands(z)) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
   } else if (k === 'seat') {
     const hand = v.zones.find((z) => z.kind === 'hand' && z.seatId === id);
-    if (hand && lands(hand)) action = { type: 'move', cards: d.hs, to: hand.id };
+    if (hand && lands(hand)) action = { type: 'move', cards: d.hs, to: hand.id, ...faceFor(hand) };
   }
   if (!action) return;
   // dropping the selection clears it; moving an unselected card leaves the picks alone

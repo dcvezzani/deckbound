@@ -62,6 +62,8 @@ export interface ZoneView {
   overlap: boolean;
   /** in-place-drop: Drop spot; 'default' follows each player's own default. */
   drop: 'default' | 'inplace' | 'lens';
+  /** zone-arrival-face: Face on arrival. */
+  face: 'default' | 'up' | 'down';
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   cards: CardView[];

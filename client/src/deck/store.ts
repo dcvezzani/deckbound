@@ -23,6 +23,8 @@ export interface DragInfo {
   y: number;
   /** The drop target under the finger (a `data-t` value). */
   hover: string | null;
+  /** zone-arrival-face: the carried cards were turned over for this move. */
+  turned?: boolean;
 }
 
 export interface Toast {

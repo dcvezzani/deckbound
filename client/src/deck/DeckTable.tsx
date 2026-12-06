@@ -18,7 +18,7 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { effectiveHandView, handCollapsed, readHeaderHidden, useHand } from './handView';
-import { closePile, installGestures, lensMove, refreshFocus } from './gestures';
+import { closePile, installGestures, landingFaces, lensMove, refreshFocus, turnCarried } from './gestures';
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useShared } from '../table/sharedPhone';
@@ -423,6 +423,7 @@ export function DeckTable({ view }: { view: TableView }) {
       <Loupe view={view} />
       <Lens view={view} />
       <PlaceCaret />
+      <TurnOver boardRef={boardRef} />
       <PileFan view={view} />
       <AreaMap view={view} seat={seen} />
       <DeckSheets view={view} seat={seen} areaId={area?.id ?? ''} />
@@ -992,6 +993,37 @@ function HandDock({ view, hand, viewing }: { view: TableView; hand: ZoneView; vi
   );
 }
 
+/** zone-arrival-face: while carrying cards, a button that turns them over for this move (tap it with a second finger). */
+function TurnOver({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
+  const turned = useDeck((s) => (s.drag ? !!s.drag.turned : null));
+  const map = useDeck((s) => s.map);
+  const [top, setTop] = useState<number | null>(null);
+  const dragging = turned !== null;
+  useLayoutEffect(() => {
+    // over the panel tabs (not usable while carrying), else just above the board's bottom scroll edge
+    const nav = document.querySelector('.dk-nav')?.getBoundingClientRect();
+    const b = boardRef.current?.getBoundingClientRect();
+    setTop(
+      !dragging ? null : nav && nav.height ? nav.top + nav.height / 2 - 21 : b ? b.bottom - 34 - 50 : null,
+    );
+  }, [dragging, boardRef]);
+  if (turned === null || top === null || map) return null;
+  return (
+    <button
+      className={`dk-turnover${turned ? ' on' : ''}`}
+      aria-pressed={turned}
+      style={{ top }}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        turnCarried();
+      }}
+    >
+      Turn over
+    </button>
+  );
+}
+
 /** in-place-drop: the gold bar marking where carried cards will land in the zone itself (across a column, upright in a row). */
 function PlaceCaret() {
   const bar = useDeck((s) => s.place?.bar);
@@ -1142,9 +1174,17 @@ function findCard(view: TableView, h: string) {
 function Ghost({ view }: { view: TableView }) {
   const drag = useDeck((s) => s.drag);
   if (!drag) return null;
-  const top = findCard(view, drag.hs[drag.hs.length - 1])?.card;
+  // zone-arrival-face: the carried cards show how they will land over the zone under the finger
+  const faces = landingFaces(view, drag.hs, drag.hover, !!drag.turned);
+  const landing = (c: CardView | undefined) => {
+    if (!c) return { card: c, mark: false };
+    if (faces[c.h] === 'down') return { card: { ...c, known: false }, mark: false };
+    return c.known ? { card: { ...c, faceUp: true }, mark: false } : { card: c, mark: true };
+  };
+  const t = landing(findCard(view, drag.hs[drag.hs.length - 1])?.card);
+  const top = t.card;
   // several carried: the last card (first in order) peeks up behind the top one
-  const last = drag.hs.length > 1 ? findCard(view, drag.hs[0])?.card : null;
+  const last = drag.hs.length > 1 ? landing(findCard(view, drag.hs[0])?.card).card : null;
   return (
     <div
       className="dk-ghost"
@@ -1158,8 +1198,9 @@ function Ghost({ view }: { view: TableView }) {
         </div>
       ) : null}
       {top ? (
-        <div className="dk-ghost-top" data-testid="drag-top" data-card={top.h}>
+        <div className="dk-ghost-top" data-testid="drag-top" data-card={top.h} data-face={faces[top.h]}>
           <CardFace card={top} decks={view.decks} />
+          {t.mark && <span className="dk-upmark">Face up</span>}
         </div>
       ) : null}
       {drag.hs.length > 1 && <em>{drag.hs.length}</em>}
@@ -1759,6 +1800,30 @@ function DropSpotChoice({
   );
 }
 
+type ArrivalFace = 'default' | 'up' | 'down';
+
+/** zone-arrival-face: the Face on arrival select of the Add zone and Edit sheets (not for counter zones). */
+function FaceChoice({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: ArrivalFace;
+  onChange: (v: ArrivalFace) => void;
+}) {
+  return (
+    <>
+      <label htmlFor={id}>Face on arrival</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as ArrivalFace)}>
+        <option value="default">Default (played from a hand: face up; others keep their face)</option>
+        <option value="up">Face up</option>
+        <option value="down">Face down</option>
+      </select>
+    </>
+  );
+}
+
 function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
   const [name, setName] = useState('');
   const [layout, setLayout] = useState<ZoneLayout>('spread');
@@ -1766,6 +1831,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [compact, setCompact] = useState(false);
   const [overlap, setOverlap] = useState(false);
   const [drop, setDrop] = useState<DropSpot>('default');
+  const [face, setFace] = useState<ArrivalFace>('default');
   const [copies, setCopies] = useState('viewed');
   const [added, setAdded] = useState('');
   return (
@@ -1782,6 +1848,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             ...(compact ? { compact: true } : {}),
             ...(overlap && layout === 'column' ? { overlap: true } : {}),
             ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
+            ...(face !== 'default' && layout !== 'counters' ? { face } : {}),
             ...(perPlayer ? { perPlayer: true, copies } : {}),
           });
           // the sheet stays open with its entries, so similar zones can be added one after another
@@ -1821,6 +1888,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
+        {layout !== 'counters' && <FaceChoice id="dk-zf" value={face} onChange={setFace} />}
         <p className="small-text" role="status" data-testid="zone-added">
           {added}
         </p>
@@ -1917,6 +1985,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
   const [compact, setCompact] = useState(!!z?.compact);
   const [overlap, setOverlap] = useState(!!z?.overlap);
   const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
+  const [face, setFace] = useState<ArrivalFace>(z?.face ?? 'default');
   if (!z) return null;
   return (
     <Sheet title={`Edit ${z.name}`} onClose={onClose}>
@@ -1934,6 +2003,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
               compact,
               overlap: overlap && layout === 'column',
               drop: drop !== 'default' && offersDrop(layout) ? drop : null,
+              face: face !== 'default' && layout !== 'counters' ? face : null,
             })
           )
             onClose();
@@ -1970,6 +2040,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
+        {layout !== 'counters' && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
         <div className="actions">
           <button type="button" onClick={onClose}>
             Cancel

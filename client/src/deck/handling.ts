@@ -215,3 +215,19 @@ export function caretAt(spans: Span[], index: number): number {
   if (!spans.length) return 0;
   return index >= spans.length ? spans[spans.length - 1].end : spans[Math.max(0, index)].start;
 }
+
+/**
+ * zone-arrival-face: how a card lands. A zone's Face on arrival wins; otherwise the default (played out of a hand onto
+ * a zone that is not a hand: face up; otherwise as it is), the other way up when it was turned over while carried.
+ */
+export function landingFace(o: {
+  faceUp: boolean;
+  fromHand: boolean;
+  toHand: boolean;
+  turned: boolean;
+  zoneFace?: 'default' | 'up' | 'down';
+}): 'up' | 'down' {
+  if (o.zoneFace === 'up' || o.zoneFace === 'down') return o.zoneFace;
+  const up = o.fromHand && !o.toHand ? true : o.faceUp;
+  return up !== o.turned ? 'up' : 'down';
+}

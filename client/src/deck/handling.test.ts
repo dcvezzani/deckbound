@@ -227,3 +227,24 @@ describe('in-place-drop: caret index (2.2)', () => {
     expect(caretAt(spans, 3)).toBe(130);
   });
 });
+
+import { landingFace } from './handling';
+describe('zone-arrival-face: landing face (2.2)', () => {
+  const base = { faceUp: false, fromHand: false, toHand: false, turned: false };
+  it('Default: played out of a hand face up, otherwise kept; into a hand kept', () => {
+    expect(landingFace({ ...base, fromHand: true })).toBe('up');
+    expect(landingFace(base)).toBe('down');
+    expect(landingFace({ ...base, faceUp: true })).toBe('up');
+    expect(landingFace({ ...base, fromHand: true, toHand: true })).toBe('down');
+  });
+  it('turned over: the other way up from the default', () => {
+    expect(landingFace({ ...base, fromHand: true, turned: true })).toBe('down');
+    expect(landingFace({ ...base, turned: true })).toBe('up');
+  });
+  it("the zone's face wins", () => {
+    expect(landingFace({ ...base, fromHand: true, zoneFace: 'down' })).toBe('down');
+    expect(landingFace({ ...base, turned: true, zoneFace: 'down' })).toBe('down');
+    expect(landingFace({ ...base, zoneFace: 'up' })).toBe('up');
+    expect(landingFace({ ...base, zoneFace: 'default', faceUp: true })).toBe('up');
+  });
+});
