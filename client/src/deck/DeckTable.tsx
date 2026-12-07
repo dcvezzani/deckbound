@@ -818,6 +818,24 @@ function EditControls({ zone, edit, name }: { zone: ZoneView; edit: SlotEdit; na
   );
 }
 
+/**
+ * A player's copies in a by-player block, in order: overlapping columns next to each other form one overlapped group
+ * (overlapping-columns), every other zone stands alone.
+ */
+function playerRuns(groups: { slot: string; zones: ZoneView[] }[], seatId: string) {
+  const runs: Extract<AreaItem, { kind: 'zone' }>[][] = [];
+  const overlaps = (z: ZoneView) => !!z.overlap && z.layout === 'column';
+  for (const g of groups) {
+    const z = g.zones.find((c) => c.seatId === seatId);
+    if (!z) continue;
+    const item = { kind: 'zone' as const, slot: g.slot, zone: z };
+    const prev = runs[runs.length - 1];
+    if (prev && overlaps(z) && overlaps(prev[prev.length - 1].zone) && !z.newRow) prev.push(item);
+    else runs.push([item]);
+  }
+  return runs;
+}
+
 /** move-zone-groups: a by-player group's name and edit buttons; a tap outside the buttons picks it. */
 function PlayersZonePick({ slot, children }: { slot: string; children: ReactNode }) {
   const picked = useDeck((s) => s.zoneSel.includes(slot));
@@ -887,12 +905,13 @@ function PlayersBlock({
               <span>{seat?.handCount ?? 0} in hand</span>
             </div>
             <div className="dk-player-zones">
-              {groups.map((g) => {
-                const z = g.zones.find((c) => c.seatId === seatId);
-                return z ? (
-                  <ZoneBox key={g.slot} view={view} zone={z} edit={null} short forceCompact />
-                ) : null;
-              })}
+              {playerRuns(groups, seatId).map((run) =>
+                run.length > 1 ? (
+                  <OverlapGroup key={`og#${run[0].slot}`} view={view} items={run} />
+                ) : (
+                  <ZoneBox key={run[0].slot} view={view} zone={run[0].zone} edit={null} short forceCompact />
+                ),
+              )}
             </div>
           </div>
         );

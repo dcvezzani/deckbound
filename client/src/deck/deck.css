@@ -1094,7 +1094,7 @@ body.dk-dragging {
   flex-wrap: wrap;
   gap: 6px;
 }
-.dk-player-zones .dk-zone {
+.dk-player-zones > .dk-zone {
   flex: 0 0 auto;
   min-width: 54px;
 }
@@ -1109,12 +1109,12 @@ body.dk-dragging {
   grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
   gap: 4px;
 }
-.dk-player-zones .dk-zone {
+.dk-player-zones > .dk-zone {
   min-width: 0;
   padding: 4px 4px 6px;
   border-radius: 10px;
 }
-.dk-player-zones .dk-zone .dk-zh {
+.dk-player-zones > .dk-zone .dk-zh {
   justify-content: space-between;
   flex-wrap: nowrap;
 }
@@ -1401,4 +1401,8 @@ body.dk-dragging {
   color: var(--muted, var(--dk-mute));
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+/* overlapping-columns: a player's overlapped columns in a by-player block take the whole row */
+.dk-player-zones > .dk-overlap {
+  grid-column: 1 / -1;
 }

@@ -2209,3 +2209,31 @@ test('move-zone-groups: zones picked while editing step, gather, move before a z
   await expect.poll(order).toEqual(['P1', 'P4']);
   await ctx.close();
 });
+
+test('overlapping-columns in a player row: per-player overlapping columns overlap in each player row', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Player overlap table', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Mine');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('One per player').click();
+  await dave.getByRole('checkbox', { name: /Overlap/ }).check();
+  for (const n of ['P1', 'P2', 'P3']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  const row = dave.getByRole('group', { name: "Dave's zones" });
+  const og = row.getByTestId('overlap-group');
+  await expect(og).toHaveCount(1);
+  await expect(og.locator('.dk-ocol')).toHaveCount(3);
+  await expect(og.getByTestId('ohead-P3')).toBeVisible();
+  await ctx.close();
+});
