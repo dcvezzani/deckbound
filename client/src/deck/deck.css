@@ -1384,3 +1384,21 @@ body.dk-dragging {
   font-weight: 700;
   white-space: nowrap;
 }
+/* move-zone-groups: while editing, a zone's header is tapped to pick it; picked zones are outlined in gold */
+[data-zpick] {
+  cursor: pointer;
+}
+.dk-zone.zpicked,
+.dk-players-zone.zpicked {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 10px;
+  background: rgba(242, 193, 78, 0.12);
+}
+.dk-menu-head {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--muted, var(--dk-mute));
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

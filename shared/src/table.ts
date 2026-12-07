@@ -330,6 +330,13 @@ export const ActionSchema = z.discriminatedUnion('type', [
   /** Place a shared zone at `index` among the shared zones (hand zones keep their slots). */
   /** `slot`: the exact area slot to move (a per-player zone can be in an area more than once). */
   z.object({ type: z.literal('zoneMove'), zone: id, index: z.number().int().min(0), area: id.optional(), slot: z.string().max(200).optional() }),
+  /** move-zone-groups: move several slots of `area` together: one place earlier or later, to an index among the rest, or to another area's end. */
+  z.object({
+    type: z.literal('zonesMove'),
+    area: id,
+    slots: z.array(z.string().max(200)).min(1).max(100),
+    to: z.union([z.object({ step: z.union([z.literal(-1), z.literal(1)]) }), z.object({ index: z.number().int().min(0) }), z.object({ area: id })]),
+  }),
   // --- areas (editing needs the area's lock: areaEdit on)
   z.object({ type: z.literal('areaAdd'), name: z.string().min(1).max(40) }),
   z.object({ type: z.literal('areaUpdate'), area: id, name: z.string().min(1).max(40) }),
@@ -429,4 +436,6 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'counterSet',
   'counterRemove',
   'setNotes',
+  // move-zone-groups: moving several zones together is one Undo step
+  'zonesMove',
 ]);

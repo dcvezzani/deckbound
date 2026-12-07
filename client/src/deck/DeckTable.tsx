@@ -8,7 +8,16 @@ import {
   type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Action, CardView, TableView, ZoneLayout, ZoneView } from '@vct/shared';
+import {
+  groupOrder,
+  parseSlot,
+  slotGroup,
+  type Action,
+  type CardView,
+  type TableView,
+  type ZoneLayout,
+  type ZoneView,
+} from '@vct/shared';
 import { useTable } from '../store/table';
 import { getSocket, switchPerson, useApp } from '../store/app';
 import { CardFace } from '../components/Card';
@@ -112,6 +121,15 @@ export function DeckTable({ view }: { view: TableView }) {
     const next = pruneSel(sel, (id) => view.zones.find((x) => x.id === id)?.cards.map((c) => c.h));
     if (next !== sel) useDeck.setState({ sel: next });
   }, [view]);
+  // move-zone-groups: the picked zones are dropped on leaving edit mode or changing area, and when they leave the area
+  const areaSlots = editing ? (area?.slots ?? []) : null;
+  useEffect(() => {
+    const { zoneSel } = useDeck.getState();
+    if (!zoneSel.length) return;
+    const next = areaSlots ? zoneSel.filter((x) => areaSlots.includes(x)) : [];
+    if (next.length !== zoneSel.length) useDeck.setState({ zoneSel: next });
+  }, [areaSlots]);
+  useEffect(() => useDeck.setState({ zoneSel: [] }), [area?.id]);
   // a pile's open fan folds back when the pile is emptied or removed
   useEffect(() => {
     const open = useDeck.getState().openPile;
@@ -394,6 +412,8 @@ export function DeckTable({ view }: { view: TableView }) {
           </button>
           <button onClick={() => st.clearSel()}>Clear</button>
         </div>
+      ) : editing && area && st.zoneSel.length > 0 ? (
+        <ZoneSelBar slots={area.slots} areaId={area.id} picked={st.zoneSel} />
       ) : (
         <nav className="dk-nav dk-px" aria-label="Panels">
           {(
@@ -663,6 +683,99 @@ function CardRowView({
   );
 }
 
+/** move-zone-groups: a slot's name, as the Move to sheet lists it. */
+function slotName(view: TableView, slot: string): string {
+  const p = parseSlot(slot, view.zones);
+  const g = slotGroup(slot);
+  const z = view.zones.find((x) => x.id === g || x.group === g);
+  const name = z?.name ?? 'Zone';
+  if (p.kind === 'all') return `Every player's ${name}`;
+  if (p.kind === 'seat') return `${view.seats.find((x) => x.id === p.seatId)?.name ?? 'A player'}'s ${name}`;
+  return name;
+}
+
+/** move-zone-groups: pick or unpick a slot of the area being edited. */
+function toggleZonePick(slot: string) {
+  const { zoneSel } = useDeck.getState();
+  useDeck.setState({
+    zoneSel: zoneSel.includes(slot) ? zoneSel.filter((x) => x !== slot) : [...zoneSel, slot],
+  });
+}
+
+/** move-zone-groups: with zones picked while editing, the bar moves them together. */
+function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string; picked: string[] }) {
+  const same = (to: { step: -1 | 1 }) => groupOrder(slots, picked, to).every((x, i) => x === slots[i]);
+  const step = (s: -1 | 1) => act({ type: 'zonesMove', area: areaId, slots: picked, to: { step: s } });
+  return (
+    <div className="dk-selbar dk-px" role="toolbar" aria-label="Zone selection">
+      <b data-testid="zone-selection-count">
+        {picked.length === 1 ? '1 zone selected' : `${picked.length} zones selected`}
+      </b>
+      <button aria-label="Move selected zones earlier" disabled={same({ step: -1 })} onClick={() => step(-1)}>
+        ←
+      </button>
+      <button aria-label="Move selected zones later" disabled={same({ step: 1 })} onClick={() => step(1)}>
+        →
+      </button>
+      <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
+      <button onClick={() => useDeck.setState({ zoneSel: [] })}>Clear</button>
+    </div>
+  );
+}
+
+/** move-zone-groups: where the picked zones go: the start or end of this area, before another zone, or another area. */
+function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
+  const picked = useDeck((s) => s.zoneSel);
+  const a = view.areas.find((x) => x.id === areaId);
+  if (!a) return null;
+  const rest = a.slots.filter((x) => !picked.includes(x));
+  const go = async (to: { index: number } | { area: string }) => {
+    const r = await act({ type: 'zonesMove', area: areaId, slots: picked, to });
+    if (r && 'area' in to) useDeck.setState({ zoneSel: [] });
+    onClose();
+  };
+  const n = picked.length === 1 ? '1 zone' : `${picked.length} zones`;
+  return (
+    <Sheet title={`Move ${n}`} onClose={onClose}>
+      <div className="dk-menu">
+        <button onClick={() => go({ index: 0 })}>To the start</button>
+        <button onClick={() => go({ index: rest.length })}>To the end</button>
+      </div>
+      {rest.length > 0 && (
+        <>
+          <h3 className="dk-menu-head">Before</h3>
+          <div className="dk-menu">
+            {rest.map((slot, i) => (
+              <button key={slot} onClick={() => go({ index: i })}>
+                Before {slotName(view, slot)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {view.areas.length > 1 && (
+        <>
+          <h3 className="dk-menu-head">Other areas</h3>
+          <div className="dk-menu">
+            {view.areas
+              .filter((x) => x.id !== areaId)
+              .map((x) => (
+                <button key={x.id} onClick={() => go({ area: x.id })}>
+                  To {x.name}
+                </button>
+              ))}
+          </div>
+        </>
+      )}
+      <div className="actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** Where a zone sits in the area being edited: the edit buttons move or remove exactly this slot. */
 interface SlotEdit {
   areaId: string;
@@ -705,6 +818,23 @@ function EditControls({ zone, edit, name }: { zone: ZoneView; edit: SlotEdit; na
   );
 }
 
+/** move-zone-groups: a by-player group's name and edit buttons; a tap outside the buttons picks it. */
+function PlayersZonePick({ slot, children }: { slot: string; children: ReactNode }) {
+  const picked = useDeck((s) => s.zoneSel.includes(slot));
+  return (
+    <span
+      className={`dk-players-zone${picked ? ' zpicked' : ''}`}
+      data-zpick=""
+      aria-selected={picked}
+      onClick={(e) => {
+        if (!(e.target as Element).closest('button')) toggleZonePick(slot);
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
 /**
  * Every-player zones that follow each other in an area, by player: one row per seat (color strip, name, hand count)
  * holding that player's copy of each zone as compact columns, like the whole table at a glance.
@@ -735,10 +865,10 @@ function PlayersBlock({
       {groups.some((g) => editOf(g.slot)) && (
         <div className="dk-players-edit">
           {groups.map((g) => (
-            <span key={g.slot} className="dk-players-zone">
+            <PlayersZonePick key={g.slot} slot={g.slot}>
               <b>{g.name}</b>
               <EditControls zone={g.zones[0]} edit={editOf(g.slot)!} name={g.name} />
-            </span>
+            </PlayersZonePick>
           ))}
         </div>
       )}
@@ -789,6 +919,7 @@ function ZoneBox({
 }) {
   const compact = forceCompact || zone.compact;
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
+  const picked = useDeck((s) => !!edit && s.zoneSel.includes(edit.slot));
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
   let body: ReactNode;
   if (zone.layout === 'pile') {
@@ -819,13 +950,24 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}`}
+      className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}${picked ? ' zpicked' : ''}`}
       style={{ ['--n' as string]: Math.max(2, zone.cards.length) } as CSSProperties}
       data-z={zone.id}
       {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}
     >
-      <div className="dk-zh">
+      <div
+        className="dk-zh"
+        {...(edit
+          ? {
+              'data-zpick': '',
+              'aria-selected': picked,
+              onClick: (e) => {
+                if (!(e.target as Element).closest('button')) toggleZonePick(edit.slot);
+              },
+            }
+          : {})}
+      >
         <b>{short ? zone.name : title}</b>
         {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
@@ -1387,6 +1529,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <NewAreaSheet onClose={close} />;
     case 'renameArea':
       return <RenameAreaSheet view={view} areaId={areaId} onClose={close} />;
+    case 'zonesMove':
+      return <ZonesMoveSheet view={view} areaId={areaId} onClose={close} />;
   }
 }
 

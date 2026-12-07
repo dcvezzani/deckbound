@@ -14,7 +14,8 @@ export type DeckSheet =
   | { kind: 'newArea' }
   | { kind: 'renameArea' }
   | { kind: 'cardInfo'; h: string }
-  | { kind: 'deal'; zone: string };
+  | { kind: 'deal'; zone: string }
+  | { kind: 'zonesMove' };
 
 export interface DragInfo {
   hs: string[];
@@ -63,6 +64,8 @@ interface DeckUI {
   /** The seat whose side of the table is shown; null = my own. */
   viewSeat: string | null;
   sel: Sel;
+  /** move-zone-groups: the area slots picked while editing (cleared on leaving edit mode, changing area, or moving them away). */
+  zoneSel: string[];
   drag: DragInfo | null;
   /** The zone opened as a drop lens while carrying cards. */
   lens: string | null;
@@ -105,6 +108,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
   area: null,
   viewSeat: null,
   sel: NO_SEL,
+  zoneSel: [],
   drag: null,
   lens: null,
   lensAt: null,
@@ -134,6 +138,7 @@ export function resetDeckUI() {
     area: null,
     viewSeat: null,
     sel: NO_SEL,
+    zoneSel: [],
     drag: null,
     lens: null,
     place: null,

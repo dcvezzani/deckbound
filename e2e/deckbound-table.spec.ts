@@ -2137,3 +2137,75 @@ test('a quick drop lands where the finger lifts, even when the last move was rep
   await dave.mouse.up();
   await ctx.close();
 });
+
+test('move-zone-groups: zones picked while editing step, gather, move before a zone and to another area together; one Undo', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  await createTable(alex, 'Zone group table', { deck: 'builtin-standard-52' });
+  // a second area to move zones to
+  await alex.getByRole('button', { name: 'Map', exact: true }).click();
+  await alex.getByRole('button', { name: '+ New area' }).click();
+  await alex.locator('#dk-an').fill('Tableau');
+  await alex.getByRole('button', { name: 'Add area' }).click();
+  await expect(alex.getByText("You're editing Tableau")).toBeVisible();
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await alex.getByRole('button', { name: 'Main', exact: true }).click();
+  await alex.getByRole('button', { name: 'Edit', exact: true }).click();
+  await alex.getByRole('button', { name: '+ Add zone' }).click();
+  for (const n of ['P1', 'P2', 'P3', 'P4']) {
+    await alex.locator('#dk-zn').fill(n);
+    await alex.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(alex.getByTestId('zone-added')).toContainText(n);
+  }
+  await alex.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+
+  const order = async () =>
+    (
+      await alex
+        .locator('.dk-zones .dk-zone')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+    ).filter((n) => /^P\d$/.test(n ?? ''));
+  const pick = (n: string) => alex.getByRole('region', { name: n, exact: true }).locator('.dk-zh b').click();
+  const bar = alex.getByRole('toolbar', { name: 'Zone selection' });
+  const count = alex.getByTestId('zone-selection-count');
+  await expect.poll(order).toEqual(['P1', 'P2', 'P3', 'P4']);
+
+  // two zones next to each other step earlier together
+  await pick('P2');
+  await pick('P3');
+  await expect(count).toHaveText('2 zones selected');
+  await expect(alex.locator('.dk-zone.zpicked')).toHaveCount(2);
+  await bar.getByRole('button', { name: 'Move selected zones earlier' }).click();
+  await expect.poll(order).toEqual(['P2', 'P3', 'P1', 'P4']);
+
+  // scattered picks are first gathered (at the last pick, for later)
+  await pick('P3');
+  await pick('P1');
+  await expect(count).toHaveText('2 zones selected');
+  await bar.getByRole('button', { name: 'Move selected zones later' }).click();
+  await expect.poll(order).toEqual(['P3', 'P2', 'P1', 'P4']);
+
+  // Move to: before a chosen zone
+  await bar.getByRole('button', { name: 'Clear' }).click();
+  await expect(bar).toHaveCount(0);
+  await pick('P4');
+  await pick('P1');
+  await bar.getByRole('button', { name: 'Move to…' }).click();
+  await alex.getByRole('dialog').getByRole('button', { name: 'Before P3' }).click();
+  await expect.poll(order).toEqual(['P1', 'P4', 'P3', 'P2']);
+
+  // one Undo puts them back
+  await alex.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(order).toEqual(['P3', 'P2', 'P1', 'P4']);
+
+  // Move to another area: they join its end in order and leave this one; the selection is cleared
+  await bar.getByRole('button', { name: 'Move to…' }).click();
+  await alex.getByRole('dialog').getByRole('button', { name: 'To Tableau' }).click();
+  await expect.poll(order).toEqual(['P3', 'P2']);
+  await expect(bar).toHaveCount(0);
+  await alex.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await alex.getByRole('button', { name: /^Tableau/ }).click();
+  await expect.poll(order).toEqual(['P1', 'P4']);
+  await ctx.close();
+});

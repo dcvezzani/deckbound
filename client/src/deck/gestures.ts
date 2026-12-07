@@ -170,6 +170,8 @@ export function installGestures(hooks: GestureHooks): () => void {
       press = { kind: 'chip', seat, x0: e.clientX, y0: e.clientY, timer };
       return;
     }
+    // move-zone-groups: while editing, a zone's header is tapped to pick it (a plain click)
+    if (t.closest('[data-zpick]')) return;
     const cardEl = t.closest<HTMLElement>('[data-h]');
     const zoneEl = t.closest<HTMLElement>('[data-z]');
     if (cardEl && zoneEl && !t.closest('button')) {

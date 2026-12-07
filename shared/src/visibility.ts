@@ -111,3 +111,25 @@ export function slotFor(zone: { id: string; kind: string; group?: string }, copi
   if (copies !== 'viewed') return perPlayerZoneId(zone.group, copies);
   return zone.group;
 }
+
+/**
+ * move-zone-groups: an area's slots after moving the picked ones together, in their order: one place earlier or later
+ * (picks not next to each other are first gathered at the first pick, or the last for later), or to an index among the rest.
+ */
+export function groupOrder(slots: string[], picked: string[], to: { step: -1 | 1 } | { index: number }): string[] {
+  const want = new Set(picked);
+  const picks = slots.filter((x) => want.has(x));
+  const rest = slots.filter((x) => !want.has(x));
+  if (!picks.length) return slots;
+  let at: number;
+  if ('index' in to) at = Math.min(to.index, rest.length);
+  else {
+    const first = slots.indexOf(picks[0]);
+    const last = slots.indexOf(picks[picks.length - 1]);
+    const together = last - first === picks.length - 1;
+    const before = (i: number) => slots.slice(0, i).filter((x) => !want.has(x)).length;
+    if (to.step < 0) at = together ? Math.max(0, first - 1) : before(first);
+    else at = together ? Math.min(rest.length, first + 1) : before(last);
+  }
+  return [...rest.slice(0, at), ...picks, ...rest.slice(at)];
+}

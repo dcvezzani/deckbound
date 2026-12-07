@@ -17,7 +17,7 @@ import {
   type Zone,
   DEFAULT_IDLE_DAYS,
 } from './table.js';
-import { boardSlots, canSee, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
+import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
 export interface Rng {
@@ -554,7 +554,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -567,6 +567,7 @@ function editAreas(s: TableState, action: AnyAction): string[] {
     case 'zoneUpdate':
     case 'zoneRemove':
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
+    case 'zonesMove':
     case 'areaUpdate':
     case 'areaRemove':
     case 'areaMove':
@@ -624,6 +625,12 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
       const area = s.areas.find((a) => a.id === areas[0]);
       if (held) fail('AREA_LOCKED', `${playerName(s, held)} is editing ${area?.name ?? 'that area'}`);
       fail('NOT_EDITING', `Tap Edit on ${area?.name ?? 'the area'} first`);
+    }
+    // move-zone-groups: the destination area must not be held by another player
+    if (action.type === 'zonesMove' && 'area' in action.to) {
+      const held = s.areaLocks[action.to.area];
+      const dest = s.areas.find((a) => a.id === (action.to as { area: string }).area);
+      if (held && held !== actor) fail('AREA_LOCKED', `${playerName(s, held)} is editing ${dest?.name ?? 'that area'}`);
     }
     return;
   }
@@ -1270,6 +1277,32 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas.splice(from, 1);
       s.areas.splice(to, 0, a);
       log(s, now, actor, `${who} moved the area ${a.name}`, 'system');
+      break;
+    }
+    case 'zonesMove': {
+      const a = getArea(s, action.area);
+      const want = new Set(action.slots);
+      const picks = a.slots.filter((x) => want.has(x));
+      if (!picks.length) fail('NOT_IN_AREA', `Those zones are not in ${a.name}`);
+      const rest = a.slots.filter((x) => !want.has(x));
+      const nameOf = (slot: string) => {
+        const g = slotGroup(slot);
+        return (s.zones[g] ?? Object.values(s.zones).find((z) => z.group === g))?.name ?? 'a zone';
+      };
+      const what = picks.length === 1 ? nameOf(picks[0]) : `${picks.length} zones`;
+      const to = action.to;
+      if ('area' in to) {
+        const d = getArea(s, to.area);
+        if (d.id === a.id) break;
+        for (const x of picks) if (!d.slots.some((y) => slotGroup(y) === slotGroup(x))) d.slots.push(x);
+        a.slots = rest;
+        log(s, now, actor, `${who} moved ${what} to ${d.name}`, 'system');
+        break;
+      }
+      const next = groupOrder(a.slots, action.slots, to);
+      if (next.every((x, i) => x === a.slots[i])) break;
+      a.slots = next;
+      log(s, now, actor, `${who} moved ${what} in ${a.name}`, 'system');
       break;
     }
     case 'areaEdit': {
