@@ -499,7 +499,15 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
           {content.zones.map((z, i) => (
             <li key={z.key} className="setup-row zone-edit">
               <input aria-label={`Zone ${i + 1} name`} value={z.name} maxLength={40} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].name = e.target.value || ' '))} />
-              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].layout = e.target.value as SetupZone['layout']))}>
+              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled} onChange={(e) =>
+                  update((c) => {
+                    const zz = c.zones[i];
+                    zz.layout = e.target.value as SetupZone['layout'];
+                    // settings the new layout does not offer go
+                    if (zz.layout !== 'column') delete zz.overlap;
+                    if (zz.layout !== 'column' && zz.layout !== 'spread') delete zz.drop;
+                  })
+                }>
                 <option value="pile">Pile</option>
                 <option value="spread">Spread</option>
                 <option value="column">Column</option>
@@ -527,6 +535,23 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.perSeat} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].perSeat = e.target.checked || undefined))} />
                 Per seat
               </label>
+              <label className="row small-text" style={{ margin: 0 }}>
+                <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.compact} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].compact = e.target.checked || undefined))} />
+                Compact
+              </label>
+              {z.layout === 'column' && (
+                <label className="row small-text" style={{ margin: 0 }}>
+                  <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.overlap} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].overlap = e.target.checked || undefined))} />
+                  Overlap
+                </label>
+              )}
+              {(z.layout === 'column' || z.layout === 'spread') && (
+                <select aria-label={`Zone ${i + 1} drop spot`} value={z.drop ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].drop = e.target.value as 'inplace' | 'lens') : delete c.zones[i].drop))}>
+                  <option value="">Drop: default</option>
+                  <option value="inplace">Drop in place</option>
+                  <option value="lens">Drop with lens</option>
+                </select>
+              )}
               {content.slots.length > 1 && (
                 <select aria-label={`Zone ${i + 1} deck`} value={z.slot ?? content.slots[0].id} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].slot = e.target.value))}>
                   {content.slots.map((s) => (
