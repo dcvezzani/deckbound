@@ -19,7 +19,9 @@ const ids = (s: TableState, ...ns: string[]) => ns.map((n) => zoneByName(s, n).i
 
 describe('zonesMove', () => {
   it('steps a group earlier and later in its order', () => {
-    let { s, main } = board(4);
+    const b = board(4);
+    const main = b.main;
+    let s = b.s;
     s = run(s, { type: 'zonesMove', area: main, slots: ids(s, 'P2', 'P3'), to: { step: -1 } }, ALEX.playerId).state;
     expect(names(s, 'Main')).toEqual(['P2', 'P3', 'P1', 'P4']);
     s = run(s, { type: 'zonesMove', area: main, slots: ids(s, 'P3', 'P2'), to: { step: 1 } }, ALEX.playerId).state;
@@ -28,7 +30,7 @@ describe('zonesMove', () => {
   });
 
   it('gathers scattered picks at the first (earlier) or the last (later)', () => {
-    let { s, main } = board(4);
+    const { s, main } = board(4);
     const later = run(s, { type: 'zonesMove', area: main, slots: ids(s, 'P1', 'P3'), to: { step: 1 } }, ALEX.playerId).state;
     expect(names(later, 'Main')).toEqual(['P2', 'P1', 'P3', 'P4']);
     const earlier = run(s, { type: 'zonesMove', area: main, slots: ids(s, 'P2', 'P4'), to: { step: -1 } }, ALEX.playerId).state;
@@ -56,7 +58,9 @@ describe('zonesMove', () => {
   });
 
   it('moves to the end of another area in order, skipping zones it already shows', () => {
-    let { s, main } = board(4);
+    const b = board(4);
+    const main = b.main;
+    let s = b.s;
     s = run(s, { type: 'areaAdd', name: 'Tableau' }, ALEX.playerId).state;
     const tab = area(s, 'Tableau').id;
     s = run(s, { type: 'areaEdit', area: tab, on: true }, ALEX.playerId).state;
@@ -69,7 +73,9 @@ describe('zonesMove', () => {
   });
 
   it('is refused while another player edits the destination', () => {
-    let { s, main } = board(2);
+    const b = board(2);
+    const main = b.main;
+    let s = b.s;
     s = run(s, { type: 'areaAdd', name: 'Tableau' }, SAM.playerId).state;
     const tab = area(s, 'Tableau').id;
     s = run(s, { type: 'areaEdit', area: tab, on: true }, SAM.playerId).state;
