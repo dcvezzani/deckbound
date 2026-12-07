@@ -249,7 +249,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -290,7 +290,12 @@ function addZone(
     for (const c of copies) s.zones[c.id] = c;
     s.zoneOrder.splice(at, 0, ...copies.map((c) => c.id));
     if (o.copies && o.copies !== 'viewed' && o.copies !== 'all' && !s.seats.some((x) => x.id === o.copies)) fail('NO_SEAT', 'That seat no longer exists');
-    placeSlot(s, slotFor(copies[0], o.copies), o.area, place);
+    const slot = slotFor(copies[0], o.copies);
+    placeSlot(s, slot, o.area, place);
+    if (o.as === 'zones') {
+      const a = (o.area && s.areas.find((x) => x.id === o.area)) || s.areas[0];
+      if (a) showAs(a, slot, 'zones');
+    }
     return copies[0];
   }
   s.zoneOrder.splice(at, 0, id);
@@ -314,6 +319,23 @@ function placeSlot(s: TableState, slot: string, areaId: string | undefined, plac
   a.slots.splice(at, 0, slot);
 }
 
+/** per-area-zone-views: draw one of an area's slots as zones, or by player (the default). */
+function showAs(a: Area, slot: string, as: 'players' | 'zones') {
+  const rest = (a.asZones ?? []).filter((x) => x !== slot);
+  if (as === 'zones') rest.push(slot);
+  if (rest.length) a.asZones = rest;
+  else delete a.asZones;
+}
+
+/** per-area-zone-views: an area's As zones list keeps only slots it still shows. */
+function tidyAsZones(s: TableState) {
+  for (const a of s.areas) if (a.asZones) {
+    const kept = a.asZones.filter((x) => a.slots.includes(x));
+    if (kept.length) a.asZones = kept;
+    else delete a.asZones;
+  }
+}
+
 /** Areas that show `zone`, in any form (for a per-player zone: its viewed copy, every copy or any one copy). */
 export function areasOf(s: TableState, zone: Zone): Area[] {
   const g = slotOf(zone);
@@ -329,6 +351,7 @@ function pruneAreaRefs(s: TableState) {
     return !sl.includes(':') || sl.endsWith(':*') || !!s.zones[sl];
   };
   for (const a of s.areas) a.slots = a.slots.filter(keep);
+  tidyAsZones(s);
   s.views = s.views.filter((v) => s.zones[v.zone]);
 }
 
@@ -554,7 +577,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -573,6 +596,7 @@ function editAreas(s: TableState, action: AnyAction): string[] {
     case 'areaMove':
     case 'slotAdd':
     case 'slotRemove':
+    case 'slotShow':
       return [action.area];
     default:
       return [];
@@ -1264,7 +1288,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas = s.areas.filter((x) => x !== a);
       // zones only shown in the removed area move to the first area, so nothing is lost
       for (const slot of a.slots)
-        if (!s.areas.some((x) => x.slots.some((sl) => slotGroup(sl) === slotGroup(slot)))) s.areas[0].slots.push(slot);
+        if (!s.areas.some((x) => x.slots.some((sl) => slotGroup(sl) === slotGroup(slot)))) {
+          s.areas[0].slots.push(slot);
+          if (a.asZones?.includes(slot)) showAs(s.areas[0], slot, 'zones');
+        }
       delete s.areaLocks[a.id];
       log(s, now, actor, `${who} removed the area ${a.name}`, 'system');
       break;
@@ -1294,8 +1321,14 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if ('area' in to) {
         const d = getArea(s, to.area);
         if (d.id === a.id) break;
-        for (const x of picks) if (!d.slots.some((y) => slotGroup(y) === slotGroup(x))) d.slots.push(x);
+        for (const x of picks)
+          if (!d.slots.some((y) => slotGroup(y) === slotGroup(x))) {
+            d.slots.push(x);
+            // per-area-zone-views: a zone drawn as zones here is drawn as zones there
+            if (a.asZones?.includes(x)) showAs(d, x, 'zones');
+          }
         a.slots = rest;
+        tidyAsZones(s);
         log(s, now, actor, `${who} moved ${what} to ${d.name}`, 'system');
         break;
       }
@@ -1328,6 +1361,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const slot = slotFor(z, action.copies);
       if (a.slots.includes(slot)) fail('IN_AREA', `${z.name} is already in ${a.name}`);
       a.slots.push(slot);
+      if (action.as === 'zones' && z.kind === 'player') showAs(a, slot, 'zones');
       const how = slot.endsWith(':*') ? "every player's " : slot.includes(':') ? `${playerName(s, s.seats.find((x) => x.id === slot.split(':')[1])?.playerId)}'s ` : '';
       log(s, now, actor, `${who} added ${how}${z.name} to ${a.name}`, 'system');
       break;
@@ -1341,7 +1375,20 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const elsewhere = s.areas.some((x) => x.slots.some((sl) => slotGroup(sl) === g && (x !== a || sl !== slot)));
       if (!elsewhere) fail('LAST_AREA', `${z.name} is only in ${a.name}: remove the zone instead`);
       a.slots = a.slots.filter((x) => x !== slot);
+      tidyAsZones(s);
       log(s, now, actor, `${who} removed ${z.name} from ${a.name}`, 'system');
+      break;
+    }
+    case 'slotShow': {
+      const a = getArea(s, action.area);
+      if (!a.slots.includes(action.slot)) fail('NOT_IN_AREA', `That zone is not in ${a.name}`);
+      const g = slotGroup(action.slot);
+      const z = s.zones[g] ?? Object.values(s.zones).find((x) => x.group === g);
+      if (!z || z.kind !== 'player') fail('NOT_PER_PLAYER', 'Only per-player zones can be shown by player or as zones');
+      const was = !!a.asZones?.includes(action.slot);
+      if (was === (action.as === 'zones')) break;
+      showAs(a, action.slot, action.as);
+      log(s, now, actor, `${who} shows ${z!.name} ${action.as === 'zones' ? 'as zones' : 'by player'} in ${a.name}`, 'system');
       break;
     }
     // ----------------------------------------------------------------- Show

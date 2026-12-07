@@ -104,6 +104,8 @@ export interface Area {
   id: string;
   name: string;
   slots: string[];
+  /** per-area-zone-views: the per-player slots this area draws as ordinary zones (the rest show by player). */
+  asZones?: string[];
 }
 
 /** Show: `player` is privately looking at the hidden cards of `zone` (a hand, or face-down cards). Everyone can see this. */
@@ -305,6 +307,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     area: id.optional(),
     /** One per player: which copies the area shows ('viewed' by default, 'all', or one seat id). */
     copies: z.string().min(1).max(100).optional(),
+    /** per-area-zone-views: a per-player zone drawn as zones in its area. */
+    as: z.literal('zones').optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
@@ -344,7 +348,9 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('areaMove'), area: id, index: z.number().int().min(0) }),
   z.object({ type: z.literal('areaEdit'), area: id, on: z.boolean() }),
   /** Also show an existing zone in another area (for example a counter zone). */
-  z.object({ type: z.literal('slotAdd'), area: id, zone: id, copies: z.string().min(1).max(100).optional() }),
+  z.object({ type: z.literal('slotAdd'), area: id, zone: id, copies: z.string().min(1).max(100).optional(), as: z.literal('zones').optional() }),
+  /** per-area-zone-views: how an area draws one of its per-player slots: by player, or as ordinary zones. */
+  z.object({ type: z.literal('slotShow'), area: id, slot: z.string().max(200), as: z.enum(['players', 'zones']) }),
   /** Stop showing a zone in an area (it must still be in another area). */
   z.object({ type: z.literal('slotRemove'), area: id, zone: id, slot: z.string().max(200).optional() }),
   // --- Show: look at a hand or a zone's face-down cards; everyone is notified, no permission needed

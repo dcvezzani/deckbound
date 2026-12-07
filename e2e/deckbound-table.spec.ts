@@ -2237,3 +2237,58 @@ test('overlapping-columns in a player row: per-player overlapping columns overla
   await expect(og.getByTestId('ohead-P3')).toBeVisible();
   await ctx.close();
 });
+
+test('per-area-zone-views: the same per-player zones drawn as zones in one area and by player in another; Show as changes one area only', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Views table', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('One per player').click();
+  await dave.getByRole('checkbox', { name: /Overlap/ }).check();
+  await dave.locator('#dk-zs').selectOption('zones');
+  for (const n of ['P1', 'P2', 'P3']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  // Main: as zones, the three overlap like ordinary columns, titled with their own names
+  const og = dave.getByTestId('overlap-group');
+  await expect(og).toHaveCount(1);
+  await expect(og.locator('.dk-ocol')).toHaveCount(3);
+  await expect(og.getByTestId('ohead-P1').locator('b')).toHaveText('P1');
+  await expect(dave.locator('.dk-players')).toHaveCount(0);
+
+  // Public shows every player's copies by player
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Public');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  for (const n of ['P1', 'P2', 'P3'])
+    await dave
+      .getByRole('dialog')
+      .locator('label', { hasText: new RegExp(`^${n} `) })
+      .click();
+  await dave.getByRole('button', { name: 'Show 3 zones here' }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await expect(dave.getByRole('region', { name: "Every player's P1, P2, P3" })).toBeVisible();
+
+  // In Main, P1 goes back to by player; Public is unchanged
+  await dave.getByRole('button', { name: 'Main', exact: true }).click();
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: 'Edit P1' }).click();
+  await expect(dave.locator('#dk-es')).toHaveValue('zones');
+  await dave.locator('#dk-es').selectOption('players');
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await expect(dave.getByRole('region', { name: 'P1, by player' })).toBeVisible();
+  await expect(og.locator('.dk-ocol')).toHaveCount(2);
+  await dave.getByRole('button', { name: 'Public', exact: true }).click();
+  await expect(dave.getByRole('region', { name: "Every player's P1, P2, P3" })).toBeVisible();
+  await ctx.close();
+});

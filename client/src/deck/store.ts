@@ -9,7 +9,7 @@ export type DeckSheet =
   | { kind: 'mode' }
   | { kind: 'addZone' }
   | { kind: 'addExisting' }
-  | { kind: 'zoneEdit'; zone: string }
+  | { kind: 'zoneEdit'; zone: string; slot?: string }
   | { kind: 'zoneRemove'; zone: string; slot?: string }
   | { kind: 'newArea' }
   | { kind: 'renameArea' }
@@ -174,7 +174,8 @@ export function currentArea(view: TableView, area: string | null) {
  * pinned player's copy), and consecutive groups form one block of player rows.
  */
 export type AreaItem =
-  | { kind: 'zone'; slot: string; zone: ZoneView }
+  /** `short`: titled with the zone's own name (a per-player viewed copy drawn as a zone). */
+  | { kind: 'zone'; slot: string; zone: ZoneView; short?: boolean }
   | { kind: 'group'; slot: string; name: string; zones: ZoneView[] }
   | { kind: 'players'; groups: { slot: string; name: string; zones: ZoneView[] }[] };
 
@@ -252,7 +253,10 @@ export function areaItems(view: TableView, areaId: string | null, seat: string |
         : p.kind === 'seat'
           ? copies.filter((c) => c.seatId === p.seatId)
           : [copies.find((c) => c.seatId === seat) ?? copies[0]];
-    if (shown.length) out.push({ kind: 'group', slot, name: copies[0].name, zones: shown });
+    // per-area-zone-views: a slot this area draws as zones is one ordinary zone per shown copy
+    if (a.asZones?.includes(slot))
+      for (const z of shown) out.push({ kind: 'zone', slot, zone: z, short: p.kind === 'viewed' });
+    else if (shown.length) out.push({ kind: 'group', slot, name: copies[0].name, zones: shown });
   }
   // per-player zones that follow each other become one block, shown by player (shared zones split runs)
   const merged: AreaItem[] = [];

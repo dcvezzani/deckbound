@@ -297,8 +297,19 @@ export function DeckTable({ view }: { view: TableView }) {
               editing && area
                 ? { areaId: area.id, slot, index: area.slots.indexOf(slot), count: area.slots.length }
                 : null;
+            // per-area-zone-views: every copy drawn as a zone acts on one slot, so only its first copy gets the edit buttons
             const box = (it: Extract<AreaItem, { kind: 'zone' }>, i: number) => (
-              <ZoneBox key={`${it.slot}#${i}`} view={view} zone={it.zone} edit={editOf(it.slot)} />
+              <ZoneBox
+                key={`${it.slot}#${i}`}
+                view={view}
+                zone={it.zone}
+                edit={
+                  items.findIndex((x) => x.kind === 'zone' && x.slot === it.slot) === i
+                    ? editOf(it.slot)
+                    : null
+                }
+                short={!!it.short}
+              />
             );
             // zone-rows-and-width: a zone set to start a new row begins a new line
             const brk = run.newRow && r > 0 ? <div className="dk-break" aria-hidden /> : null;
@@ -805,7 +816,10 @@ function EditControls({ zone, edit, name }: { zone: ZoneView; edit: SlotEdit; na
       >
         →
       </button>
-      <button aria-label={`Edit ${label}`} onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id })}>
+      <button
+        aria-label={`Edit ${label}`}
+        onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id, slot: edit.slot })}
+      >
         ✎
       </button>
       <button
@@ -828,7 +842,7 @@ function playerRuns(groups: { slot: string; zones: ZoneView[] }[], seatId: strin
   for (const g of groups) {
     const z = g.zones.find((c) => c.seatId === seatId);
     if (!z) continue;
-    const item = { kind: 'zone' as const, slot: g.slot, zone: z };
+    const item = { kind: 'zone' as const, slot: g.slot, zone: z, short: true };
     const prev = runs[runs.length - 1];
     if (prev && overlaps(z) && overlaps(prev[prev.length - 1].zone) && !z.newRow) prev.push(item);
     else runs.push([item]);
@@ -1040,6 +1054,8 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
       {lay &&
         items.map((it, i, all) => {
           const z = it.zone;
+          // per-area-zone-views: a pinned or every-player copy drawn as a zone is titled with its player's name
+          const title = z.kind === 'player' && !it.short ? zoneTitle(view, z, false) : z.name;
           const up = front === z.id || (!front && focus === z.id);
           // as a spread around the card in focus: the column in front on top, those to its left each above the one
           // before, those to its right each below the one before
@@ -1055,7 +1071,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
                 data-t={`zone:${z.id}`}
                 data-testid={`ohead-${z.name}`}
               >
-                <b>{z.name}</b>
+                <b>{title}</b>
                 <span>{z.cards.length}</span>
               </div>
               <section
@@ -1070,7 +1086,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
                 }
                 data-z={z.id}
                 data-t={`zone:${z.id}`}
-                aria-label={z.name}
+                aria-label={title}
               >
                 <ColumnView view={view} zone={z} />
               </section>
@@ -1535,7 +1551,9 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
     case 'addExisting':
       return <AddExistingSheet view={view} areaId={areaId} seat={seat} onClose={close} />;
     case 'zoneEdit':
-      return <ZoneEditSheet view={view} zoneId={sheet.zone} onClose={close} />;
+      return (
+        <ZoneEditSheet view={view} zoneId={sheet.zone} slot={sheet.slot} areaId={areaId} onClose={close} />
+      );
     case 'zoneRemove':
       return (
         <ZoneRemoveSheet view={view} zoneId={sheet.zone} slot={sheet.slot} areaId={areaId} onClose={close} />
@@ -1937,6 +1955,29 @@ function CopiesChoice({
   );
 }
 
+/** per-area-zone-views: how this area draws a per-player zone: by player (rows), or as ordinary zones. */
+function ShowAsChoice({
+  value,
+  onChange,
+  id,
+  label = 'Show as',
+}: {
+  value: 'players' | 'zones';
+  onChange: (v: 'players' | 'zones') => void;
+  id: string;
+  label?: string;
+}) {
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as 'players' | 'zones')}>
+        <option value="players">By player (a row for each player)</option>
+        <option value="zones">As zones (each zone&apos;s own layout)</option>
+      </select>
+    </>
+  );
+}
+
 type DropSpot = 'default' | 'inplace' | 'lens';
 /** in-place-drop: whether a layout offers the Drop spot setting (piles always use the lens). */
 const offersDrop = (l: ZoneLayout) => l === 'column' || l === 'spread';
@@ -1996,6 +2037,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [drop, setDrop] = useState<DropSpot>('default');
   const [face, setFace] = useState<ArrivalFace>('default');
   const [copies, setCopies] = useState('viewed');
+  const [showAs, setShowAs] = useState<'players' | 'zones'>('players');
   const [added, setAdded] = useState('');
   return (
     <Sheet title="Add a zone" onClose={onClose}>
@@ -2012,7 +2054,9 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             ...(overlap && layout === 'column' ? { overlap: true } : {}),
             ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
             ...(face !== 'default' && layout !== 'counters' ? { face } : {}),
-            ...(perPlayer ? { perPlayer: true, copies } : {}),
+            ...(perPlayer
+              ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
+              : {}),
           });
           // the sheet stays open with its entries, so similar zones can be added one after another
           if (ok) setAdded(`Added ${name.trim()}`);
@@ -2040,6 +2084,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           per player (each player gets their own)
         </label>
         {perPlayer && <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-zc" />}
+        {perPlayer && <ShowAsChoice value={showAs} onChange={setShowAs} id="dk-zs" />}
         <label className="row small-text" style={{ marginTop: 8 }}>
           <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact
           (small cards, only the room they need)
@@ -2081,6 +2126,7 @@ function AddExistingSheet({
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [copies, setCopies] = useState('all');
+  const [showAs, setShowAs] = useState<'players' | 'zones'>('players');
   const here = new Set(view.areas.find((a) => a.id === areaId)?.slots ?? []);
   const others = view.areas
     .filter((a) => a.id !== areaId)
@@ -2113,6 +2159,7 @@ function AddExistingSheet({
         ))}
       </div>
       {anyPerPlayer && <CopiesChoice view={view} id="dk-copies" value={copies} onChange={setCopies} />}
+      {anyPerPlayer && <ShowAsChoice value={showAs} onChange={setShowAs} id="dk-ss" />}
       <div className="actions">
         <button type="button" onClick={onClose}>
           Cancel
@@ -2127,7 +2174,9 @@ function AddExistingSheet({
                 type: 'slotAdd',
                 area: areaId,
                 zone: z.id,
-                ...(z.kind === 'player' ? { copies } : {}),
+                ...(z.kind === 'player'
+                  ? { copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
+                  : {}),
               });
             onClose();
           }}
@@ -2139,8 +2188,25 @@ function AddExistingSheet({
   );
 }
 
-function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+function ZoneEditSheet({
+  view,
+  zoneId,
+  slot,
+  areaId,
+  onClose,
+}: {
+  view: TableView;
+  zoneId: string;
+  /** The area slot it was opened from: per-area-zone-views offers that area's Show as choice. */
+  slot?: string;
+  areaId: string;
+  onClose: () => void;
+}) {
   const z = view.zones.find((x) => x.id === zoneId);
+  const area = view.areas.find((a) => a.id === areaId);
+  const hasShowAs = !!slot && z?.kind === 'player' && !!area?.slots.includes(slot);
+  const wasAs = slot && area?.asZones?.includes(slot) ? 'zones' : 'players';
+  const [showAs, setShowAs] = useState<'players' | 'zones'>(wasAs);
   const [name, setName] = useState(z?.name ?? '');
   const [layout, setLayout] = useState<ZoneLayout>(z?.layout ?? 'spread');
   const [newRow, setNewRow] = useState(!!z?.newRow);
@@ -2156,7 +2222,7 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
         onSubmit={async (e) => {
           e.preventDefault();
           if (
-            await act({
+            (await act({
               type: 'zoneUpdate',
               zone: z.id,
               name: name.trim() || z.name,
@@ -2167,7 +2233,10 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
               overlap: overlap && layout === 'column',
               drop: drop !== 'default' && offersDrop(layout) ? drop : null,
               face: face !== 'default' && layout !== 'counters' ? face : null,
-            })
+            })) &&
+            (!hasShowAs ||
+              showAs === wasAs ||
+              (await act({ type: 'slotShow', area: areaId, slot: slot!, as: showAs })))
           )
             onClose();
         }}
@@ -2204,6 +2273,9 @@ function ZoneEditSheet({ view, zoneId, onClose }: { view: TableView; zoneId: str
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
         {layout !== 'counters' && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
+        {hasShowAs && (
+          <ShowAsChoice id="dk-es" label={`In ${area!.name}: Show as`} value={showAs} onChange={setShowAs} />
+        )}
         <div className="actions">
           <button type="button" onClick={onClose}>
             Cancel
