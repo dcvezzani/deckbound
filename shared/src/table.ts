@@ -129,6 +129,8 @@ export interface LogEntry {
   announce?: true;
   /** log-turn-markers: number of cards a "played" entry moved from the actor's hand. */
   played?: number;
+  /** log-moved-tag: number of cards a move entry (not a play) moved. */
+  moved?: number;
 }
 
 /** card-rotation: a card turns in eight 45° steps. */

@@ -153,6 +153,7 @@ export class Viewer {
     if (e.cardAction) v.cardAction = true;
     if (e.announce) v.announce = true;
     if (e.played) v.played = e.played;
+    if (e.moved) v.moved = e.moved;
     return v;
   }
 

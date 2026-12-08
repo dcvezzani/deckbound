@@ -2688,6 +2688,10 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
                       <>
                         <span className="played-tag">Played{e.played > 1 ? ` ×${e.played}` : ''}</span>{' '}
                       </>
+                    ) : e.moved ? (
+                      <>
+                        <span className="moved-tag">Moved{e.moved > 1 ? ` ×${e.moved}` : ''}</span>{' '}
+                      </>
                     ) : null}
                     {e.text}
                     {n ? <span className="muted small-text"> · {n} this turn</span> : null}

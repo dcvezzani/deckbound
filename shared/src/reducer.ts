@@ -742,6 +742,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     let text: string;
     let priv: Record<string, string>;
     let playedCount = 0;
+    let movedCount = 0;
     const takenFrom = fromZones.length === 1 && fromZones[0] && isOthersOwned(s, fromZones[0], actor) ? fromZones[0] : null;
     if (takenFrom && !(toOther && zoneOwner(s, to) === zoneOwner(s, takenFrom))) {
       // take-cards-without-asking: no permission; the log names only what everyone could see, the taker and owner get the names
@@ -782,6 +783,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
       log(s, now, actor, text, 'action', priv, true);
+      s.log[s.log.length - 1].moved = ids.length;
       if (toOther || takenZones.some((z) => z.kind === 'hand')) s.log[s.log.length - 1].announce = true;
       return;
     } else if (toOther) {
@@ -803,9 +805,11 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       );
       for (const k of Object.keys(priv)) if (!priv[k]) delete priv[k];
       if (v === 'played') playedCount = ids.length;
+      else if (v === 'moved') movedCount = ids.length;
     }
     log(s, now, actor, text, 'action', priv, true);
     if (playedCount) s.log[s.log.length - 1].played = playedCount;
+    if (movedCount) s.log[s.log.length - 1].moved = movedCount;
     // hands-while-viewing: a move into or out of someone else's hand is announced to everyone
     if (toOther || (takenFrom && takenFrom.kind === 'hand')) s.log[s.log.length - 1].announce = true;
   };

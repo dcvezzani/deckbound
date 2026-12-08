@@ -2486,3 +2486,25 @@ test('turn-order chips: the row reads in turn order from the current player; Nex
   await expect(nextUp.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
+
+test('log: moves from places other than the hand get a quieter MOVED tag; plays keep PLAYED', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Moved tag table', { deck: 'builtin-standard-52' });
+  await deal(dave, 1);
+  const discard = await center(dave, dave.getByRole('region', { name: 'Discard' }));
+  await drag(dave, hand(dave).first(), discard);
+  await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('1');
+  await drag(dave, dave.getByTestId('pile-Standard 52').locator('[data-h]'), discard);
+  await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('2');
+  await dave.getByRole('button', { name: 'Log', exact: true }).click();
+  const rows = dave.getByRole('list', { name: 'Table log' }).locator('li');
+  await expect(rows.nth(0)).toContainText('Dave moved');
+  await expect(rows.nth(0).locator('.moved-tag')).toHaveText('Moved');
+  await expect(rows.nth(0).locator('.played-tag')).toHaveCount(0);
+  await expect(rows.nth(1)).toContainText('Dave played');
+  await expect(rows.nth(1).locator('.played-tag')).toHaveText('Played');
+  await expect(rows.nth(1).locator('.moved-tag')).toHaveCount(0);
+  await c1.close();
+});

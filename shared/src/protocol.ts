@@ -110,6 +110,8 @@ export interface LogView {
   announce?: true;
   /** log-turn-markers: cards this play moved from the actor's hand. */
   played?: number;
+  /** log-moved-tag: cards a move entry (not a play) moved. */
+  moved?: number;
 }
 
 /** player-views: a participant viewing another seat's table. */
