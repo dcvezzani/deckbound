@@ -1,3 +1,4 @@
+import { turnedFit } from '../table/rotation';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
@@ -257,7 +258,13 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
             className={selected ? 'dk-fv-picked' : undefined}
             style={{ ['--card-w' as string]: `${w}px` } as CSSProperties}
           >
-            <CardFace card={m.card} decks={view.decks} large upright />
+            {/* consistent-card-orientation: turned as on the table; a sideways card may use the screen's width */}
+            <CardFace
+              card={m.card}
+              decks={view.decks}
+              large
+              turnFit={turnedFit(m.card.rot, w, window.innerWidth - 32)}
+            />
           </span>
           {m.def ? (
             <p className="dk-fv-caption">{title}</p>
@@ -275,7 +282,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
               aria-label="Show the whole card"
               onClick={() => setMode('card')}
             >
-              <CardFace card={m.card} decks={view.decks} upright />
+              <CardFace card={m.card} decks={view.decks} turnFit={turnedFit(m.card.rot, 1)} />
             </button>
             <div>
               <h2>{title}</h2>

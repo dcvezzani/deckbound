@@ -2508,3 +2508,57 @@ test('log: moves from places other than the hand get a quieter MOVED tag; plays 
   await expect(rows.nth(1).locator('.moved-tag')).toHaveCount(0);
   await c1.close();
 });
+
+test('a turned card shows turned in the loupe and in full view (phone)', async ({ browser }) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Orientation table', { deck: 'builtin-standard-52' });
+  await deal(dave, 3);
+  await expect(hand(dave)).toHaveCount(3);
+  await settle(dave);
+  // select the whole hand and turn it upside down (two quarter turns)
+  for (const c of await hand(dave).all()) await c.tap();
+  await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
+  const sel = dave.getByRole('toolbar', { name: 'Selection' });
+  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await sel.getByRole('button', { name: 'Clear' }).click();
+  await settle(dave);
+  // scrub along the hand: the loupe shows the card upside down, at full size
+  const row = (await dave.getByTestId('row-hand').boundingBox())!;
+  const y = row.y + row.height / 2;
+  const scrub = async () =>
+    touchPath(dave, line({ x: row.x + 20, y }, { x: row.x + 60, y }, 8), { release: false });
+  const loupe = dave.getByTestId('loupe');
+  let cdp = await scrub();
+  await expect(loupe).toBeVisible();
+  await expect(loupe.getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(loupe.getByTestId('card-turn')).toHaveAttribute('style', /rotate\(180deg\) scale\(1\)/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(loupe).toHaveCount(0);
+  // full view: the whole card and the details thumbnail are upside down too
+  const c = await center(dave, hand(dave).first());
+  await touchPath(dave, [c], { holdMs: 750 });
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  await expect(fv).toBeVisible();
+  await expect(dave.getByTestId('card-full').getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await fv.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(
+    fv.getByRole('button', { name: 'Show the whole card' }).getByTestId('card-turn'),
+  ).toHaveAttribute('data-rot', '4');
+  await dave.getByRole('button', { name: 'Close full view' }).click();
+  // a quarter turn: the loupe shows it sideways, scaled to fit the box an upright card uses
+  for (const h of await hand(dave).all()) await h.tap();
+  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '6');
+  await sel.getByRole('button', { name: 'Clear' }).click();
+  await settle(dave);
+  cdp = await scrub();
+  await expect(loupe.getByTestId('card-turn')).toHaveAttribute('style', /rotate\(270deg\) scale\(0\.714\d*\)/);
+  const lb = (await loupe.boundingBox())!;
+  const tb = (await loupe.getByTestId('card-turn').boundingBox())!;
+  expect(tb.x).toBeGreaterThanOrEqual(lb.x - 1);
+  expect(tb.x + tb.width).toBeLessThanOrEqual(lb.x + lb.width + 1);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await ctx.close();
+});

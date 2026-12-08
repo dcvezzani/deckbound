@@ -1,5 +1,6 @@
 import { turnPlayCounts } from '../lib/logMarks';
 import { turnOrder } from '../lib/turnOrder';
+import { turnedFit } from '../table/rotation';
 import {
   Fragment,
   useEffect,
@@ -1359,7 +1360,8 @@ function Loupe({ view }: { view: TableView }) {
       data-testid="loupe"
       style={box ? ({ top: box.top, ['--card-w' as string]: `${box.width}px` } as CSSProperties) : undefined}
     >
-      <CardFace card={c} decks={view.decks} large upright />
+      {/* consistent-card-orientation: turned as on the table, fitted to the loupe's box */}
+      <CardFace card={c} decks={view.decks} large turnFit={turnedFit(c.rot, 1)} />
     </div>
   );
 }

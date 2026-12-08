@@ -77,9 +77,9 @@ export function CardFace({
   style?: CSSProperties;
   className?: string;
   large?: boolean;
-  /** card-rotation: draw the card upright whatever its rotation (the card details, the loupe's Card and Details views). */
+  /** card-rotation: draw the card upright whatever its rotation (consistent-card-orientation: no longer used by the Deckbound table). */
   upright?: boolean;
-  /** card-rotation: a scale for the rotated card; only the loupe's True full view uses one, to fit its fixed box. */
+  /** card-rotation: a scale for the rotated card; the loupe and full view use one to fit their boxes. */
   turnFit?: number;
   /** pile-corner-stack: moves a rotated card (fractions of the card width) before it turns about its own centre. */
   turnShift?: { dx: number; dy: number };

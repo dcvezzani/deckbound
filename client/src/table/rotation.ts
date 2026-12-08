@@ -102,13 +102,21 @@ export function zonePad(zone: { layout: string; cards: { rot?: number }[] }): { 
 
 /**
  * Scale at which a card of `cardW` x `cardH`, rotated by `rot` steps, fits a box of `boxW` x `boxH` (never above 1).
- * Only the loupe's True full view scales a rotated card, because the loupe's box is fixed.
+ * consistent-card-orientation: the loupe and full view scale a turned card to fit the box an upright card would use.
  */
 export function fitInBox(rot: number, cardW: number, cardH: number, boxW: number, boxH: number): number {
   const t = ((rot % 8) * Math.PI) / 4;
   const c = Math.abs(Math.cos(t));
   const s = Math.abs(Math.sin(t));
   return Math.min(boxW / (cardW * c + cardH * s), boxH / (cardW * s + cardH * c), 1);
+}
+
+/**
+ * consistent-card-orientation: scale for a card `cardW` wide (3.5:2.5) turned by `rot`, fitted to `boxW` x `boxH`
+ * (by default the upright card's own box), never above 1.
+ */
+export function turnedFit(rot: number | undefined, cardW: number, boxW = cardW, boxH = (cardW * 3.5) / 2.5): number {
+  return fitInBox(rot ?? 0, cardW, (cardW * 3.5) / 2.5, boxW, boxH);
 }
 
 /** The CSS transform that draws a card at `rot` (at its normal size unless `fit` is given). Empty for upright. */
