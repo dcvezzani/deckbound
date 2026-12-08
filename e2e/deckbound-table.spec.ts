@@ -2443,7 +2443,7 @@ test('log: plays get a PLAYED tag with a count this turn; turn changes are divid
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('turn-order chips: the row reads in turn order from the current player; Next on the chip; folded header keeps it', async ({
+test('turn-order chips: the row reads in turn order from the current player; Next on the chip; folding the header hides them all', async ({
   browser,
 }) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
@@ -2478,11 +2478,11 @@ test('turn-order chips: the row reads in turn order from the current player; Nex
   for (const p of [alex, sam, kim]) await expect.poll(() => order(p)).toEqual(rot(second));
   await expect(pages[second].getByTestId('turn-bar')).toHaveText(/your turn/);
   await expect(cur.getByRole('button', { name: 'Next' })).toHaveCount(0);
-  // folding the header keeps only the current player's chip, with Next for them
+  // folding the header hides every chip, the current player's too, for the most table space
   const nextUp = pages[second];
   await nextUp.getByRole('button', { name: 'Hide players and areas' }).click();
-  await expect.poll(() => order(nextUp)).toEqual([second]);
-  await expect(nextUp.getByTestId('turn-bar').getByRole('button', { name: 'Next' })).toBeVisible();
+  await expect(nextUp.getByRole('list', { name: 'Players' })).toHaveCount(0);
+  await expect(nextUp.getByTestId('turn-bar')).toHaveCount(0);
   await expect(nextUp.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });

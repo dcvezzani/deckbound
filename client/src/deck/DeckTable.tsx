@@ -216,9 +216,7 @@ export function DeckTable({ view }: { view: TableView }) {
         </button>
       </header>
 
-      {(!headerHidden || view.mode === 'turn') && (
-        <PlayerChips view={view} seen={seen} hover={st.drag?.hover ?? null} folded={headerHidden} />
-      )}
+      {!headerHidden && <PlayerChips view={view} seen={seen} hover={st.drag?.hover ?? null} />}
 
       <Banners view={view} editing={editing} areaName={area?.name ?? ''} areaId={area?.id ?? ''} />
 
@@ -2544,17 +2542,15 @@ function PlayerChips({
   view,
   seen,
   hover,
-  folded,
 }: {
   view: TableView;
   seen: string | null | undefined;
   hover: string | null;
-  folded: boolean;
 }) {
   const turnMode = view.mode === 'turn';
   const active = turnMode ? view.turn.active : null;
   const order = turnOrder(view.seats, active, view.turn.direction);
-  const shown = folded ? order.filter((s) => s.id === active) : order;
+  const shown = order;
   const rowRef = useRef<HTMLDivElement>(null);
   const lefts = useRef(new Map<string, number>());
   const key = shown.map((s) => s.id).join(',');

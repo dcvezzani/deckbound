@@ -13,7 +13,7 @@ The chip row (`.dk-chips` in DeckTable.tsx) maps occupied `view.seats` in seat o
 - **Rotation in the client.** `turnOrder(seats, active, direction)`: occupied seats starting at the active seat, stepping by `direction` with wrap-around, the same walk as `nextSeat`. Pure helper in client/src/lib with unit tests. Real-time, or no active seat: seat order.
 - **Scroll reset.** When `turn.active` or `direction` changes, set the row's `scrollLeft` to 0 (smooth), so the current player is at the left edge. The user can still scroll away.
 - **Next joined to the chip.** A chip is a `<button>` (hold menu, drop target), so Next can't be inside it. Render the active chip and Next as siblings in a wrapper `.dk-turnchip` styled as one pill (gold fill when mine; Next a dark segment at the right end, as in today's bar). The wrapper carries `data-testid="turn-bar"` so existing e2e hooks keep a stable target; the label "your turn"/"turn" replaces the old bar text.
-- **Folded header.** When `headerHidden` and mode is turn, render the row with only the wrapper (the active chip, plus Next when mine).
+- **Folded header.** When `headerHidden`, the whole row is hidden, the active chip included: the player folds the header to get the most table space. Next and the player menu come back with Show players and areas; the turn-start notification still arrives while folded.
 - **Shared phone.** Next shows when `view.turn.active === view.me.seatId`, as the bar did; guest seats keep today's behaviour.
 - **Hint.** "Hold a chip to change turns" moves into the active chip's `title`; the player menu is unchanged.
 
