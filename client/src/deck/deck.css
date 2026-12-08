@@ -1406,3 +1406,30 @@ body.dk-dragging {
 .dk-player-zones > .dk-overlap {
   grid-column: 1 / -1;
 }
+/* shuffle-animation: the riffle over a shuffled pile and the shuffler's name; neither takes taps */
+.dk-riffle {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+}
+.dk-riffle > .dk-riffle-card {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.dk-riffle > .dk-riffle-card,
+.dk-riffle > .dk-riffle-card .card {
+  width: 100%;
+}
+.dk-anim-actor {
+  position: fixed;
+  z-index: 46;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}

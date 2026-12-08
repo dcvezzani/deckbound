@@ -30,6 +30,7 @@ import { effectiveHandView, handCollapsed, readHeaderHidden, useHand } from './h
 import { closePile, installGestures, landingFaces, lensMove, refreshFocus, turnCarried } from './gestures';
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
+import { useTableAnims } from './anims';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
 import {
@@ -84,6 +85,8 @@ export function DeckTable({ view }: { view: TableView }) {
   const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => resetDeckUI(), []);
+  // shuffle-animation: the server's animation events (shuffles for now)
+  useTableAnims(view);
   // gestures read the latest view from the store, so they are installed once
   useEffect(
     () =>

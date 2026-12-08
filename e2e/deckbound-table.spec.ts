@@ -2317,3 +2317,36 @@ test('gather-by-deck: with two decks loaded, a pile gathers just one deck', asyn
   await expect(hand(dave)).toHaveCount(2);
   await ctx.close();
 });
+
+test('shuffle-animation: a riffle over the shuffled pile for everyone; others see who; reduced motion shows only the name; taps still work', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally', PHONE);
+  const { ctx: c3, page: lee } = await newPlayer(browser, 'Lee', { ...PHONE, reducedMotion: 'reduce' });
+  await createTable(dave, 'Riffle table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Riffle table');
+  await joinTable(lee, 'Riffle table');
+  await expect(lee.getByTestId('seat-Sally')).toBeVisible();
+
+  await dave.getByTestId('pile-Standard 52').click();
+  await dave.getByRole('button', { name: 'Shuffle', exact: true }).click();
+  // Dave sees the riffle, not his own name; it is gone within a second
+  await expect(dave.getByTestId('riffle')).toBeAttached();
+  await expect(dave.getByTestId('riffle').locator('.dk-riffle-card')).toHaveCount(6);
+  await expect(dave.getByTestId('anim-actor')).toHaveCount(0);
+  await expect(dave.getByTestId('riffle')).toHaveCount(0, { timeout: 1000 });
+  // Sally sees it and who shuffled
+  await expect(sally.getByTestId('anim-actor')).toHaveText('Dave');
+  // Lee, with reduced motion: only the name
+  await expect(lee.getByTestId('anim-actor')).toHaveText('Dave');
+  await expect(lee.getByTestId('riffle')).toHaveCount(0);
+
+  // a tap on the pile while it riffles still opens its actions
+  await dave.getByTestId('pile-Standard 52').click();
+  await dave.getByRole('button', { name: 'Shuffle', exact: true }).click();
+  await expect(dave.getByTestId('riffle')).toBeAttached();
+  await dave.getByTestId('pile-Standard 52').click();
+  await expect(dave.getByRole('button', { name: 'Shuffle', exact: true })).toBeVisible();
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
+});
