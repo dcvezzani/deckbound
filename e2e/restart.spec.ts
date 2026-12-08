@@ -114,7 +114,7 @@ test('kill and restart the server mid-game: every client reconnects to identical
     await alex.getByRole('button', { name: 'Increase Alex score' }).click();
     await alex.getByTestId('mode-chip').click();
     await alex.getByRole('button', { name: 'Switch' }).click();
-    await expect(pages[3].getByTestId('turn-bar')).toHaveText(/Alex's turn/);
+    await expect(pages[3].getByTestId('turn-bar')).toHaveText(/^Alex.*turn/);
     const before = [];
     for (const p of pages) before.push(await view(p));
 
@@ -133,7 +133,7 @@ test('kill and restart the server mid-game: every client reconnects to identical
     }
     // and play continues
     await pages[0].getByRole('button', { name: 'Next' }).click();
-    await expect(pages[1].getByTestId('turn-bar')).toHaveText(/Your turn/);
+    await expect(pages[1].getByTestId('turn-bar')).toHaveText(/your turn/);
     await Promise.all(ctxs.map((c) => c.close()));
   } finally {
     server.kill('SIGKILL');

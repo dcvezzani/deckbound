@@ -301,10 +301,10 @@ test('turns: Next passes the turn; holding a chip makes it that player’s turn 
   await joinTable(sam, 'Turn table');
   await sam.getByTestId('mode-chip').click();
   await sam.getByRole('button', { name: 'Switch' }).click();
-  await expect(alex.getByTestId('turn-bar')).toHaveText(/Your turn/);
+  await expect(alex.getByTestId('turn-bar')).toHaveText(/your turn/);
   await alex.getByRole('button', { name: 'Next' }).click();
-  await expect(sam.getByTestId('turn-bar')).toHaveText(/Your turn/);
-  await expect(alex.getByTestId('turn-bar')).toHaveText(/Sam's turn/);
+  await expect(sam.getByTestId('turn-bar')).toHaveText(/your turn/);
+  await expect(alex.getByTestId('turn-bar')).toHaveText(/^Sam.*turn/);
   // Alex holds his own chip to take the turn back
   await settle(alex);
   const chip = await center(alex, alex.getByTestId('seat-Alex'));
@@ -314,7 +314,7 @@ test('turns: Next passes the turn; holding a chip makes it that player’s turn 
   await alex.getByRole('button', { name: 'Make it my turn' }).click();
   await expect(alex.getByRole('dialog', { name: 'Make it your turn?' })).toBeVisible();
   await alex.getByRole('button', { name: 'Make it their turn' }).click();
-  await expect(sam.getByTestId('turn-bar')).toHaveText(/Alex's turn/);
+  await expect(sam.getByTestId('turn-bar')).toHaveText(/^Alex.*turn/);
   await expect(sam.getByText('Alex gave the turn to Alex')).toBeVisible();
   // a touch drag from the hand onto Sam's chip gives Sam the card
   await deal(alex, 1);
@@ -1515,7 +1515,7 @@ test("player menu: holding a chip offers that player's side, Show their hand and
   await expect(menu.getByRole('button', { name: "Show Sally's hand" })).toBeVisible();
   await menu.getByRole('button', { name: "Make it Sally's turn" }).click();
   await dave.getByRole('button', { name: 'Make it their turn' }).click();
-  await expect(sally.getByTestId('turn-bar')).toHaveText(/Your turn/);
+  await expect(sally.getByTestId('turn-bar')).toHaveText(/your turn/);
   // Show from the menu goes to her side with her hand shown
   await touchPath(dave, [chip], { holdMs: 750 });
   await dave
@@ -2424,7 +2424,7 @@ test('log: plays get a PLAYED tag with a count this turn; turn changes are divid
     .getByRole('button', { name: "Make it Sally's turn" })
     .click();
   await dave.getByRole('button', { name: 'Make it their turn' }).click();
-  await expect(sally.getByTestId('turn-bar')).toHaveText(/Your turn/);
+  await expect(sally.getByTestId('turn-bar')).toHaveText(/your turn/);
   await drag(sally, hand(sally).first(), await center(sally, sally.getByRole('region', { name: 'Discard' })));
   await expect(sally.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('3');
 
@@ -2441,4 +2441,48 @@ test('log: plays get a PLAYED tag with a count this turn; turn changes are divid
   await expect(rows.nth(3)).toContainText('1 this turn');
   await expect(rows.nth(4)).toHaveClass(/turn-divider/);
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('turn-order chips: the row reads in turn order from the current player; Next on the chip; folded header keeps it', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim', PHONE);
+  await createTable(alex, 'Order table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Order table');
+  await joinTable(kim, 'Order table');
+  const order = (p: Page) =>
+    p
+      .getByRole('list', { name: 'Players' })
+      .locator('[data-chip]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+  await expect.poll(() => order(kim)).toEqual(['seat-Alex', 'seat-Sam', 'seat-Kim']);
+  await kim.getByTestId('mode-chip').click();
+  await kim.getByRole('button', { name: 'Switch' }).click();
+  // it becomes someone's turn: their chip comes first, the others follow in turn order
+  await expect(alex.getByTestId('turn-bar')).toBeVisible();
+  const first = await alex.getByTestId('turn-bar').locator('[data-chip]').getAttribute('data-testid');
+  const seq = ['seat-Alex', 'seat-Sam', 'seat-Kim'];
+  const rot = (who: string) => {
+    const i = seq.indexOf(who);
+    return [...seq.slice(i), ...seq.slice(0, i)];
+  };
+  await expect.poll(() => order(sam)).toEqual(rot(first!));
+  // the current player taps Next on their chip: the next player moves to the front for everyone
+  const pages: Record<string, Page> = { 'seat-Alex': alex, 'seat-Sam': sam, 'seat-Kim': kim };
+  const cur = pages[first!];
+  await expect(cur.getByTestId('turn-bar')).toHaveText(/your turn/);
+  await cur.getByTestId('turn-bar').getByRole('button', { name: 'Next' }).click();
+  const second = rot(first!)[1];
+  for (const p of [alex, sam, kim]) await expect.poll(() => order(p)).toEqual(rot(second));
+  await expect(pages[second].getByTestId('turn-bar')).toHaveText(/your turn/);
+  await expect(cur.getByRole('button', { name: 'Next' })).toHaveCount(0);
+  // folding the header keeps only the current player's chip, with Next for them
+  const nextUp = pages[second];
+  await nextUp.getByRole('button', { name: 'Hide players and areas' }).click();
+  await expect.poll(() => order(nextUp)).toEqual([second]);
+  await expect(nextUp.getByTestId('turn-bar').getByRole('button', { name: 'Next' })).toBeVisible();
+  await expect(nextUp.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
 });

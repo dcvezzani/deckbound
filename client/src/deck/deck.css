@@ -131,30 +131,26 @@
 .dk-chip.hot .you {
   color: var(--gold-ink);
 }
-.dk-turn {
+.dk-turnchip {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-  padding: 6px 6px 6px 14px;
+  flex: none;
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.25);
-  min-height: 46px;
-  font-weight: 600;
 }
-.dk-turn.mine {
+.dk-turnchip.mine {
   background: var(--gold);
   color: var(--gold-ink);
+  padding-right: 5px;
 }
-.dk-turn small {
-  margin-left: auto;
-  color: var(--dk-mute);
-  font-weight: 400;
-  padding-right: 8px;
-  text-align: right;
+.dk-turnchip.mine .dk-chip {
+  background: transparent;
+  box-shadow: none;
+}
+.dk-turnchip.mine .dk-chip .you,
+.dk-turnchip.mine .dk-chip .t {
+  color: var(--gold-ink);
 }
 .dk-next {
-  margin-left: auto;
   background: var(--gold-ink);
   color: var(--gold) !important;
   border: 0;

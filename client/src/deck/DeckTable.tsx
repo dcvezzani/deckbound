@@ -1,4 +1,5 @@
 import { turnPlayCounts } from '../lib/logMarks';
+import { turnOrder } from '../lib/turnOrder';
 import {
   Fragment,
   useEffect,
@@ -175,7 +176,6 @@ export function DeckTable({ view }: { view: TableView }) {
   useEffect(() => {
     if (selecting) setDrawer(null);
   }, [selecting]);
-  const myTurn = view.mode === 'turn' && view.turn.active === view.me.seatId;
   const seenHand = viewingOther ? handOf(view, seen) : undefined;
   const sel = st.sel;
   // multi-zone-selection: the picks of every zone, each zone's cards in its order
@@ -216,58 +216,8 @@ export function DeckTable({ view }: { view: TableView }) {
         </button>
       </header>
 
-      {!headerHidden && (
-        <div className="dk-chips dk-px" role="list" aria-label="Players">
-          {view.seats
-            .filter((s) => s.playerId)
-            .map((s) => {
-              const turn = view.mode === 'turn' && view.turn.active === s.id;
-              const lookers = view.views.filter((v) => v.zone === `hand:${s.id}`).length;
-              return (
-                <button
-                  key={s.id}
-                  role="listitem"
-                  className={`dk-chip${turn ? ' turn' : ''}${seen === s.id ? ' viewing' : ''}${st.drag?.hover === `seat:${s.id}` ? ' hot' : ''}`}
-                  data-chip={s.id}
-                  data-t={`seat:${s.id}`}
-                  data-testid={`seat-${s.name}`}
-                  style={{ ['--pc' as string]: s.color } as CSSProperties}
-                  aria-label={`${s.name}${s.id === view.me.seatId ? ' (you)' : ''}, ${s.handCount} cards${turn ? ', their turn' : ''}`}
-                >
-                  <span className="dot" />
-                  {s.name}
-                  {s.id === view.me.seatId && <span className="you"> (you)</span>}
-                  <span className="n">{s.handCount}</span>
-                  {turn && <span className="t">turn</span>}
-                  {lookers > 0 && (
-                    <span className="eye" title="Someone is viewing this hand">
-                      ◉
-                    </span>
-                  )}
-                  {(s.guest || s.phoneHost) && !s.connected ? (
-                    <span className="off">shared phone</span>
-                  ) : (
-                    s.disconnected && <span className="off">away</span>
-                  )}
-                </button>
-              );
-            })}
-        </div>
-      )}
-
-      {view.mode === 'turn' && (
-        <div className="dk-px">
-          <div className={`dk-turn${myTurn ? ' mine' : ''}`} role="status" data-testid="turn-bar">
-            <span>{myTurn ? 'Your turn' : `${seatName(view, view.turn.active)}'s turn`}</span>
-            {myTurn ? (
-              <button className="dk-next" onClick={() => act({ type: 'endTurn' })}>
-                Next
-              </button>
-            ) : (
-              <small>Hold a chip to change turns</small>
-            )}
-          </div>
-        </div>
+      {(!headerHidden || view.mode === 'turn') && (
+        <PlayerChips view={view} seen={seen} hover={st.drag?.hover ?? null} folded={headerHidden} />
       )}
 
       <Banners view={view} editing={editing} areaName={area?.name ?? ''} areaId={area?.id ?? ''} />
@@ -2589,6 +2539,107 @@ function RenameAreaSheet({
 type DrawerTab = 'room' | 'lobby' | 'log' | 'notes' | 'info';
 
 /** Chat, log, notes and table info: a panel above the bottom tabs that leaves the tabs usable. */
+/** turn-order-chips: the player chips, in turn order from the active player in turn-based mode, with Next on the active chip. */
+function PlayerChips({
+  view,
+  seen,
+  hover,
+  folded,
+}: {
+  view: TableView;
+  seen: string | null | undefined;
+  hover: string | null;
+  folded: boolean;
+}) {
+  const turnMode = view.mode === 'turn';
+  const active = turnMode ? view.turn.active : null;
+  const order = turnOrder(view.seats, active, view.turn.direction);
+  const shown = folded ? order.filter((s) => s.id === active) : order;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const lefts = useRef(new Map<string, number>());
+  const key = shown.map((s) => s.id).join(',');
+  // the current player at the left edge whenever the turn moves
+  useEffect(() => {
+    rowRef.current?.scrollTo?.({ left: 0, behavior: 'smooth' });
+  }, [active, view.turn.direction]);
+  // a short slide when the chips reorder (FLIP)
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const next = new Map<string, number>();
+    for (const el of Array.from(row.children) as HTMLElement[]) {
+      const id = el.dataset.slot ?? el.dataset.chip;
+      if (!id) continue;
+      const left = el.getBoundingClientRect().left + row.scrollLeft;
+      next.set(id, left);
+      const prev = lefts.current.get(id);
+      if (prev !== undefined && prev !== left && el.animate)
+        el.animate([{ transform: `translateX(${prev - left}px)` }, { transform: 'none' }], {
+          duration: 250,
+          easing: 'ease-out',
+        });
+    }
+    lefts.current = next;
+  }, [key]);
+  const mine = turnMode && active === view.me.seatId;
+  const chip = (s: (typeof order)[number]) => {
+    const turn = turnMode && active === s.id;
+    const lookers = view.views.filter((v) => v.zone === `hand:${s.id}`).length;
+    return (
+      <button
+        key={s.id}
+        role="listitem"
+        className={`dk-chip${turn ? ' turn' : ''}${turn && mine ? ' mine' : ''}${seen === s.id ? ' viewing' : ''}${hover === `seat:${s.id}` ? ' hot' : ''}`}
+        data-chip={s.id}
+        data-t={`seat:${s.id}`}
+        data-testid={`seat-${s.name}`}
+        style={{ ['--pc' as string]: s.color } as CSSProperties}
+        title={turn ? 'Hold a chip to change turns' : undefined}
+        aria-label={`${s.name}${s.id === view.me.seatId ? ' (you)' : ''}, ${s.handCount} cards${turn ? (mine ? ', your turn' : ', their turn') : ''}`}
+      >
+        <span className="dot" />
+        {s.name}
+        {s.id === view.me.seatId && <span className="you"> (you)</span>}
+        <span className="n">{s.handCount}</span>
+        {turn && <span className="t">{mine ? 'your turn' : 'turn'}</span>}
+        {lookers > 0 && (
+          <span className="eye" title="Someone is viewing this hand">
+            ◉
+          </span>
+        )}
+        {(s.guest || s.phoneHost) && !s.connected ? (
+          <span className="off">shared phone</span>
+        ) : (
+          s.disconnected && <span className="off">away</span>
+        )}
+      </button>
+    );
+  };
+  return (
+    <div className="dk-chips dk-px" role="list" aria-label="Players" ref={rowRef}>
+      {shown.map((s) =>
+        turnMode && s.id === active ? (
+          <div
+            key={s.id}
+            className={`dk-turnchip${mine ? ' mine' : ''}`}
+            data-slot={s.id}
+            data-testid="turn-bar"
+          >
+            {chip(s)}
+            {mine && (
+              <button className="dk-next" onClick={() => act({ type: 'endTurn' })}>
+                Next
+              </button>
+            )}
+          </div>
+        ) : (
+          chip(s)
+        ),
+      )}
+    </div>
+  );
+}
+
 function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClose: () => void }) {
   const playCounts = useMemo(() => turnPlayCounts(view.log), [view.log]);
   const titles = {
