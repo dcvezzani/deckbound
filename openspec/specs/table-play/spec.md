@@ -235,11 +235,15 @@ A hand SHALL have a view: Open, Collapsed (a thin bar with its name, count and w
 - **THEN** Dave's hand opens for about 2.5 seconds showing them and folds back; a press inside it before then keeps it open until a press outside
 
 ### Requirement: Collapsible table header
-A player SHALL be able to fold away the player chips and the area tabs with a button on the table's top line, and bring them back with the same button. The top line (back to the lobby, the table name, the mode, Undo and settings) SHALL stay, and so SHALL the turn bar and banners. The choice SHALL be remembered on the player's device for that table and never shared.
+A player SHALL be able to fold away the player chips and the area tabs with a button on the table's top line, and bring them back with the same button. The top line (back to the lobby, the table name, the mode, Undo and settings) SHALL stay, and so SHALL banners. Every player chip, the active player's included, SHALL fold away, so the board gets the most space. The choice SHALL be remembered on the player's device for that table and never shared.
 
 #### Scenario: Fold away the header
 - **WHEN** Dave taps Hide players and areas at a Solitaire table on a phone
 - **THEN** the player chips and area tabs are gone, the top line with Back to lobby stays, and the board gains the space
+
+#### Scenario: Turn-based table folded
+- **WHEN** Dave folds away the header at a turn-based table and it is his turn
+- **THEN** no player chips (his included, with Next) and no area tabs show until he taps Show players and areas
 
 #### Scenario: Remembered
 - **WHEN** Dave reloads the page after folding away the header
@@ -289,3 +293,60 @@ When a pile is shuffled, or cut at random, every player SHALL see a short riffle
 #### Scenario: Taps still work
 - **WHEN** a player taps Draw while its riffle plays
 - **THEN** Draw's actions open as usual
+
+### Requirement: Draw count
+A pile's Draw action SHALL draw a count shown on the button ("Draw 2"): a tap draws that many from the top into the player's hand (fewer if the pile runs out). Holding the button SHALL open a picker (1 to 20, and Use table default) that sets the count without drawing. A picked count SHALL be remembered on the device per table and per player; otherwise the table's Default draw count (host, in Table settings) SHALL apply, or 1.
+
+#### Scenario: Draw the count
+- **WHEN** Sam's draw count is 2 and Sam taps Draw 2 on a pile of 74
+- **THEN** two cards from the top are in Sam's hand and the pile holds 72
+
+#### Scenario: Set the count by holding
+- **WHEN** Sam holds Draw 1 and picks 3
+- **THEN** the button reads Draw 3 and nothing is drawn
+
+#### Scenario: Remembered per table and player
+- **WHEN** Sam set 3 at Dave's Table and Dave plays on the same phone, and Sam later opens a new table
+- **THEN** Dave's button reads the table default, Sam's reads 3 at Dave's Table, and Sam's reads the new table's default there
+
+#### Scenario: Table default
+- **WHEN** the host sets Default draw count to 2 and Lee has never picked a count
+- **THEN** Lee's button reads Draw 2
+
+#### Scenario: Back to the default
+- **WHEN** Sam, with 3 picked, chooses Use table default (2)
+- **THEN** Sam's button reads Draw 2 and follows later changes to the default
+
+### Requirement: Log highlights plays and turn changes
+The Log panel SHALL mark each play (cards moved from the player's own hand to a non-hand zone) with a distinct PLAYED tag showing how many cards that entry played and how many that player has played since the last turn change. Turn-change entries SHALL be drawn as full-width dividers, and the running counts SHALL restart after each divider.
+
+#### Scenario: Plays within a turn
+- **WHEN** in turn-based mode it becomes Sam's turn and Sam plays one card, then two cards
+- **THEN** the log shows a "Sam's turn" divider, then a PLAYED tag reading 1 this turn, then a PLAYED ×2 tag reading 3 this turn
+
+#### Scenario: Turn handed over by chip hold
+- **WHEN** Sam presses and holds Dave's chip, chooses Make it Dave's turn, and Dave plays a card
+- **THEN** the log shows a "Sam gave the turn to Dave" divider and Dave's PLAYED tag reads 1 this turn
+
+#### Scenario: Real-time table
+- **WHEN** the table is in real-time mode and a player plays cards
+- **THEN** the entries show PLAYED tags with the number of cards each played, and no turn dividers or running counts appear
+
+### Requirement: Log tags moves apart from plays
+The Log panel SHALL mark each card move that does not come from the player's own hand, including moves from several zones at once, with a MOVED tag visibly quieter than the PLAYED tag, showing the number of cards when more than one. Moves SHALL NOT count toward a player's plays this turn. Took, passed and rearranged-hand entries and non-move actions SHALL carry no tag.
+
+#### Scenario: Move from a table zone
+- **WHEN** Dave moves a card from his P1 zone to his P3 zone
+- **THEN** the entry carries a MOVED tag and no "this turn" count
+
+#### Scenario: Several cards from the table
+- **WHEN** Sam moves two cards from Table to Discard
+- **THEN** the entry carries a MOVED ×2 tag
+
+#### Scenario: A play stays a play
+- **WHEN** Dave plays a card from his hand to his P6 zone after a turn change
+- **THEN** the entry carries the PLAYED tag and "1 this turn", not MOVED
+
+#### Scenario: Other actions
+- **WHEN** a player rotates a card or takes a card from another player's hand
+- **THEN** the entry carries no tag
