@@ -134,3 +134,53 @@ Per-player zones that follow each other in an area SHALL be shown as player rows
 #### Scenario: A shared zone splits the run
 - **WHEN** an area shows Dave's P1, then the shared Stock, then Dave's P2
 - **THEN** P1 and P2 appear in two separate Dave rows with Stock between them
+
+### Requirement: Moving several zones together
+While editing an area, tapping a zone's header SHALL select or deselect it, and with zones selected a bar SHALL offer: earlier and later, moving them one place as a group in their order (zones not next to each other first gathered at the first pick, or the last for later); Move to the start, the end, or before a chosen zone; and Move to another area, joining its end. Each SHALL be one action with one Undo step.
+
+#### Scenario: Step a group
+- **WHEN** the editor of Main selects P2 and P3 in Stock, P1, P2, P3 and taps earlier
+- **THEN** Main shows Stock, P2, P3, P1
+
+#### Scenario: Gather scattered picks
+- **WHEN** the editor selects P1 and P3 in P1, P2, P3, P4 and taps later
+- **THEN** Main shows P2, P1, P3, P4
+
+#### Scenario: Move before a zone
+- **WHEN** the editor selects P5, P6 and P7 and chooses Move to, before P1
+- **THEN** P5, P6 and P7 come just before P1 in that order
+
+#### Scenario: Move to another area
+- **WHEN** the editor selects P1 to P7 in Main and chooses Move to Tableau
+- **THEN** P1 to P7 are at the end of Tableau in order and no longer in Main
+
+#### Scenario: Another editor holds the destination
+- **WHEN** Sam is editing Tableau and Alex, editing Main, moves zones to Tableau
+- **THEN** Alex is told "Sam is editing Tableau" and nothing moves
+
+#### Scenario: One Undo
+- **WHEN** the editor moves three selected zones to the end and taps Undo
+- **THEN** all three return to where they were
+
+### Requirement: Showing per-player zones as zones
+For each per-player zone an area shows, the area SHALL offer Show as: By player (the default, shown in player rows) or As zones, which takes precedence over showing by player: each shown copy is drawn as an ordinary zone in area order with its own Kind, Overlap, Compact and Start a new row. The choice SHALL belong to the area, set while editing it, and SHALL be kept when the zone moves to another area.
+
+#### Scenario: Different views of the same zones
+- **WHEN** Main shows the viewed player's P1 to P7 As zones, set to overlap, and Public shows every player's P1 to P7 By player
+- **THEN** Main draws Dave's P1 to P7 as one overlapped group titled P1 to P7, and Public shows one row per player
+
+#### Scenario: Every copy as zones
+- **WHEN** an area shows every player's Bank As zones at a table with Dave and Sally
+- **THEN** it draws two zones, "Dave's Bank" and "Sally's Bank", in seat order
+
+#### Scenario: Change it for one area only
+- **WHEN** the editor of Main opens P1's edit sheet and sets "In Main: Show as" to By player
+- **THEN** Main shows P1 in a player row and other areas are unchanged
+
+#### Scenario: Carried by a move
+- **WHEN** zones shown As zones in Main are moved to Tableau
+- **THEN** Tableau shows them As zones
+
+#### Scenario: Existing tables
+- **WHEN** a table made before this change is opened
+- **THEN** every area shows its per-player zones By player
