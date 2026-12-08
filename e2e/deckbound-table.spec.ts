@@ -2292,3 +2292,28 @@ test('per-area-zone-views: the same per-player zones drawn as zones in one area 
   await expect(dave.getByRole('region', { name: "Every player's P1, P2, P3" })).toBeVisible();
   await ctx.close();
 });
+
+test('gather-by-deck: with two decks loaded, a pile gathers just one deck', async ({ browser }) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Two decks table', { deck: 'builtin-standard-52' });
+  await dave.getByRole('button', { name: 'Info', exact: true }).click();
+  await dave.getByRole('button', { name: 'Decks & card reference' }).click();
+  await dave.getByLabel('Deck to load').selectOption({ label: 'Standard 52 + Jokers' });
+  await dave.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(dave.getByTestId('pile-Standard 52 + Jokers')).toBeVisible();
+  await dave.keyboard.press('Escape');
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+  await deal(dave, 3, { justMe: true });
+  await dave.getByTestId('pile-Standard 52 + Jokers').click();
+  await dave.getByRole('button', { name: 'Deal…' }).click();
+  await dave.locator('#dk-deal').fill('2');
+  await dave.getByRole('button', { name: 'Just me' }).click();
+  await dave.getByRole('dialog').getByRole('button', { name: 'Deal', exact: true }).click();
+  await expect(hand(dave)).toHaveCount(5);
+  // only the Standard 52 cards go back
+  await dave.getByTestId('pile-Standard 52').click();
+  await expect(dave.getByRole('button', { name: 'Gather Standard 52 + Jokers here' })).toBeVisible();
+  await dave.getByRole('button', { name: 'Gather Standard 52 here' }).click();
+  await expect(hand(dave)).toHaveCount(2);
+  await ctx.close();
+});

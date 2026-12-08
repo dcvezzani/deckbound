@@ -1620,6 +1620,13 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
             Gather all cards here
           </button>
+          {/* gather-by-deck: with two or more decks loaded, gather just one deck's cards */}
+          {view.decks.length > 1 &&
+            view.decks.map((d) => (
+              <button key={d.id} onClick={() => run({ type: 'gather', zones: 'all', to: z.id, deck: d.id })}>
+                Gather {d.name} here
+              </button>
+            ))}
           {z.cards.length > 0 && (
             <button
               onClick={() => {
