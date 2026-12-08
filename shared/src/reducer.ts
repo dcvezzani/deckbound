@@ -1521,6 +1521,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (action.playersMaySwitchMode !== undefined) st.playersMaySwitchMode = action.playersMaySwitchMode;
       if (action.idleDays !== undefined) st.idleDays = action.idleDays;
       if (action.handView) st.handView = action.handView;
+      if (action.drawCount !== undefined) {
+        if (action.drawCount === 1) delete st.drawCount;
+        else st.drawCount = action.drawCount;
+      }
       if (action.locked !== undefined && action.locked !== st.locked) {
         st.locked = action.locked;
         log(s, now, actor, `${who} ${st.locked ? 'locked' : 'unlocked'} the table`, 'system');
@@ -1586,6 +1590,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const { plan, setup } = action;
       // collapsible-hands: the one table setting a setup sets
       s.settings.handView = plan.handView ?? 'open';
+      // draw-count: and its default draw count (1 when the setup has none)
+      if (plan.drawCount && plan.drawCount > 1) s.settings.drawCount = plan.drawCount;
+      else delete s.settings.drawCount;
       const seated = s.seats.filter((x) => x.playerId);
       const hostAt = Math.max(0, seated.findIndex((x) => x.playerId === s.hostId));
       const dealOrder = seated.slice(hostAt).concat(seated.slice(0, hostAt));

@@ -65,7 +65,7 @@ export async function draw(page: Page, pile: string, n: number) {
   for (let i = 0; i < n; i++) {
     const before = await hand.count();
     await page.getByTestId(`pile-${pile}`).click();
-    await page.getByRole('button', { name: 'Draw 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Draw 1 (hold to change)' }).click();
     await expect(hand).toHaveCount(before + 1);
   }
 }

@@ -1012,6 +1012,9 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
             <option value="collapsed">Collapsed</option>
             <option value="auto">Collapse when empty</option>
           </select>
+          {/* draw-count: how many cards a pile's Draw takes for players who haven't picked their own */}
+          <label htmlFor="sdrawc">Default draw count</label>
+          <input id="sdrawc" type="number" min={1} max={20} style={{ width: 80 }} value={st.drawCount ?? 1} onChange={(e) => { const n = Math.floor(Number(e.target.value)); if (n >= 1 && n <= 20) send({ type: 'settings', drawCount: n }); }} />
           <label htmlFor="svis">Visibility</label>
           <select id="svis" value={st.visibility} onChange={(e) => send({ type: 'settings', visibility: e.target.value })}>
             <option value="public">Public</option>

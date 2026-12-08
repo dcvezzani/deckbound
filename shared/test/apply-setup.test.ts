@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { expandSetup, handZoneId, recordSetup, SetupContentSchema, ActionError, type AnyAction, type TableState } from '@vct/shared';
+import { ActionSchema, expandSetup, handZoneId, recordSetup, SetupContentSchema, ActionError, type AnyAction, type TableState } from '@vct/shared';
 import { ALEX, SAM, setup, run, ctx, standardDeck, seqRng } from './helpers.js';
 
 const content = (extra: Record<string, unknown> = {}) =>
@@ -124,6 +124,27 @@ describe('collapsible-hands: the hand view', () => {
     expect(s.settings.handView).toBe('auto');
     s = run(s, applyAction(s), ALEX.playerId).state;
     expect(s.settings.handView).toBe('open');
+  });
+});
+
+describe('draw-count: the default draw count', () => {
+  it('the host sets it (1 to 20); a recorded setup keeps it; applying sets it, 1 when the setup has none', () => {
+    const { eng } = setup([SAM]);
+    let s = run(eng.state, { type: 'settings', drawCount: 2 }, ALEX.playerId).state;
+    expect(s.settings.drawCount).toBe(2);
+    expect(() => run(s, { type: 'settings', drawCount: 3 }, SAM.playerId)).toThrow(ActionError);
+    expect(ActionSchema.safeParse({ type: 'settings', drawCount: 21 }).success).toBe(false);
+    expect(ActionSchema.safeParse({ type: 'settings', drawCount: 0 }).success).toBe(false);
+    const c = recordSetup(s, { name: 'Deal' });
+    expect(c.drawCount).toBe(2);
+    s = run(s, { type: 'settings', drawCount: 1 }, ALEX.playerId).state;
+    expect(s.settings.drawCount).toBeUndefined();
+    expect(recordSetup(s, { name: 'One' }).drawCount).toBeUndefined();
+    s = run(s, applyAction(s, content({ drawCount: 2 })), ALEX.playerId).state;
+    expect(s.settings.drawCount).toBe(2);
+    s = run(s, { type: 'settings', drawCount: 3 }, ALEX.playerId).state;
+    s = run(s, applyAction(s), ALEX.playerId).state;
+    expect(s.settings.drawCount).toBeUndefined();
   });
 });
 

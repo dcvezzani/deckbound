@@ -172,6 +172,8 @@ export interface TableSettings {
   hasPassword: boolean;
   /** collapsible-hands: the table's default hand view (missing on older tables = open). */
   handView?: HandView;
+  /** draw-count: how many cards a pile's Draw takes for players who haven't picked their own (missing = 1). */
+  drawCount?: number;
 }
 
 export interface TableState {
@@ -383,6 +385,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     idleDays: z.number().int().min(MIN_IDLE_DAYS).max(MAX_IDLE_DAYS).optional(),
     locked: z.boolean().optional(),
     handView: z.enum(HAND_VIEWS).optional(),
+    drawCount: z.number().int().min(1).max(20).optional(),
   }),
   z.object({ type: z.literal('moveSeat'), seat: id, toIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('resolveVacated'), seat: id, returnTo: z.union([z.literal('keep'), id]) }),

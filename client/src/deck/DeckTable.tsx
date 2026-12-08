@@ -27,10 +27,19 @@ import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
 import { effectiveHandView, handCollapsed, readHeaderHidden, useHand } from './handView';
-import { closePile, installGestures, landingFaces, lensMove, refreshFocus, turnCarried } from './gestures';
+import {
+  HOLD_MS,
+  closePile,
+  installGestures,
+  landingFaces,
+  lensMove,
+  refreshFocus,
+  turnCarried,
+} from './gestures';
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useTableAnims } from './anims';
+import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
 import {
@@ -1574,6 +1583,104 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
   }
 }
 
+/**
+ * draw-count: Draw takes the player's count (shown on the button). A tap draws; a hold, a right-click or the
+ * context-menu key opens a picker that only sets the count.
+ */
+function DrawButton({ view, onDraw }: { view: TableView; onDraw: (count: number) => void }) {
+  useDrawCount((s) => s.version);
+  const n = drawCountFor(view);
+  const own = getDrawCount(view.id, view.me.playerId);
+  const tableDefault = view.settings.drawCount ?? 1;
+  const [picking, setPicking] = useState(false);
+  const [value, setValue] = useState(n);
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const open = () => {
+    setValue(n);
+    setPicking(true);
+  };
+  const cancel = () => {
+    if (hold.current) clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  const pick = (v: number | null) => {
+    setDrawCount(view.id, view.me.playerId, v);
+    setPicking(false);
+  };
+  return (
+    <>
+      <button
+        className="dk-draw"
+        aria-label={`Draw ${n} (hold to change)`}
+        onPointerDown={(e) => {
+          held.current = false;
+          cancel();
+          hold.current = {
+            x: e.clientX,
+            y: e.clientY,
+            timer: window.setTimeout(() => {
+              held.current = true;
+              hold.current = null;
+              navigator.vibrate?.(10);
+              open();
+            }, HOLD_MS),
+          };
+        }}
+        onPointerMove={(e) => {
+          if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 10)
+            cancel();
+        }}
+        onPointerUp={cancel}
+        onPointerCancel={cancel}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          cancel();
+          held.current = true;
+          open();
+        }}
+        onClick={() => {
+          // (the click that ends a hold only opened the picker)
+          if (held.current) {
+            held.current = false;
+            return;
+          }
+          onDraw(n);
+        }}
+      >
+        Draw {n}
+        <small>hold to change</small>
+      </button>
+      {picking && (
+        <div className="dk-drawpick" role="dialog" aria-label="Cards to draw">
+          <b>Cards to draw</b>
+          <div className="dk-drawpick-row">
+            {[1, 2, 3, 4, 5].map((k) => (
+              <button key={k} aria-pressed={k === n} onClick={() => pick(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
+          <div className="dk-drawpick-row">
+            <button aria-label="Fewer" disabled={value <= 1} onClick={() => setValue(value - 1)}>
+              −
+            </button>
+            <output aria-label="Count">{value}</output>
+            <button aria-label="More" disabled={value >= 20} onClick={() => setValue(value + 1)}>
+              +
+            </button>
+            <button className="primary" onClick={() => pick(value)}>
+              Set {value}
+            </button>
+          </div>
+          {own !== null && <button onClick={() => pick(null)}>Use table default ({tableDefault})</button>}
+          <button onClick={() => setPicking(false)}>Cancel</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
   const z = view.zones.find((x) => x.id === zoneId);
   if (!z) return null;
@@ -1610,9 +1717,10 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
             <button onClick={() => run({ type: 'shuffle', zone: z.id })}>Shuffle</button>
           )}
           {z.cards.length > 0 && myHand && (
-            <button onClick={() => run({ type: 'draw', zone: z.id, count: 1, from: 'top', to: myHand.id })}>
-              Draw 1
-            </button>
+            <DrawButton
+              view={view}
+              onDraw={(count) => run({ type: 'draw', zone: z.id, count, from: 'top', to: myHand.id })}
+            />
           )}
           {z.cards.length > 0 && view.seats.some((s) => s.playerId) && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'deal', zone: z.id })}>Deal…</button>

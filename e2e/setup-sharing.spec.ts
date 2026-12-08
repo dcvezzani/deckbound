@@ -175,8 +175,18 @@ test('Use at my table also works on your own setup; disabled with a hint while u
   await expect(page.getByLabel('Zone 1 drop spot')).toHaveCount(0);
   await page.getByLabel('Zone 2 drop spot').selectOption('lens');
   await page.getByLabel('Zone 2 layout').selectOption('column');
-  await page.getByRole('listitem').filter({ has: page.getByLabel('Zone 2 name') }).getByText('Overlap').click();
-  await page.getByRole('listitem').filter({ has: page.getByLabel('Zone 2 name') }).getByText('Compact').click();
+  await page
+    .getByRole('listitem')
+    .filter({ has: page.getByLabel('Zone 2 name') })
+    .getByText('Overlap')
+    .click();
+  await page
+    .getByRole('listitem')
+    .filter({ has: page.getByLabel('Zone 2 name') })
+    .getByText('Compact')
+    .click();
+  // draw-count: the table's default draw count
+  await page.locator('#sdraw').fill('2');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(use).toBeEnabled();
   await use.click();
@@ -210,5 +220,8 @@ test('Use at my table also works on your own setup; disabled with a hint while u
   await page.mouse.up();
   await expect(melds).toHaveCount(3);
   await expect(page.getByTestId('row-Melds').locator('[aria-label="Face-down card"]')).toHaveCount(1);
+  // draw-count: the setup's default draw count arrives with it
+  await page.getByTestId('pile-Stock').click();
+  await expect(page.getByRole('button', { name: 'Draw 2 (hold to change)' })).toBeVisible();
   await ctx.close();
 });

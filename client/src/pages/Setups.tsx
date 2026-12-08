@@ -441,6 +441,9 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
             <input aria-label="Most players" type="number" min={1} max={12} style={{ width: 70 }} value={content.players.max} disabled={disabled} onChange={(e) => update((c) => void (c.players.max = Math.max(1, Math.min(12, Number(e.target.value) || 1))))} />
           </label>
         </div>
+        {/* draw-count: the table's default draw count */}
+        <label htmlFor="sdraw">Default draw count</label>
+        <input id="sdraw" type="number" min={1} max={20} style={{ width: 70 }} value={content.drawCount ?? 1} disabled={disabled} onChange={(e) => update((c) => { const n = Math.max(1, Math.min(20, Math.floor(Number(e.target.value)) || 1)); if (n > 1) c.drawCount = n; else delete c.drawCount; })} />
 
         <h3>Decks</h3>
         <ul className="list" aria-label="Deck slots">

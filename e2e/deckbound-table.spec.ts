@@ -2350,3 +2350,54 @@ test('shuffle-animation: a riffle over the shuffled pile for everyone; others se
   await expect(dave.getByRole('button', { name: 'Shuffle', exact: true })).toBeVisible();
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
+
+test('draw-count: a tap draws the count; a hold picks it without drawing; the table default; Use table default', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  await createTable(dave, 'Draw table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Draw table');
+  const pile = (p: Page) => p.getByTestId('pile-Standard 52');
+  const drawBtn = (p: Page, n: number) => p.getByRole('button', { name: `Draw ${n} (hold to change)` });
+
+  // a tap draws one by default
+  await pile(sam).click();
+  await drawBtn(sam, 1).click();
+  await expect(hand(sam)).toHaveCount(1);
+
+  // a hold opens the picker; picking 3 sets the count and draws nothing
+  await pile(sam).click();
+  const b = (await drawBtn(sam, 1).boundingBox())!;
+  await sam.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await sam.mouse.down();
+  await sam.waitForTimeout(700);
+  await sam.mouse.up();
+  const picker = sam.getByRole('dialog', { name: 'Cards to draw' });
+  await expect(picker).toBeVisible();
+  await picker.getByRole('button', { name: '3', exact: true }).click();
+  await expect(drawBtn(sam, 3)).toBeVisible();
+  await expect(hand(sam)).toHaveCount(1);
+  await drawBtn(sam, 3).click();
+  await expect(hand(sam)).toHaveCount(4);
+
+  // the host's table default applies to players who haven't picked their own
+  await dave.getByRole('button', { name: 'Table settings' }).click();
+  await dave.locator('#sdrawc').fill('2');
+  await dave.keyboard.press('Escape');
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+  await pile(dave).click();
+  await expect(drawBtn(dave, 2)).toBeVisible();
+  // Sam keeps 3 until Use table default; the stepper goes past 5
+  await pile(sam).click();
+  await expect(drawBtn(sam, 3)).toBeVisible();
+  await drawBtn(sam, 3).click({ button: 'right' });
+  await expect(picker).toBeVisible();
+  await picker.getByRole('button', { name: 'Use table default (2)' }).click();
+  await expect(drawBtn(sam, 2)).toBeVisible();
+  await drawBtn(sam, 2).click({ button: 'right' });
+  for (let i = 0; i < 5; i++) await picker.getByRole('button', { name: 'More' }).click();
+  await picker.getByRole('button', { name: 'Set 7' }).click();
+  await expect(drawBtn(sam, 7)).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
+});
