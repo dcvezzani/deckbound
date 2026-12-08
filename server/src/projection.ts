@@ -152,6 +152,7 @@ export class Viewer {
     const v: LogView = { id: e.id, at: e.at, actor: e.actor, text, kind: e.kind };
     if (e.cardAction) v.cardAction = true;
     if (e.announce) v.announce = true;
+    if (e.played) v.played = e.played;
     return v;
   }
 

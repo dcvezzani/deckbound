@@ -127,6 +127,8 @@ export interface LogEntry {
   cardAction?: boolean;
   /** hands-while-viewing: cards moved into or out of another player's hand; every participant is told prominently. */
   announce?: true;
+  /** log-turn-markers: number of cards a "played" entry moved from the actor's hand. */
+  played?: number;
 }
 
 /** card-rotation: a card turns in eight 45° steps. */

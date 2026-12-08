@@ -1,6 +1,8 @@
+import { turnPlayCounts } from '../lib/logMarks';
 import {
   Fragment,
   useEffect,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -2588,6 +2590,7 @@ type DrawerTab = 'room' | 'lobby' | 'log' | 'notes' | 'info';
 
 /** Chat, log, notes and table info: a panel above the bottom tabs that leaves the tabs usable. */
 function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClose: () => void }) {
+  const playCounts = useMemo(() => turnPlayCounts(view.log), [view.log]);
   const titles = {
     room: 'Room chat',
     lobby: 'Lobby chat',
@@ -2617,14 +2620,29 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
             {view.log
               .slice()
               .reverse()
-              .map((e) => (
-                <li key={e.id} className={e.kind}>
-                  <span className="muted small-text">
-                    {new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>{' '}
-                  {e.text}
-                </li>
-              ))}
+              .map((e) => {
+                const time = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                if (e.kind === 'turn')
+                  return (
+                    <li key={e.id} className="turn turn-divider">
+                      <span className="turn-text">{e.text}</span>
+                      <span className="muted small-text">{time}</span>
+                    </li>
+                  );
+                const n = playCounts.get(e.id);
+                return (
+                  <li key={e.id} className={e.kind + (e.played ? ' played' : '')}>
+                    <span className="muted small-text">{time}</span>{' '}
+                    {e.played ? (
+                      <>
+                        <span className="played-tag">Played{e.played > 1 ? ` ×${e.played}` : ''}</span>{' '}
+                      </>
+                    ) : null}
+                    {e.text}
+                    {n ? <span className="muted small-text"> · {n} this turn</span> : null}
+                  </li>
+                );
+              })}
           </ol>
         )}
         {tab === 'notes' && <Notes view={view} />}

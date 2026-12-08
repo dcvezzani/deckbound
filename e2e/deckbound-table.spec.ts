@@ -2401,3 +2401,44 @@ test('draw-count: a tap draws the count; a hold picks it without drawing; the ta
   await expect(drawBtn(sam, 7)).toBeVisible();
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('log: plays get a PLAYED tag with a count this turn; turn changes are dividers', async ({ browser }) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sally } = await newPlayer(browser, 'Sally', PHONE);
+  await createTable(dave, 'Log marks table', { deck: 'builtin-standard-52' });
+  await joinTable(sally, 'Log marks table');
+  await deal(dave, 3);
+  await dave.getByTestId('mode-chip').click();
+  await dave.getByRole('button', { name: 'Switch' }).click();
+  await settle(dave);
+  const discard = await center(dave, dave.getByRole('region', { name: 'Discard' }));
+  await drag(dave, hand(dave).first(), discard);
+  await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('1');
+  await drag(dave, hand(dave).first(), discard);
+  await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('2');
+  // hand the turn to Sally by holding her chip
+  const chip = await center(dave, dave.getByTestId('seat-Sally'));
+  await touchPath(dave, [chip], { holdMs: 750 });
+  await dave
+    .getByRole('dialog', { name: "Sally's menu" })
+    .getByRole('button', { name: "Make it Sally's turn" })
+    .click();
+  await dave.getByRole('button', { name: 'Make it their turn' }).click();
+  await expect(sally.getByTestId('turn-bar')).toHaveText(/Your turn/);
+  await drag(sally, hand(sally).first(), await center(sally, sally.getByRole('region', { name: 'Discard' })));
+  await expect(sally.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('3');
+
+  await sally.getByRole('button', { name: 'Log', exact: true }).click();
+  const log = sally.getByRole('list', { name: 'Table log' });
+  const rows = log.locator('li');
+  await expect(rows.nth(0)).toContainText('Played');
+  await expect(rows.nth(0)).toContainText('Sally played');
+  await expect(rows.nth(0)).toContainText('1 this turn');
+  await expect(rows.nth(1)).toHaveClass(/turn-divider/);
+  await expect(rows.nth(1)).toContainText('Dave gave the turn to Sally');
+  await expect(rows.nth(2)).toContainText('Dave played');
+  await expect(rows.nth(2)).toContainText('2 this turn');
+  await expect(rows.nth(3)).toContainText('1 this turn');
+  await expect(rows.nth(4)).toHaveClass(/turn-divider/);
+  await Promise.all([c1.close(), c2.close()]);
+});

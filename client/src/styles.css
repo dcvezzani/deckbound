@@ -244,6 +244,12 @@ label { display: block; font-size: 14px; color: var(--ink-2); margin: 10px 0 4px
 .log-list { list-style: none; margin: 0; padding: 8px 12px; overflow: auto; font-size: 14px; }
 .log-list li { padding: 3px 0; border-bottom: 1px solid var(--line); }
 .log-list li.system, .log-list li.turn { color: var(--ink-2); font-style: italic; }
+.log-list li.turn-divider { display: flex; align-items: center; gap: 8px; border-bottom: 0; padding: 10px 0 6px; font-weight: 600; font-style: normal; color: var(--ink); }
+.log-list li.turn-divider::before, .log-list li.turn-divider .turn-text::after { content: ''; }
+.log-list li.turn-divider::before { flex: 0 0 12px; height: 2px; background: var(--accent); }
+.log-list li.turn-divider .turn-text { display: flex; align-items: center; gap: 8px; flex: 1; }
+.log-list li.turn-divider .turn-text::after { flex: 1; height: 2px; background: var(--accent); }
+.played-tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--accent); color: var(--accent-ink, #fff); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
 .counters { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 6px; margin-top: 8px; max-width: 420px; }
 .counter { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .counter button { color: #fff; background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3); min-width: 32px; }

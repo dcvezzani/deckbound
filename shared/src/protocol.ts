@@ -108,6 +108,8 @@ export interface LogView {
   cardAction?: boolean;
   /** hands-while-viewing: show this entry to everyone as a prominent notice. */
   announce?: true;
+  /** log-turn-markers: cards this play moved from the actor's hand. */
+  played?: number;
 }
 
 /** player-views: a participant viewing another seat's table. */
