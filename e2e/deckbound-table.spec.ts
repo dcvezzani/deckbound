@@ -2554,11 +2554,57 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
   cdp = await scrub();
-  await expect(loupe.getByTestId('card-turn')).toHaveAttribute('style', /rotate\(270deg\) scale\(0\.714\d*\)/);
+  await expect(loupe.getByTestId('card-turn')).toHaveAttribute(
+    'style',
+    /rotate\(270deg\) scale\(0\.714\d*\)/,
+  );
   const lb = (await loupe.boundingBox())!;
   const tb = (await loupe.getByTestId('card-turn').boundingBox())!;
   expect(tb.x).toBeGreaterThanOrEqual(lb.x - 1);
   expect(tb.x + tb.width).toBeLessThanOrEqual(lb.x + lb.width + 1);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await ctx.close();
+});
+
+test('reactions: the hand header button sends one; others see a bubble from the chip (or at the top) and a room-chat line', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim', PHONE);
+  await createTable(dave, 'Reaction table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Reaction table');
+  await joinTable(kim, 'Reaction table', { spectate: true });
+  // a spectator has no hand, so no reaction button
+  await expect(kim.getByRole('button', { name: 'React' })).toHaveCount(0);
+  // Sam opens the tray from his hand header and taps a reaction: the tray closes
+  const dock = sam.getByRole('region', { name: 'Your hand' });
+  await dock.getByRole('button', { name: 'React' }).click();
+  const tray = sam.getByRole('menu', { name: 'Reactions' });
+  await expect(tray.getByRole('menuitem')).toHaveCount(12);
+  await tray.getByRole('menuitem', { name: /Wow! Great play/ }).click();
+  await expect(tray).toHaveCount(0);
+  // Dave sees a bubble under Sam's chip, and the room-chat line
+  const bubble = dave.getByTestId('reaction');
+  await expect(bubble).toHaveText(/Wow! Great play/);
+  await expect(bubble).toHaveClass(/chip/);
+  const chip = (await dave.getByTestId('seat-Sam').boundingBox())!;
+  const bb = (await bubble.boundingBox())!;
+  expect(bb.y).toBeGreaterThanOrEqual(chip.y + chip.height - 2);
+  await expect(bubble).toHaveCount(0, { timeout: 5000 });
+  await dave.getByRole('navigation', { name: 'Panels' }).getByRole('button', { name: /^Room/ }).click();
+  await expect(dave.getByRole('region', { name: 'room panel' })).toContainText('Wow! Great play');
+  await dave.getByRole('button', { name: 'Close panel' }).click();
+  // with Dave's chips folded away, the bubble shows at the top naming Sam
+  await dave.getByRole('button', { name: 'Hide players and areas' }).click();
+  await dock.getByRole('button', { name: 'React' }).click();
+  await tray.getByRole('menuitem', { name: /Good game/ }).click();
+  await expect(bubble).toHaveText(/Sam: Good game/);
+  await expect(bubble).toHaveClass(/top/);
+  // Escape closes the tray without sending
+  await dock.getByRole('button', { name: 'React' }).click();
+  await expect(tray).toBeVisible();
+  await sam.keyboard.press('Escape');
+  await expect(tray).toHaveCount(0);
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
 });

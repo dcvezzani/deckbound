@@ -1,6 +1,7 @@
 import { turnPlayCounts } from '../lib/logMarks';
 import { turnOrder } from '../lib/turnOrder';
 import { turnedFit } from '../table/rotation';
+import { ReactButton, ReactionBubbles } from './Reactions';
 import {
   Fragment,
   useEffect,
@@ -412,6 +413,7 @@ export function DeckTable({ view }: { view: TableView }) {
       )}
 
       {drawer && <Drawer view={view} tab={drawer} onClose={() => setDrawer(null)} />}
+      <ReactionBubbles view={view} />
       <DragAids boardRef={boardRef} />
       <Ghost view={view} />
       <Loupe view={view} />
@@ -1117,6 +1119,7 @@ function HandDock({ view, hand, viewing }: { view: TableView; hand: ZoneView; vi
             Back to your view
           </button>
         )}
+        <ReactButton tableId={view.id} />
         <button
           className="dk-chev"
           aria-label={collapsed ? 'Open your hand' : 'Collapse your hand'}

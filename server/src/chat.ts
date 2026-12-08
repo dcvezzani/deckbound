@@ -1,9 +1,11 @@
-import { CHAT_HISTORY, CHAT_MAX_CHARS, type ChatMessage } from '@vct/shared';
+import { CHAT_HISTORY, CHAT_MAX_CHARS, reactionById, type ChatMessage, type ReactionId } from '@vct/shared';
 import type { App } from './app.js';
 
 const LOBBY_RETENTION_MS = 7 * 24 * 3600_000; // spec: at least 24 h
 const THROTTLE_COUNT = 5;
 const THROTTLE_WINDOW_MS = 5000;
+/** player-reactions: at most one reaction per second per player. */
+const REACTION_GAP_MS = 1000;
 
 export class ChatError extends Error {
   constructor(
@@ -16,6 +18,7 @@ export class ChatError extends Error {
 
 export class Chat {
   private recent = new Map<string, number[]>();
+  private lastReaction = new Map<string, number>();
   constructor(private app: App) {}
 
   /** Who may read/post in a channel. */
@@ -33,7 +36,21 @@ export class Chat {
     return m === 'all' || (!!m && m.includes(pid));
   }
 
-  post(channel: string, pid: string, rawText: string): ChatMessage {
+  /** player-reactions: a seated player's preset reaction, posted to room chat and flagged on the live message. */
+  react(tableId: string, pid: string, id: ReactionId): ChatMessage {
+    const r = reactionById(id);
+    if (!r) throw new ChatError('NO_REACTION', 'Unknown reaction');
+    const s = this.app.tables.get(tableId);
+    if (!s) throw new ChatError('NO_TABLE', 'That table no longer exists');
+    if (!s.isSeated(pid)) throw new ChatError('NOT_SEATED', 'Only seated players can react');
+    const now = Date.now();
+    if (now - (this.lastReaction.get(pid) ?? 0) < REACTION_GAP_MS) throw new ChatError('SLOW_DOWN', 'Slow down');
+    const msg = this.post(`table:${tableId}`, pid, `${r.emoji} ${r.text}`, id);
+    this.lastReaction.set(pid, now);
+    return msg;
+  }
+
+  post(channel: string, pid: string, rawText: string, reaction?: ReactionId): ChatMessage {
     const player = this.app.players.get(pid);
     if (!player) throw new ChatError('NO_PLAYER', 'Unknown player');
     if (!this.canAccess(channel, pid)) throw new ChatError('NO_ACCESS', 'You are not in that channel');
@@ -61,6 +78,7 @@ export class Chat {
       name: player.name,
       color: player.color,
       text,
+      ...(reaction ? { reaction } : {}),
     };
     this.deliver(msg);
     return msg;

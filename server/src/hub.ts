@@ -272,6 +272,10 @@ export class Hub {
         app.chat.post(msg.channel, me.id, msg.text);
         return ok();
       }
+      case 'chat.react': {
+        app.chat.react(msg.tableId, me.id, msg.reaction);
+        return ok();
+      }
       case 'chat.mute': {
         const muted = new Set(me.muted);
         if (msg.muted) muted.add(msg.playerId);

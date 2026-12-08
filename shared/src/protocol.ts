@@ -219,7 +219,27 @@ export interface ChatMessage {
   text: string;
   system?: boolean;
   cardAction?: boolean;
+  /** player-reactions: a preset reaction (live messages only; history has no flag). */
+  reaction?: ReactionId;
 }
+
+/** player-reactions: the preset reactions a seated player can send from their hand header. */
+export const REACTIONS = [
+  { id: 'won', emoji: '\u{1F3C6}', text: 'I won!' },
+  { id: 'gg', emoji: '\u{1F91D}', text: 'Good game' },
+  { id: 'wow', emoji: '\u{1F62E}', text: 'Wow! Great play' },
+  { id: 'badluck', emoji: '\u{1F629}', text: 'Terrible luck' },
+  { id: 'nice', emoji: '\u{1F44F}', text: 'Nice' },
+  { id: 'haha', emoji: '\u{1F602}', text: 'Haha' },
+  { id: 'oops', emoji: '\u{1F605}', text: 'Oops' },
+  { id: 'close', emoji: '\u{1F62C}', text: 'Close one!' },
+  { id: 'yourturn', emoji: '\u{1F449}', text: 'Your turn!' },
+  { id: 'onesec', emoji: '\u{23F3}', text: 'One sec\u2026' },
+  { id: 'thanks', emoji: '\u{1F64F}', text: 'Thanks' },
+  { id: 'rematch', emoji: '\u{1F501}', text: 'Rematch?' },
+] as const;
+export type ReactionId = (typeof REACTIONS)[number]['id'];
+export const reactionById = (id: string) => REACTIONS.find((r) => r.id === id);
 
 // ---------------------------------------------------------------------------
 // Client → server messages
@@ -288,6 +308,12 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     slots: z.record(z.string().max(40), z.string().max(64)).optional(),
   }),
   z.object({ t: z.literal('chat.send'), rid, channel: z.string().max(80), text: z.string().max(2000) }),
+  z.object({
+    t: z.literal('chat.react'),
+    rid,
+    tableId,
+    reaction: z.enum(REACTIONS.map((r) => r.id) as [ReactionId, ...ReactionId[]]),
+  }),
   z.object({ t: z.literal('chat.mute'), rid, playerId: z.string().max(64), muted: z.boolean() }),
   z.object({
     t: z.literal('chat.roomMute'),

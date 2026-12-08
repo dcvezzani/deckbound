@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { showReaction } from '../lib/reactions';
 import type { ChatMessage, PlayerPublic, ServerMessage, TableSummary } from '@vct/shared';
 import { Socket, type ConnStatus } from '../net/socket';
 import { getTabToken, holdToken, saveIdentity, setTabToken } from '../lib/identity';
@@ -77,6 +78,7 @@ function onMessage(m: ServerMessage) {
       const mine = m.message.playerId === st.me?.id;
       const unread = st.viewing[ch] || mine ? st.unread : { ...st.unread, [ch]: (st.unread[ch] ?? 0) + 1 };
       useApp.setState({ chat: { ...st.chat, [ch]: list }, unread });
+      showReaction(m.message);
       break;
     }
     case 'chat.muted':
