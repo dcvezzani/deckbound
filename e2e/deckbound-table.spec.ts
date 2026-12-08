@@ -2608,3 +2608,49 @@ test('reactions: the hand header button sends one; others see a bubble from the 
   await expect(tray).toHaveCount(0);
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
+
+test('switch per player: a shared zone with a card becomes one per player (card in the editor’s copy), then shared again', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Switch table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Switch table');
+  const areas = dave.getByRole('navigation', { name: 'Areas' });
+  await areas.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zn').fill('Character');
+  await dave.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dave.getByTestId('zone-added')).toHaveText('Added Character');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await deal(dave, 1, { justMe: true });
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Character' })));
+  await expect(dave.getByRole('region', { name: 'Character' }).locator('[data-h]')).toHaveCount(1);
+
+  // make it one per player, showing every player's copy as zones
+  await areas.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: 'Edit Character' }).click();
+  await dave.getByRole('dialog').getByText('One per player').click();
+  await expect(dave.getByTestId('switch-note')).toHaveText('Its cards go to your own copy.');
+  await dave.locator('#dk-ec').selectOption('all');
+  await dave.locator('#dk-eas').selectOption('zones');
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await expect(sam.getByText('Dave made Character one per player')).toBeVisible();
+  await expect(dave.getByRole('region', { name: "Dave's Character" }).locator('[data-h]')).toHaveCount(1);
+  await expect(dave.getByRole('region', { name: "Sam's Character" })).toBeVisible();
+  await expect(dave.getByRole('region', { name: "Sam's Character" }).locator('[data-h]')).toHaveCount(0);
+
+  // and shared again: the cards are gathered into one Character
+  await dave
+    .getByRole('button', { name: /^Edit .*Character/ })
+    .first()
+    .click();
+  await dave.getByRole('dialog').getByText('One per player').click();
+  await expect(dave.getByTestId('switch-note')).toContainText('gathered into one zone');
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await expect(sam.getByText('Dave made Character shared')).toBeVisible();
+  await expect(dave.getByRole('region', { name: 'Character' }).locator('[data-h]')).toHaveCount(1);
+  await expect(dave.getByRole('region', { name: "Sam's Character" })).toHaveCount(0);
+  await Promise.all([c1.close(), c2.close()]);
+});

@@ -577,7 +577,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -588,6 +588,7 @@ function editAreas(s: TableState, action: AnyAction): string[] {
       if (action.area) return [action.area];
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
     case 'zoneUpdate':
+    case 'zoneSetPerPlayer':
     case 'zoneRemove':
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
     case 'zonesMove':
@@ -1252,6 +1253,72 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.zoneOrder = s.zoneOrder.map((id) => (isSlot.has(id) ? shared[k++] : id));
       normalizeOrder(s);
       log(s, now, actor, `${who} moved ${z.name}`, 'system');
+      break;
+    }
+    case 'zoneSetPerPlayer': {
+      const z = getZone(s, action.zone);
+      if (z.kind === 'hand') fail('HAND_ZONE', 'Hands are always one per player');
+      const isPer = z.kind === 'player';
+      if (action.perPlayer === isPer) break;
+      if (action.perPlayer) {
+        // switch-per-player: the zone's id becomes the group's, so every area slot naming it shows the viewed copy
+        if (!s.seats.length) fail('NO_SEATS', 'Per-player zones need at least one seat');
+        if (action.copies && action.copies !== 'viewed' && action.copies !== 'all' && !s.seats.some((x) => x.id === action.copies))
+          fail('NO_SEAT', 'That seat no longer exists');
+        const group = z.id;
+        const mine = seatOfPlayer(s, actor)?.id ?? s.seats[0].id;
+        const copies: Zone[] = s.seats.map((seat) => ({ ...structuredClone(z), id: perPlayerZoneId(group, seat.id), kind: 'player' as const, seatId: seat.id, group, cards: [], pos: {} }));
+        const home = copies.find((c) => c.seatId === mine)!;
+        home.cards = z.cards;
+        home.pos = z.pos;
+        delete s.zones[z.id];
+        for (const c of copies) s.zones[c.id] = c;
+        const at = s.zoneOrder.indexOf(z.id);
+        s.zoneOrder.splice(at, 1, ...copies.map((c) => c.id));
+        for (const d of Object.values(s.decks)) if (d.homeZoneId === z.id) d.homeZoneId = home.id;
+        for (const c of s.counters) if (c.zone === z.id) c.zone = home.id;
+        const a = action.area ? s.areas.find((x) => x.id === action.area) : undefined;
+        if (a) {
+          const slot = slotFor(copies[0], action.copies);
+          if (slot !== group) a.slots = a.slots.map((sl) => (sl === group ? slot : sl));
+          if (action.as === 'zones') showAs(a, slot, 'zones');
+        }
+        log(s, now, actor, `${who} made ${z.name} one per player`, 'system');
+      } else {
+        // every copy's cards gathered into one shared zone under the group's id, player by player in seat order
+        const group = z.group!;
+        const all = copiesOf(s, z);
+        const seatIdx = new Map(s.seats.map((x, i) => [x.id, i]));
+        all.sort((x, y) => (seatIdx.get(x.seatId!) ?? 99) - (seatIdx.get(y.seatId!) ?? 99));
+        const first = all[0];
+        const shared: Zone = { ...structuredClone(first), id: group, kind: 'shared', seatId: null, cards: [], pos: {} };
+        delete shared.group;
+        for (const c of all) {
+          shared.cards.push(...c.cards);
+          Object.assign(shared.pos, c.pos);
+        }
+        const ids = new Set(all.map((c) => c.id));
+        const at = s.zoneOrder.findIndex((x) => ids.has(x));
+        for (const c of all) delete s.zones[c.id];
+        s.zones[group] = shared;
+        s.zoneOrder = s.zoneOrder.filter((x) => !ids.has(x));
+        s.zoneOrder.splice(at < 0 ? s.zoneOrder.length : at, 0, group);
+        for (const d of Object.values(s.decks)) if (ids.has(d.homeZoneId)) d.homeZoneId = group;
+        for (const c of s.counters) if (c.zone && ids.has(c.zone)) c.zone = group;
+        // slots of every copy or of one copy become the shared zone (once per area)
+        for (const a of s.areas) {
+          const out: string[] = [];
+          for (const sl of a.slots) {
+            const v = slotGroup(sl) === group ? group : sl;
+            if (!out.includes(v)) out.push(v);
+          }
+          if (a.asZones) a.asZones = a.asZones.filter((x) => slotGroup(x) !== group);
+          a.slots = out;
+        }
+        tidyAsZones(s);
+        s.views = s.views.filter((v) => s.zones[v.zone]);
+        log(s, now, actor, `${who} made ${z.name} shared`, 'system');
+      }
       break;
     }
     case 'zoneRemove': {

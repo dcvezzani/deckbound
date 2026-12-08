@@ -2288,16 +2288,33 @@ function ZoneEditSheet({
   const [overlap, setOverlap] = useState(!!z?.overlap);
   const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
   const [face, setFace] = useState<ArrivalFace>(z?.face ?? 'default');
+  // switch-per-player: shared and one per player can be switched; the copies choice and Show as come with a new switch
+  const wasPer = z?.kind === 'player';
+  const [perPlayer, setPerPlayer] = useState(wasPer);
+  const [copies, setCopies] = useState('viewed');
+  const [newAs, setNewAs] = useState<'players' | 'zones'>('players');
   if (!z) return null;
+  const switching = z.kind !== 'hand' && perPlayer !== wasPer;
+  // the zone's id once switched: a copy of the group (the zone's id), or the group's id back
+  const seatIds = view.seats.map((x) => x.id);
+  const afterId = !switching ? z.id : perPlayer ? `${z.id}:${view.me.seatId ?? seatIds[0]}` : z.group!;
   return (
     <Sheet title={`Edit ${z.name}`} onClose={onClose}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           if (
+            (!switching ||
+              (await act({
+                type: 'zoneSetPerPlayer',
+                zone: z.id,
+                perPlayer,
+                area: areaId,
+                ...(perPlayer ? { copies, ...(newAs === 'zones' ? { as: 'zones' as const } : {}) } : {}),
+              }))) &&
             (await act({
               type: 'zoneUpdate',
-              zone: z.id,
+              zone: afterId,
               name: name.trim() || z.name,
               layout,
               newRow,
@@ -2308,6 +2325,7 @@ function ZoneEditSheet({
               face: face !== 'default' && layout !== 'counters' ? face : null,
             })) &&
             (!hasShowAs ||
+              switching ||
               showAs === wasAs ||
               (await act({ type: 'slotShow', area: areaId, slot: slot!, as: showAs })))
           )
@@ -2346,7 +2364,27 @@ function ZoneEditSheet({
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
         {layout !== 'counters' && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
-        {hasShowAs && (
+        {z.kind !== 'hand' && (
+          <label className="row small-text" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
+            per player (each player gets their own)
+          </label>
+        )}
+        {switching && perPlayer && (
+          <>
+            <p className="small-text muted" data-testid="switch-note">
+              Its cards go to your own copy.
+            </p>
+            <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-ec" />
+            <ShowAsChoice value={newAs} onChange={setNewAs} id="dk-eas" />
+          </>
+        )}
+        {switching && !perPlayer && (
+          <p className="small-text muted" data-testid="switch-note">
+            Every player&apos;s cards are gathered into one zone, player by player.
+          </p>
+        )}
+        {hasShowAs && !switching && (
           <ShowAsChoice id="dk-es" label={`In ${area!.name}: Show as`} value={showAs} onChange={setShowAs} />
         )}
         <div className="actions">

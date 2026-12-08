@@ -336,6 +336,16 @@ export const ActionSchema = z.discriminatedUnion('type', [
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
+  /** switch-per-player: make a zone one per player (cards to the actor's copy) or shared (every copy's cards gathered). */
+  z.object({
+    type: z.literal('zoneSetPerPlayer'),
+    zone: id,
+    perPlayer: z.boolean(),
+    /** The area being edited: where `copies` and `as` apply. */
+    area: id.optional(),
+    copies: z.string().min(1).max(100).optional(),
+    as: z.literal('zones').optional(),
+  }),
   z.object({ type: z.literal('zoneRemove'), zone: id, moveTo: id.optional() }),
   /** Place a shared zone at `index` among the shared zones (hand zones keep their slots). */
   /** `slot`: the exact area slot to move (a per-player zone can be in an area more than once). */
