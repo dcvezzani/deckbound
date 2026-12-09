@@ -554,11 +554,14 @@ test('full-view-swipes: swipe up switches Card and Details, swipe down closes, a
   const box = (await fv.boundingBox())!;
   const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const pressed = (name: string) => fv.getByRole('button', { name, exact: true });
-  // swipe up: Details; again: Card
+  // swipe up: Details; up again stays there; down: back to Card
   await slowDragY(alex, mid, -100);
   await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
   await expect(fv.getByTestId('card-info')).toBeVisible();
   await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.8 }, -100);
+  await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
+  await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.3 }, 100);
+  await expect(fv).toBeVisible();
   await expect(pressed('Card')).toHaveAttribute('aria-pressed', 'true');
   await expect(fv.getByTestId('card-full')).toBeVisible();
   // a swipe up does not step or select
@@ -573,22 +576,25 @@ test('full-view-swipes: swipe up switches Card and Details, swipe down closes, a
   await expect
     .poll(() => fv.locator('.dk-fv-card').evaluate((e) => (e as HTMLElement).style.transform))
     .toBe('');
-  // a full swipe down closes
+  // in Card, a full swipe down closes
   await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.3 }, 120);
   await expect(fv).toHaveCount(0);
 
-  // keys: right steps, up switches the mode, down closes
+  // keys: right steps, up shows Details, down goes back to Card, down again closes
   await open();
   await alex.keyboard.press('ArrowRight');
   await expect(fv.locator('.dk-fv-count')).toHaveText('3 of 5');
   await alex.keyboard.press('ArrowUp');
   await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
   await alex.keyboard.press('ArrowDown');
+  await expect(pressed('Card')).toHaveAttribute('aria-pressed', 'true');
+  await alex.keyboard.press('ArrowDown');
   await expect(fv).toHaveCount(0);
 
   // long details scroll before a swipe takes over (a short screen makes them overflow)
   await alex.setViewportSize({ width: 360, height: 340 });
   await open();
+  await alex.keyboard.press('ArrowUp');
   const text = fv.getByTestId('card-info');
   await expect(text).toHaveClass(/scrolls/);
   const tb = (await text.boundingBox())!;
@@ -601,14 +607,16 @@ test('full-view-swipes: swipe up switches Card and Details, swipe down closes, a
   // dragging down part way scrolls back toward the top and stays open
   await slowDragY(alex, { x: tmid.x, y: tb.y + 4 }, 16);
   await expect(fv).toBeVisible();
-  // back at the top, a swipe down closes
+  // back at the top, a swipe down returns to Card, and another closes
   await text.evaluate((e) => (e.scrollTop = 0));
+  await slowDragY(alex, { x: tmid.x, y: tb.y + 4 }, 80);
+  await expect(pressed('Card')).toHaveAttribute('aria-pressed', 'true');
   await slowDragY(alex, { x: tmid.x, y: tb.y + 4 }, 80);
   await expect(fv).toHaveCount(0);
   await ctx.close();
 });
 
-test('full-view-swipes on a phone: a touch swipe up shows Details and a touch swipe down closes', async ({
+test('full-view-swipes on a phone: a touch swipe up shows Details, down goes back to Card, down again closes', async ({
   browser,
 }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex', PHONE);
@@ -626,7 +634,8 @@ test('full-view-swipes on a phone: a touch swipe up shows Details and a touch sw
     'aria-pressed',
     'true',
   );
-  await fv.getByRole('button', { name: 'Card', exact: true }).click();
+  await touchPath(alex, line({ x, y: box.y + box.height * 0.3 }, { x, y: box.y + box.height * 0.6 }, 12));
+  await expect(fv.getByRole('button', { name: 'Card', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await touchPath(alex, line({ x, y: box.y + box.height * 0.3 }, { x, y: box.y + box.height * 0.6 }, 12));
   await expect(fv).toHaveCount(0);
   await ctx.close();

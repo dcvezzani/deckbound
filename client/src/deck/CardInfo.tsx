@@ -141,14 +141,16 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     const { cards: cs, i: at } = live.current;
     if (at >= 0) show(stepIndex(at, cs.length, dir));
   };
-  // full-view-swipes: up switches Card and Details, down closes
-  const flip = () => setMode(mode === 'card' ? 'details' : 'card');
+  // full-view-swipes: up goes from Card to Details; down goes back from Details to Card, and from Card closes
+  const up = () => mode === 'card' && setMode('details');
+  const down = () => (mode === 'details' ? setMode('card') : onClose());
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'ArrowDown') onClose();
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowDown') down();
       else if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'ArrowLeft') step(-1);
-      else if (e.key === 'ArrowUp') flip();
+      else if (e.key === 'ArrowUp') up();
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -256,9 +258,10 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         }
         if (p.axis === 'swipe') {
           const swipe = verticalSwipe(dy, dt > 0 ? (e.clientY - s0.y) / dt : 0);
-          if (swipe === 'down') return onClose();
+          if (swipe === 'down' && mode === 'card') return onClose();
           follow(null);
-          if (swipe === 'up') flip();
+          if (swipe === 'down') down();
+          else if (swipe === 'up') up();
           return;
         }
         if (p.axis) return;

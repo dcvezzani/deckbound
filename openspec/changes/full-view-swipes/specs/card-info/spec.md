@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
 ### Requirement: Vertical swipes in full view
-In full view, for a card from any zone, a swipe up SHALL switch between Card and Details and a swipe down SHALL close full view. During a swipe down the card SHALL follow the finger and fade, and spring back if released too early. When Details text scrolls, a vertical drag on it SHALL scroll it; a swipe down closes only when it is at the top and a swipe up returns to Card only at the bottom. The up arrow key SHALL switch modes and the down arrow key SHALL close.
+In full view, for a card from any zone, a swipe up in Card mode SHALL show Details; a swipe down in Details SHALL return to Card, and in Card SHALL close full view. During a swipe down the card SHALL follow the finger and fade, and spring back if released too early. When Details text scrolls, a vertical drag on it SHALL scroll it, and a swipe down returns to Card only from the top. The up and down arrow keys SHALL do the same as the swipes.
 
-#### Scenario: Swipe up for details
-- **WHEN** a player in Card mode swipes up on full view
-- **THEN** full view shows Details, and swiping up again shows Card
+#### Scenario: Swipe up for details, down to go back
+- **WHEN** a player in Card mode swipes up on full view, then swipes down
+- **THEN** full view shows Details after the first swipe and Card after the second, and stays open
 
-#### Scenario: Swipe down to close
-- **WHEN** a player swipes down about 100 px on full view and lets go
+#### Scenario: Swipe down in Card mode to close
+- **WHEN** a player in Card mode swipes down about 100 px on full view and lets go
 - **THEN** full view closes
 
 #### Scenario: A short swipe down springs back
@@ -17,7 +17,7 @@ In full view, for a card from any zone, a swipe up SHALL switch between Card and
 
 #### Scenario: Long details scroll first
 - **WHEN** a player in Details mode with text that scrolls, scrolled halfway, drags down on the text
-- **THEN** the text scrolls up and full view stays open; once at the top, a swipe down closes it
+- **THEN** the text scrolls up and full view stays open; once at the top, a swipe down returns to Card
 
 #### Scenario: A column steps sideways
 - **WHEN** a player opens the second card of a 5-card column in full view and swipes left

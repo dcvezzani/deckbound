@@ -4,7 +4,7 @@
 
 ## Goals / Non-Goals
 
-**Goals:** one gesture set for every zone: sideways to move, up for Card ⇄ Details, down to close; long Details still scroll.
+**Goals:** one gesture set for every zone: sideways to move, up from Card to Details, down from Details to Card and from Card to close; long Details still scroll.
 
 **Non-Goals:** pinch zoom; changing the buttons; gestures on the table itself.
 
@@ -13,11 +13,11 @@
 - **One axis.** Drop `vertical` from the gesture code: jogging, momentum and taps always use x. The `.vertical` class and its CSS go.
 - **Axis lock.** On the first move past `TAP_SLOP`, the press locks to `jog` (|dx| ≥ |dy|) or `swipe` (vertical). A locked press never changes axis.
 - **Swipe decision** (pure helpers in handling.ts, unit tested): `verticalSwipe(dy, vy)` gives up when dy ≤ −60, or the release speed ≤ −0.5 px/ms with dy ≤ −20; down likewise with the signs flipped; otherwise nothing. `detailsScrolls(dir, el)` says whether long details still have room to scroll for a finger moving that way.
-- **Details text that scrolls.** When a vertical press on the details locks, it scrolls them (full view sets `scrollTop` from the drag) if `detailsScrolls` says there is room that way; otherwise it is a swipe. So a swipe down closes only from the top and a swipe up returns to Card only from the bottom. The mouse wheel still scrolls natively.
-- **Touch action.** `.dk-fullview` gets `touch-action: none` (and `overscroll-behavior: contain`) so Safari never claims a vertical swipe (no pointercancel, no pull-down); the details scroll through the drag above instead of the browser.
+- **Details text that scrolls.** When a vertical press on the details locks, it scrolls them (full view sets `scrollTop` from the drag) if `detailsScrolls` says there is room that way; otherwise it is a swipe. So a swipe down returns to Card only from the top; a drag up on long details only scrolls. The mouse wheel still scrolls natively.
+- **Touch action.** `.dk-fullview` and `.dk-fv-details` (a scroll container, which would otherwise allow panning itself) get `touch-action: none` (and `overscroll-behavior: contain`) so Safari never claims a vertical swipe (no pointercancel, no pull-down); the details scroll through the drag above instead of the browser.
 - **Follow and spring.** While a down swipe is locked, the card (or details) container gets `translateY(dy)` with opacity `1 − dy/400` (no transform for up swipes). On release without closing, a 150 ms transition returns it. Closing runs `onClose` straight away (no exit animation needed).
-- **Swipe up** toggles `mode` with `setMode`, so the choice is remembered as with the buttons.
-- **Keys.** ← / → step; ↑ toggles the mode; ↓ and Escape close.
+- **Up and down are a stack.** Swipe up in Card sets Details (in Details it does nothing); swipe down in Details sets Card, and in Card closes. `setMode` keeps the choice remembered as with the buttons.
+- **Keys.** ← / → step; ↑ and ↓ do what the swipes do; Escape closes.
 - **Taps.** Left and right thirds step, the middle third selects, in Card mode, for every zone.
 
 ## Risks / Trade-offs
