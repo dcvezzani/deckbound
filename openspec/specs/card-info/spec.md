@@ -104,19 +104,8 @@ When full view moves to another card of a spread, a hand or an open pile's fan, 
 - **WHEN** a player opens full view from a card that is magnified in their hand
 - **THEN** no card from the table appears over full view
 
-### Requirement: A column moves vertically in full view
-When full view shows a card of a column, moving through its cards SHALL work up and down instead of sideways, as the column scrubs on the table: dragging up jogs to later cards and down to earlier ones, a fast flick up or down keeps moving, tapping the bottom third shows the next card and the top third the previous one, and the up and down arrow keys step too. Sideways drags and taps SHALL NOT step. When a column card's details are too long to fit, dragging on them SHALL scroll them.
-
-#### Scenario: Drag up through a column
-- **WHEN** a player opens the second card of a 5-card column in full view and slowly drags about 80 px up
-- **THEN** full view shows the fourth card
-
-#### Scenario: Tap the bottom for the next card
-- **WHEN** a player in Card mode taps the bottom third of full view showing the second card of a column
-- **THEN** full view shows the third card, and tapping the right side instead does nothing
-
 ### Requirement: Selecting in full view
-Full view SHALL have a Select button beside the previous and next buttons, in both modes, that adds the card shown to the selection or removes it and shows as pressed while it is selected. In Card mode a tap on the middle third (the middle band for a column) SHALL do the same. Navigation gestures SHALL NOT change the selection. A selected card SHALL show the selection outline and a check mark, with the number selected shown.
+Full view SHALL have a Select button beside the previous and next buttons, in both modes, that adds the card shown to the selection or removes it and shows as pressed while it is selected. In Card mode a tap on the middle third SHALL do the same. Navigation gestures SHALL NOT change the selection. A selected card SHALL show the selection outline and a check mark, with the number selected shown.
 
 #### Scenario: Pick cards while looking
 - **WHEN** a player opens the first card of their hand in full view, presses Select, presses next twice and presses Select again
@@ -144,3 +133,26 @@ Selecting in full view SHALL change the same selection as tapping on the table: 
 #### Scenario: Another zone adds
 - **WHEN** a player with two cards of their hand selected opens a card of the Table spread in full view and presses Select
 - **THEN** all three cards are selected, and full view shows "3 selected"
+
+### Requirement: Vertical swipes in full view
+In full view, for a card from any zone, a swipe up in Card mode SHALL show Details; a swipe down in Details SHALL return to Card, and in Card SHALL close full view. During a swipe down the card SHALL follow the finger and fade, and spring back if released too early. When Details text scrolls, a vertical drag on it SHALL scroll it, and a swipe down returns to Card only from the top. The up and down arrow keys SHALL do the same as the swipes.
+
+#### Scenario: Swipe up for details, down to go back
+- **WHEN** a player in Card mode swipes up on full view, then swipes down
+- **THEN** full view shows Details after the first swipe and Card after the second, and stays open
+
+#### Scenario: Swipe down in Card mode to close
+- **WHEN** a player in Card mode swipes down about 100 px on full view and lets go
+- **THEN** full view closes
+
+#### Scenario: A short swipe down springs back
+- **WHEN** a player drags down about 30 px slowly and lets go
+- **THEN** full view stays open and the card returns to its place
+
+#### Scenario: Long details scroll first
+- **WHEN** a player in Details mode with text that scrolls, scrolled halfway, drags down on the text
+- **THEN** the text scrolls up and full view stays open; once at the top, a swipe down returns to Card
+
+#### Scenario: A column steps sideways
+- **WHEN** a player opens the second card of a 5-card column in full view and swipes left
+- **THEN** full view shows the third card, and tapping the right third shows the fourth
