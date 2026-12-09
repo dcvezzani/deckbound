@@ -225,3 +225,52 @@ test('Use at my table also works on your own setup; disabled with a hint while u
   await expect(page.getByRole('button', { name: 'Draw 2 (hold to change)' })).toBeVisible();
   await ctx.close();
 });
+
+test('setup-areas: add an area in the editor, apply it, save the table back as a setup and apply that (3.1)', async ({
+  browser,
+}) => {
+  const { ctx, page } = await newPlayer(browser, 'Alex', PHONE);
+  const id = await setupWithDeck(page, 'Two areas', 'builtin-standard-52');
+  await createTable(page, `Areas ${Date.now() % 100000}`);
+  await page.goto(`/setups/${id}`);
+  // no areas yet: one implicit Main with every zone
+  await expect(page.getByLabel('Area 1 name')).toHaveValue('Main');
+  await expect(page.getByLabel('Area 1 shows Melds')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Remove area 1' })).toBeDisabled();
+  await page.getByRole('button', { name: '+ Add area' }).click();
+  await page.getByLabel('Area 2 name').fill('Public');
+  await page.getByLabel('Area 2 shows Melds').check();
+  await page.getByLabel('Area 1 shows Melds').uncheck();
+  // a zone in no area is flagged
+  await page.getByLabel('Area 2 shows Melds').uncheck();
+  await expect(page.getByLabel('Zones').getByText('in no area')).toBeVisible();
+  await page.getByLabel('Area 2 shows Melds').check();
+  await expect(page.getByLabel('Zones').getByText('in no area')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  const apply = async () => {
+    await page.getByRole('button', { name: 'Use at my table' }).click();
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await settle(page);
+    const tabs = page.getByRole('navigation', { name: 'Areas' }).locator('.dk-tab[aria-pressed]:not(:text-is("Edit"))');
+    await expect(tabs).toHaveText(['Main', 'Public']);
+    await expect.poll(() => zoneOrder(page)).toEqual(['Stock']);
+    await tabs.nth(1).click();
+    await expect.poll(() => zoneOrder(page)).toEqual(['Melds']);
+  };
+  await apply();
+
+  // the table's areas are recorded by Save table as setup
+  await page.getByRole('button', { name: 'Table settings' }).click();
+  await page.getByRole('button', { name: 'Save table as setup…' }).click();
+  await page.locator('#setup-name').fill('Recorded areas');
+  await page.getByRole('button', { name: 'Record and review' }).click();
+  await expect(page.getByLabel('Area 2 name')).toHaveValue('Public');
+  await expect(page.getByLabel('Area 1 shows Melds')).not.toBeChecked();
+  await expect(page.getByLabel('Area 2 shows Melds')).toBeChecked();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await apply();
+  await ctx.close();
+});

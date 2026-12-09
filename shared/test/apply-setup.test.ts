@@ -164,3 +164,67 @@ describe('in-place-drop: the Drop spot setting', () => {
     expect(byName(s, 'Row').drop).toBe('inplace');
   });
 });
+
+describe('setup-areas: areas carried by a setup', () => {
+  const withAreas = () =>
+    content({
+      areas: [
+        { name: 'Main', zones: [{ key: 'stock' }, { key: 'mine' }] },
+        { name: 'Everyone', zones: [{ key: 'mine', copies: 'all', as: 'zones' }, { key: 'p1' }] },
+        { name: 'First', zones: [{ key: 'mine', copies: 0 }] },
+      ],
+    });
+
+  it('applying builds every area with copies and Show as; unplaced zones join the first area', () => {
+    const { eng } = setup([SAM]);
+    const s = run(eng.state, applyAction(eng.state, withAreas()), ALEX.playerId).state;
+    const pile = s.zoneOrder.map((id) => s.zones[id]).find((z) => z.kind === 'player')!.group!;
+    const first = s.seats.filter((x) => x.playerId)[0];
+    expect(s.areas.map((a) => a.name)).toEqual(['Main', 'Everyone', 'First']);
+    expect(s.areas[0].slots).toEqual([byName(s, 'Stock').id, pile]);
+    expect(s.areas[1].slots).toEqual([`${pile}:*`, byName(s, 'P1').id]);
+    expect(s.areas[1].asZones).toEqual([`${pile}:*`]);
+    expect(s.areas[2].slots).toEqual([`${pile}:${first.id}`]);
+  });
+
+  it('a zone in no area lands in the first area', () => {
+    const { eng } = setup([SAM]);
+    const s = run(eng.state, applyAction(eng.state, content({ areas: [{ name: 'A', zones: [{ key: 'stock' }] }, { name: 'B', zones: [{ key: 'p1' }] }] })), ALEX.playerId).state;
+    const pile = s.zoneOrder.map((id) => s.zones[id]).find((z) => z.kind === 'player')!.group!;
+    expect(s.areas[0].slots).toEqual([byName(s, 'Stock').id, pile]);
+    expect(s.areas[1].slots).toEqual([byName(s, 'P1').id]);
+  });
+
+  it('recording keeps areas, copies and Show as, and round-trips', () => {
+    const { eng } = setup([SAM]);
+    const s = run(eng.state, applyAction(eng.state, withAreas()), ALEX.playerId).state;
+    const c = recordSetup(s, { name: 'Again' });
+    const key = (n: string) => c.zones.find((z) => z.name === n)!.key;
+    expect(c.areas).toEqual([
+      { name: 'Main', zones: [{ key: key('Stock') }, { key: key('pile') }] },
+      { name: 'Everyone', zones: [{ key: key('pile'), copies: 'all', as: 'zones' }, { key: key('P1') }] },
+      { name: 'First', zones: [{ key: key('pile'), copies: 0 }] },
+    ]);
+    const parsed = SetupContentSchema.parse(c);
+    const t = run(s, applyAction(s, parsed), ALEX.playerId).state;
+    expect(recordSetup(t, { name: 'Again' }).areas).toEqual(c.areas);
+  });
+
+  it('an older setup without areas gives one Main with every zone; a seat past the players falls back to the viewed copy', () => {
+    const { eng } = setup([SAM]);
+    let s = run(eng.state, applyAction(eng.state), ALEX.playerId).state;
+    const pile = s.zoneOrder.map((id) => s.zones[id]).find((z) => z.kind === 'player')!.group!;
+    expect(s.areas.map((a) => a.name)).toEqual(['Main']);
+    expect(s.areas[0].slots).toEqual([byName(s, 'Stock').id, byName(s, 'P1').id, pile]);
+    s = run(s, applyAction(s, content({ areas: [{ name: 'Main', zones: [{ key: 'mine', copies: 7 }] }] })), ALEX.playerId).state;
+    expect(s.areas[0].slots[0]).toBe(s.zoneOrder.map((id) => s.zones[id]).find((z) => z.kind === 'player')!.group);
+  });
+
+  it('checks area zones', () => {
+    const bad = (areas: unknown) => expandSetup(SetupContentSchema.parse({ ...withAreas(), areas }), { seats: [{ name: 'A' }], deckSizes: { s1: 52 } });
+    expect(bad([{ name: 'X', zones: [{ key: 'nope' }] }]).ok).toBe(false);
+    expect(bad([{ name: 'X', zones: [{ key: 'stock', copies: 'all' }] }]).ok).toBe(false);
+    expect(bad([{ name: 'X', zones: [{ key: 'stock' }, { key: 'stock' }] }]).ok).toBe(false);
+    expect(bad([{ name: 'X', zones: [{ key: 'mine' }, { key: 'mine', copies: 0 }] }]).ok).toBe(true);
+  });
+});

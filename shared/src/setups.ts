@@ -51,6 +51,15 @@ export const SetupZoneSchema = z.object({
 
 const fixedCard = z.object({ slot: key, defId: z.string().max(100), copyNo: z.number().int().min(1), faceUp: z.boolean() });
 
+/** setup-areas: one zone an area shows; for a per-seat zone, which copies ('all', a seat position, or missing = the viewed player's) and Show as. */
+export const SetupAreaZoneSchema = z.object({
+  key,
+  copies: z.union([z.literal('all'), z.number().int().min(0).max(11)]).optional(),
+  as: z.literal('zones').optional(),
+});
+export const SetupAreaSchema = z.object({ name: label, zones: z.array(SetupAreaZoneSchema).max(60) });
+export type SetupAreaZone = z.infer<typeof SetupAreaZoneSchema>;
+
 export const SetupContentSchema = z.object({
   name: label,
   players: z.object({ min: z.number().int().min(1).max(12), max: z.number().int().min(1).max(12) }),
@@ -66,6 +75,8 @@ export const SetupContentSchema = z.object({
   handView: z.enum(['open', 'collapsed', 'auto']).optional(),
   /** draw-count: the table's default draw count (missing = 1). */
   drawCount: z.number().int().min(1).max(20).optional(),
+  /** setup-areas: the table's areas in tab order (missing = one area, Main, with every zone). */
+  areas: z.array(SetupAreaSchema).min(1).max(12).optional(),
   /** Opt-in exact arrangement, for the player count it was recorded with. */
   fixed: z
     .object({
@@ -112,8 +123,8 @@ export interface Plan {
   /** Fixed deal: exact cards, placed in this order (the slot's other cards go home, unshuffled). */
   fixed?: { slot: string; defId: string; copyNo: number; to: PlanTarget; faceUp: boolean }[];
   counters: { label: string; value: number; zone?: string }[];
-  /** Areas in tab order, each listing zone keys; missing = one area with every zone. */
-  areas?: { name: string; zones: string[] }[];
+  /** Areas in tab order, each listing the zones it shows; missing = one area with every zone. */
+  areas?: { name: string; zones: SetupAreaZone[] }[];
   /** collapsible-hands: the table's default hand view (missing = open). */
   handView?: 'open' | 'collapsed' | 'auto';
   /** draw-count: the table's default draw count. */
@@ -160,6 +171,18 @@ export function checkSetup(c: SetupContent): string | null {
   }
   for (const z of c.zones) if (z.slot && !slots.has(z.slot)) return `Zone "${z.name}" uses a missing deck slot`;
   if (c.hands?.slot && !slots.has(c.hands.slot)) return 'Hands use a missing deck slot';
+  // setup-areas: every area zone exists; copies and Show as only for per-seat zones; no zone twice alike in one area
+  for (const a of c.areas ?? []) {
+    const seen = new Set<string>();
+    for (const az of a.zones) {
+      const z = zones.get(az.key);
+      if (!z) return `Area "${a.name}" shows a missing zone`;
+      if ((az.copies !== undefined || az.as) && !z.perSeat) return `Area "${a.name}": only per-seat zones choose copies`;
+      const k = `${az.key}|${az.copies ?? ''}`;
+      if (seen.has(k)) return `Area "${a.name}" shows "${z.name}" twice`;
+      seen.add(k);
+    }
+  }
   const deals = c.zones.some((z) => z.down !== 0 || z.up !== 0) || !!c.hands;
   if (deals && !c.slots.length) return 'Cards are dealt but the setup has no deck';
   return null;
@@ -212,7 +235,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
       for (const card of cards) fixed.push({ ...card, to });
     }
     c.fixed.hands.forEach((cards, i) => cards.forEach((card) => fixed.push({ ...card, to: { hand: i } })));
-    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}) } };
+    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
   }
 
   // fixed counts first (to know how much 'rest' gets), then emit deals in order
@@ -250,7 +273,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
     const total = handCount === 'rest' ? left(handSlot) : handCount * n;
     for (let k = 0; k < total; k++) deals.push({ slot: handSlot, to: { hand: k % n }, faceUp: handUp, count: 1 });
   }
-  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}) } };
+  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
 }
 
 // --------------------------------------------------------------------------------- the library
@@ -373,8 +396,31 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
     seen.add(label);
     counters.push({ label: label.slice(0, 40), value: c.value, ...(who ? { perSeat: true } : {}) });
   }
+  // setup-areas: every area in tab order, its slots as zone keys with copies (every copy or a seat position) and Show as
+  const keyOfGroup = new Map(sharedZones.map((z) => [z.kind === 'player' ? z.group! : z.id, keyOf.get(z.id)!]));
+  const seatPos = new Map(order.map((x, i) => [x.id, i]));
+  const areas: NonNullable<SetupContent['areas']> = (state.areas ?? []).map((a) => {
+    const zs: SetupAreaZone[] = [];
+    for (const sl of a.slots) {
+      const i = sl.indexOf(':');
+      const g = i < 0 ? sl : sl.slice(0, i);
+      const k = keyOfGroup.get(g);
+      if (!k) continue;
+      const rest = i < 0 ? '' : sl.slice(i + 1);
+      const az: SetupAreaZone = { key: k };
+      if (rest === '*') az.copies = 'all';
+      else if (rest) {
+        const pos = seatPos.get(rest);
+        if (pos === undefined) continue; // that seat's player is gone
+        az.copies = pos;
+      }
+      if (a.asZones?.includes(sl)) az.as = 'zones';
+      if (!zs.some((x) => x.key === az.key && x.copies === az.copies)) zs.push(az);
+    }
+    return { name: a.name.slice(0, 40), zones: zs };
+  });
   const n = Math.max(1, order.length);
-  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}), ...(state.settings.drawCount && state.settings.drawCount > 1 ? { drawCount: state.settings.drawCount } : {}) };
+  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}), ...(state.settings.drawCount && state.settings.drawCount > 1 ? { drawCount: state.settings.drawCount } : {}), ...(areas.length ? { areas } : {}) };
   if (opts.fixed) {
     const card = (id: string) => {
       const c = state.cards[id];

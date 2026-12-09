@@ -1739,9 +1739,27 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       for (const [slot, pool] of Object.entries(pools)) s.zones[deckOf[slot].homeZoneId].cards.push(...pool);
       if (plan.areas?.length) {
         // areas: the setup's areas in order, each listing its zones (a zone may be in several)
-        s.areas[0].slots = (plan.areas[0].zones ?? []).map((k) => zoneOf[k]).filter(Boolean);
-        for (const pa of plan.areas.slice(1)) s.areas.push({ id: nextId(s, 'a'), name: pa.name, slots: pa.zones.map((k) => zoneOf[k]).filter(Boolean) });
-        const shown = new Set(s.areas.flatMap((a) => a.slots));
+        // setup-areas: a per-seat zone shows the viewed copy, every copy or one seat's (by deal position), by player or as zones
+        const fill = (a: Area, zs: { key: string; copies?: 'all' | number; as?: 'zones' }[]) => {
+          for (const az of zs) {
+            const g = zoneOf[az.key];
+            if (!g) continue;
+            const perPlayer = !s.zones[g];
+            const seat = typeof az.copies === 'number' ? dealOrder[az.copies] : undefined;
+            const slot = !perPlayer ? g : az.copies === 'all' ? `${g}:*` : seat ? perPlayerZoneId(g, seat.id) : g;
+            if (a.slots.includes(slot)) continue;
+            a.slots.push(slot);
+            if (perPlayer && az.as === 'zones') showAs(a, slot, 'zones');
+          }
+        };
+        s.areas[0].slots = [];
+        fill(s.areas[0], plan.areas[0].zones ?? []);
+        for (const pa of plan.areas.slice(1)) {
+          const a: Area = { id: nextId(s, 'a'), name: pa.name, slots: [] };
+          s.areas.push(a);
+          fill(a, pa.zones);
+        }
+        const shown = new Set(s.areas.flatMap((a) => a.slots.map(slotGroup)));
         for (const slot of Object.values(zoneOf)) if (!shown.has(slot)) s.areas[0].slots.push(slot);
       }
       for (const c of plan.counters) {

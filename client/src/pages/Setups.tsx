@@ -289,6 +289,14 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
     while (taken.includes(`${prefix}${i}`)) i++;
     return `${prefix}${i}`;
   };
+  // setup-areas: no areas yet means one implicit Main with every zone; the first edit makes the list
+  const areas: NonNullable<SetupContent['areas']> = content.areas ?? [{ name: 'Main', zones: content.zones.map((z) => ({ key: z.key })) }];
+  const editAreas = (f: (a: NonNullable<SetupContent['areas']>, c: SetupContent) => void) =>
+    update((c) => {
+      c.areas ??= [{ name: 'Main', zones: c.zones.map((z) => ({ key: z.key })) }];
+      f(c.areas, c);
+    });
+  const inNoArea = (key: string) => !!content.areas && !content.areas.some((a) => a.zones.some((x) => x.key === key));
   const homeChoices = content.zones.filter((z) => !z.perSeat);
   const disabled = archived || !setup.mine;
   const unshareable = setup.slots.filter((x) => x.defaultDeckId && !x.defaultDeckShareable);
@@ -535,7 +543,21 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 New row
               </label>
               <label className="row small-text" style={{ margin: 0 }}>
-                <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.perSeat} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].perSeat = e.target.checked || undefined))} />
+                <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.perSeat} disabled={disabled} onChange={(e) =>
+                    update((c) => {
+                      c.zones[i].perSeat = e.target.checked || undefined;
+                      // a shared zone has no copies or Show as; one entry per area remains
+                      if (!e.target.checked)
+                        for (const a of c.areas ?? []) {
+                          const seen = a.zones.filter((x) => x.key === z.key);
+                          a.zones = a.zones.filter((x) => x.key !== z.key || x === seen[0]);
+                          if (seen[0]) {
+                            delete seen[0].copies;
+                            delete seen[0].as;
+                          }
+                        }
+                    })
+                  } />
                 Per seat
               </label>
               <label className="row small-text" style={{ margin: 0 }}>
@@ -564,6 +586,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   ))}
                 </select>
               )}
+              {inNoArea(z.key) && <span className="small-text muted">in no area</span>}
               <span className="row" style={{ gap: 4 }}>
                 <button className="small" aria-label={`Move zone ${i + 1} up`} disabled={disabled || i === 0} onClick={() => update((c) => void c.zones.splice(i - 1, 0, ...c.zones.splice(i, 1)))}>
                   ↑
@@ -571,15 +594,124 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <button className="small" aria-label={`Move zone ${i + 1} down`} disabled={disabled || i === content.zones.length - 1} onClick={() => update((c) => void c.zones.splice(i + 1, 0, ...c.zones.splice(i, 1)))}>
                   ↓
                 </button>
-                <button className="small" aria-label={`Remove zone ${i + 1}`} disabled={disabled} onClick={() => update((c) => void c.zones.splice(i, 1))}>
+                <button className="small" aria-label={`Remove zone ${i + 1}`} disabled={disabled} onClick={() =>
+                    update((c) => {
+                      c.zones.splice(i, 1);
+                      for (const a of c.areas ?? []) a.zones = a.zones.filter((x) => x.key !== z.key);
+                    })
+                  }>
                   ✕
                 </button>
               </span>
             </li>
           ))}
         </ul>
-        <button disabled={disabled} onClick={() => update((c) => void c.zones.push({ key: nextKey('z', c.zones.map((x) => x.key)), name: `Zone ${c.zones.length + 1}`, layout: 'spread', down: 0, up: 0 }))}>
+        <button
+          disabled={disabled}
+          onClick={() =>
+            update((c) => {
+              const key = nextKey('z', c.zones.map((x) => x.key));
+              c.zones.push({ key, name: `Zone ${c.zones.length + 1}`, layout: 'spread', down: 0, up: 0 });
+              c.areas?.[0]?.zones.push({ key });
+            })
+          }>
           + Zone
+        </button>
+
+        <h3>Areas</h3>
+        <p className="small-text muted">Tabs on the table, in order. Tick the zones each one shows.</p>
+        <ul className="list" aria-label="Areas">
+          {areas.map((a, ai) => (
+            <li key={ai} className="setup-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <div className="row" style={{ gap: 4 }}>
+                <input aria-label={`Area ${ai + 1} name`} value={a.name} maxLength={40} disabled={disabled} onChange={(e) => editAreas((as) => void (as[ai].name = e.target.value || ' '))} />
+                <button className="small" aria-label={`Move area ${ai + 1} up`} disabled={disabled || ai === 0} onClick={() => editAreas((as) => void as.splice(ai - 1, 0, ...as.splice(ai, 1)))}>
+                  ↑
+                </button>
+                <button className="small" aria-label={`Move area ${ai + 1} down`} disabled={disabled || ai === areas.length - 1} onClick={() => editAreas((as) => void as.splice(ai + 1, 0, ...as.splice(ai, 1)))}>
+                  ↓
+                </button>
+                <button className="small" aria-label={`Remove area ${ai + 1}`} disabled={disabled || areas.length === 1} onClick={() => editAreas((as) => void as.splice(ai, 1))}>
+                  ✕
+                </button>
+              </div>
+              <div className="row wrap" style={{ gap: 8 }}>
+                {content.zones.map((z) => {
+                  const entry = a.zones.find((x) => x.key === z.key);
+                  const zoneName = z.name.replace('{name}', 'Player').trim() || z.key;
+                  return (
+                    <span key={z.key} className="row small-text" style={{ gap: 4, margin: 0 }}>
+                      <label className="row" style={{ margin: 0, gap: 4 }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Area ${ai + 1} shows ${zoneName}`}
+                          style={{ width: 18, minHeight: 18 }}
+                          checked={!!entry}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            editAreas((as, c) => {
+                              const t = as[ai];
+                              if (!e.target.checked) t.zones = t.zones.filter((x) => x.key !== z.key);
+                              else {
+                                // keep the Zones list order
+                                const order = c.zones.map((x) => x.key);
+                                t.zones.push({ key: z.key });
+                                t.zones.sort((p, q) => order.indexOf(p.key) - order.indexOf(q.key));
+                              }
+                            })
+                          }
+                        />
+                        {zoneName}
+                      </label>
+                      {entry && z.perSeat && (
+                        <>
+                          <select
+                            aria-label={`Area ${ai + 1} ${zoneName} copies`}
+                            value={entry.copies === undefined ? '' : String(entry.copies)}
+                            disabled={disabled}
+                            style={{ width: 'auto' }}
+                            onChange={(e) =>
+                              editAreas((as) => {
+                                const x = as[ai].zones.find((y) => y.key === z.key)!;
+                                const v = e.target.value;
+                                if (v === '') delete x.copies;
+                                else x.copies = v === 'all' ? 'all' : Number(v);
+                              })
+                            }>
+                            <option value="">Viewed player</option>
+                            <option value="all">Every player</option>
+                            {Array.from({ length: content.players.max }, (_, n) => (
+                              <option key={n} value={n}>
+                                Seat {n + 1}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label={`Area ${ai + 1} ${zoneName} show as`}
+                            value={entry.as ?? ''}
+                            disabled={disabled}
+                            style={{ width: 'auto' }}
+                            onChange={(e) =>
+                              editAreas((as) => {
+                                const x = as[ai].zones.find((y) => y.key === z.key)!;
+                                if (e.target.value) x.as = 'zones';
+                                else delete x.as;
+                              })
+                            }>
+                            <option value="">Show by player</option>
+                            <option value="zones">Show as zones</option>
+                          </select>
+                        </>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button disabled={disabled || areas.length >= 12} onClick={() => editAreas((as) => void as.push({ name: `Area ${as.length + 1}`, zones: [] }))}>
+          + Add area
         </button>
 
         <h3>Each player's hand</h3>
