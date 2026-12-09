@@ -20,5 +20,5 @@ Full view moves through cards with sideways drags, flicks and taps, but switchin
 ## Impact
 
 - client/src/deck/CardInfo.tsx: one gesture path for every zone (drop the `vertical` axis), vertical swipe recognition with the Details scroll rule, the swipe-down follow and spring back, key handling.
-- client/src/deck/deck.css: full view takes vertical gestures itself (`touch-action: none`) except on scrollable Details text; the `.vertical` rules go.
+- client/src/deck/deck.css: full view takes every touch gesture itself (`touch-action: none`), long Details scroll by drag; the `.vertical` rules go.
 - Tests: unit tests for the swipe decision; e2e for swipe up, swipe down, a column stepping sideways, and long details scrolling.
