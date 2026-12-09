@@ -520,6 +520,118 @@ test('full view: drag to jog through cards, flick for momentum, a touch stops it
   await ctx.close();
 });
 
+/** A slow vertical drag (about 0.4 px/ms): a swipe up or down without a flick. */
+async function slowDragY(p: Page, from: { x: number; y: number }, dy: number, before?: () => Promise<void>) {
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  const n = Math.ceil(Math.abs(dy) / 8);
+  for (let i = 1; i <= n; i++) {
+    await p.mouse.move(from.x, from.y + (dy * i) / n);
+    await p.waitForTimeout(20);
+  }
+  if (before) await before();
+  await p.waitForTimeout(150);
+  await p.mouse.up();
+}
+
+test('full-view-swipes: swipe up switches Card and Details, swipe down closes, a short one springs back; keys; long details scroll first', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Swipe table', { deck: 'builtin-standard-52' });
+  await deal(alex, 5, { justMe: true });
+  await expect(hand(alex)).toHaveCount(5);
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  const open = async () => {
+    const c = await center(alex, hand(alex).nth(1));
+    await alex.mouse.move(c.x, c.y);
+    await alex.mouse.down();
+    await alex.waitForTimeout(700);
+    await alex.mouse.up();
+    await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  };
+  await open();
+  const box = (await fv.boundingBox())!;
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const pressed = (name: string) => fv.getByRole('button', { name, exact: true });
+  // swipe up: Details; again: Card
+  await slowDragY(alex, mid, -100);
+  await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
+  await expect(fv.getByTestId('card-info')).toBeVisible();
+  await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.8 }, -100);
+  await expect(pressed('Card')).toHaveAttribute('aria-pressed', 'true');
+  await expect(fv.getByTestId('card-full')).toBeVisible();
+  // a swipe up does not step or select
+  await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
+  // a short swipe down follows the finger, then springs back
+  await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.3 }, 30, async () => {
+    expect(await fv.locator('.dk-fv-card').evaluate((e) => (e as HTMLElement).style.transform)).toMatch(
+      /translateY\(\d/,
+    );
+  });
+  await expect(fv).toBeVisible();
+  await expect
+    .poll(() => fv.locator('.dk-fv-card').evaluate((e) => (e as HTMLElement).style.transform))
+    .toBe('');
+  // a full swipe down closes
+  await slowDragY(alex, { x: mid.x, y: box.y + box.height * 0.3 }, 120);
+  await expect(fv).toHaveCount(0);
+
+  // keys: right steps, up switches the mode, down closes
+  await open();
+  await alex.keyboard.press('ArrowRight');
+  await expect(fv.locator('.dk-fv-count')).toHaveText('3 of 5');
+  await alex.keyboard.press('ArrowUp');
+  await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
+  await alex.keyboard.press('ArrowDown');
+  await expect(fv).toHaveCount(0);
+
+  // long details scroll before a swipe takes over (a short screen makes them overflow)
+  await alex.setViewportSize({ width: 360, height: 340 });
+  await open();
+  const text = fv.getByTestId('card-info');
+  await expect(text).toHaveClass(/scrolls/);
+  const tb = (await text.boundingBox())!;
+  const tmid = { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 };
+  const top = () => text.evaluate((e) => e.scrollTop);
+  // at the top, dragging up scrolls the text down and stays in Details
+  await slowDragY(alex, { x: tmid.x, y: tb.y + tb.height - 4 }, -40);
+  expect(await top()).toBeGreaterThan(10);
+  await expect(pressed('Details')).toHaveAttribute('aria-pressed', 'true');
+  // dragging down part way scrolls back toward the top and stays open
+  await slowDragY(alex, { x: tmid.x, y: tb.y + 4 }, 16);
+  await expect(fv).toBeVisible();
+  // back at the top, a swipe down closes
+  await text.evaluate((e) => (e.scrollTop = 0));
+  await slowDragY(alex, { x: tmid.x, y: tb.y + 4 }, 80);
+  await expect(fv).toHaveCount(0);
+  await ctx.close();
+});
+
+test('full-view-swipes on a phone: a touch swipe up shows Details and a touch swipe down closes', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  await createTable(alex, 'Touch swipes', { deck: 'builtin-standard-52' });
+  await deal(alex, 5, { justMe: true });
+  await expect(hand(alex)).toHaveCount(5);
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  const c = await center(alex, hand(alex).nth(1));
+  await touchPath(alex, [c], { holdMs: 750 });
+  await expect(fv).toBeVisible();
+  const box = (await fv.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await touchPath(alex, line({ x, y: box.y + box.height * 0.7 }, { x, y: box.y + box.height * 0.4 }, 12));
+  await expect(fv.getByRole('button', { name: 'Details', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await fv.getByRole('button', { name: 'Card', exact: true }).click();
+  await touchPath(alex, line({ x, y: box.y + box.height * 0.3 }, { x, y: box.y + box.height * 0.6 }, 12));
+  await expect(fv).toHaveCount(0);
+  await ctx.close();
+});
+
 test('full view selects: Select button and a middle tap toggle; navigation leaves the selection; Details mode; the table selection carries over', async ({
   browser,
 }) => {
@@ -657,27 +769,16 @@ test('columns rest on the last card scrubbed and follow full view, like rows', a
   await alex.waitForTimeout(700);
   await alex.mouse.up();
   await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
-  // a column moves up and down: tapping the sides does nothing, the bottom third steps forward, the top third back
+  // full-view-swipes: a column moves sideways like every zone: the right third steps forward, the left third back
   const box = (await fv.boundingBox())!;
   await alex.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
-  await alex.waitForTimeout(200);
-  await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
-  await alex.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8);
   await expect(fv.locator('.dk-fv-count')).toHaveText('3 of 5');
-  await alex.mouse.click(box.x + box.width / 2, box.y + box.height * 0.25);
+  await alex.mouse.click(box.x + box.width * 0.15, box.y + box.height / 2);
   await expect(fv.locator('.dk-fv-count')).toHaveText('2 of 5');
-  // a slow drag up moves through the column's later cards (sideways does nothing)
-  const startY = box.y + box.height * 0.6;
-  await alex.mouse.move(box.x + box.width / 2, startY);
-  await alex.mouse.down();
-  for (let k = 1; k <= 10; k++) {
-    await alex.mouse.move(box.x + box.width / 2, startY - k * 8);
-    await alex.waitForTimeout(20);
-  }
-  await alex.waitForTimeout(150);
-  await alex.mouse.up();
+  // a slow drag left moves through the column's later cards
+  await slowDrag(alex, { x: box.x + box.width * 0.75, y: box.y + box.height / 2 }, -80);
   await expect(fv.locator('.dk-fv-count')).toHaveText('4 of 5');
-  await expect(fv.getByRole('button', { name: 'Next card' })).toHaveText('˅');
+  await expect(fv.getByRole('button', { name: 'Next card' })).toHaveText('›');
   const shown = (await fv.locator('.dk-fv-caption').textContent())!;
   await fv.getByRole('button', { name: 'Close full view' }).click();
   await expect(col.locator('.dk-cslot.focus [data-h]')).toHaveAttribute('aria-label', shown);

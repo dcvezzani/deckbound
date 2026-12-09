@@ -5,7 +5,15 @@ import { CardFace, findDef } from '../components/Card';
 import { MetaList } from '../pages/DeckEditor';
 import { seatName, selHas, useDeck } from './store';
 import { canSelect, focusCard, toggleCard } from './gestures';
-import { jogIndex, momentumSteps, readFullViewMode, saveFullViewMode, stepIndex } from './handling';
+import {
+  detailsScrolls,
+  jogIndex,
+  momentumSteps,
+  readFullViewMode,
+  saveFullViewMode,
+  stepIndex,
+  verticalSwipe,
+} from './handling';
 
 export interface CardInfoModel {
   card: CardView;
@@ -64,16 +72,22 @@ const vibrate = () => {
   }
 };
 
-/** One press in full view: a tap, a jog (dragging sideways) or a press that only stops momentum. */
+/**
+ * One press in full view: a tap, a jog (dragging sideways), a swipe up or down, a drag that scrolls long details, or
+ * a press that only stops momentum.
+ */
 interface FvPress {
   x0: number;
   y0: number;
   start: number;
-  jog: boolean;
+  /** Locked once it moves past TAP_SLOP: sideways jogs, up or down swipes (or scrolls long details). */
+  axis: 'jog' | 'swipe' | 'scroll' | null;
   stepped: boolean;
   /** It stopped momentum: never a tap, never a step. */
   consumed: boolean;
-  samples: { x: number; t: number }[];
+  /** The details' scroll position when the press began. */
+  st0: number;
+  samples: { x: number; y: number; t: number }[];
 }
 
 /**
@@ -127,11 +141,14 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     const { cards: cs, i: at } = live.current;
     if (at >= 0) show(stepIndex(at, cs.length, dir));
   };
+  // full-view-swipes: up switches Card and Details, down closes
+  const flip = () => setMode(mode === 'card' ? 'details' : 'card');
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step(1);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step(-1);
+      if (e.key === 'Escape' || e.key === 'ArrowDown') onClose();
+      else if (e.key === 'ArrowRight') step(1);
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowUp') flip();
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -146,9 +163,17 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const toggle = () => {
     if (zoneId) toggleCard(zoneId, live.current.cards[live.current.i]?.h ?? cur);
   };
-  // a column moves through its cards up and down, the way it scrubs on the table
-  const vertical = m?.zone.layout === 'column';
-  // a column's details scroll when they overflow (and then a drag on them scrolls instead of jogging)
+  // full-view-swipes: the card or details follow a swipe down and fade, and spring back when it falls short
+  const body = () => dialog.current?.querySelector<HTMLElement>('.dk-fv-card, .dk-fv-details') ?? null;
+  const follow = (dy: number | null) => {
+    const el = body();
+    if (!el) return;
+    el.style.transition = dy === null ? 'transform 150ms ease-out, opacity 150ms ease-out' : 'none';
+    el.style.transform = dy ? `translateY(${dy}px)` : '';
+    el.style.opacity = dy ? String(Math.max(0.3, 1 - dy / 400)) : '';
+  };
+  const dialog = useRef<HTMLDivElement>(null);
+  // long details scroll by dragging (full view keeps every touch gesture to itself)
   const details = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
@@ -167,16 +192,12 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const title = m.def ? m.def.name : 'Face-down card';
   return (
     <div
-      className={`dk-fullview${vertical ? ' vertical' : ''}`}
+      ref={dialog}
+      className="dk-fullview"
       role="dialog"
       aria-label="Card full view"
       onPointerDown={(e) => {
         const stopped = stopMomentum();
-        // a column's details that need scrolling scroll; everything else jogs
-        if (!stopped && vertical && (e.target as Element).closest('.dk-fv-details.scrolls')) {
-          press.current = null;
-          return;
-        }
         // presses at the screen's left and right edges belong to the browser (its back gesture)
         if (!stopped && (e.clientX <= EDGE || e.clientX >= window.innerWidth - EDGE)) {
           press.current = null;
@@ -186,24 +207,34 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
           x0: e.clientX,
           y0: e.clientY,
           start: live.current.i,
-          jog: false,
+          axis: null,
           stepped: false,
           consumed: stopped,
-          samples: [{ x: vertical ? e.clientY : e.clientX, t: e.timeStamp }],
+          st0: details.current?.scrollTop ?? 0,
+          samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
         };
       }}
       onPointerMove={(e) => {
         const p = press.current;
         if (!p || p.consumed) return;
-        // along the zone's own axis: sideways for rows, up and down for a column
-        const along = vertical ? e.clientY - p.y0 : e.clientX - p.x0;
-        const across = vertical ? e.clientX - p.x0 : e.clientY - p.y0;
-        if (!p.jog && Math.abs(along) > TAP_SLOP && Math.abs(along) > Math.abs(across)) p.jog = true;
-        p.samples.push({ x: vertical ? e.clientY : e.clientX, t: e.timeStamp });
+        const dx = e.clientX - p.x0;
+        const dy = e.clientY - p.y0;
+        // full-view-swipes: the first clear movement picks the gesture; sideways jogs in every zone
+        if (!p.axis && Math.max(Math.abs(dx), Math.abs(dy)) > TAP_SLOP) {
+          if (Math.abs(dx) >= Math.abs(dy)) p.axis = 'jog';
+          else {
+            const onText = !!(e.target as Element).closest('.dk-fv-details');
+            p.axis = onText && detailsScrolls(dy > 0 ? 'down' : 'up', details.current) ? 'scroll' : 'swipe';
+          }
+        }
+        p.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
         while (p.samples.length > 2 && e.timeStamp - p.samples[0].t > 100) p.samples.shift();
-        if (p.jog && show(jogIndex(p.start, along, live.current.cards.length))) p.stepped = true;
+        if (p.axis === 'jog' && show(jogIndex(p.start, dx, live.current.cards.length))) p.stepped = true;
+        else if (p.axis === 'scroll' && details.current) details.current.scrollTop = p.st0 - dy;
+        else if (p.axis === 'swipe') follow(dy > 0 ? dy : null);
       }}
       onPointerCancel={() => {
+        if (press.current?.axis === 'swipe') follow(null);
         press.current = null;
       }}
       onPointerUp={(e) => {
@@ -212,24 +243,30 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         if (!p || p.consumed) return;
         const dx = e.clientX - p.x0;
         const dy = e.clientY - p.y0;
-        const along = vertical ? dy : dx;
-        if (p.jog) {
-          // release speed over the last ~100 ms
-          const s0 = p.samples[0];
-          const dt = e.timeStamp - s0.t;
-          const v = dt > 0 ? ((vertical ? e.clientY : e.clientX) - s0.x) / dt : 0;
-          const dir: 1 | -1 = (Math.abs(v) > 0 ? v : along) < 0 ? 1 : -1;
-          if (!p.stepped && Math.abs(along) > 50) step(dir);
+        // release speed over the last ~100 ms
+        const s0 = p.samples[0];
+        const dt = e.timeStamp - s0.t;
+        if (p.axis === 'jog') {
+          const v = dt > 0 ? (e.clientX - s0.x) / dt : 0;
+          const dir: 1 | -1 = (Math.abs(v) > 0 ? v : dx) < 0 ? 1 : -1;
+          if (!p.stepped && Math.abs(dx) > 50) step(dir);
           const delays = momentumSteps(v);
           if (delays.length) startMomentum(dir, delays);
           return;
         }
-        // a tap: the left or right third steps (the top or bottom third for a column), in Card mode only
-        // (Details has text to tap and scroll)
+        if (p.axis === 'swipe') {
+          const swipe = verticalSwipe(dy, dt > 0 ? (e.clientY - s0.y) / dt : 0);
+          if (swipe === 'down') return onClose();
+          follow(null);
+          if (swipe === 'up') flip();
+          return;
+        }
+        if (p.axis) return;
+        // a tap: the left or right third steps, in Card mode only (Details has text to tap and scroll)
         if (Math.abs(dx) > TAP_SLOP || Math.abs(dy) > TAP_SLOP || mode !== 'card') return;
         if ((e.target as Element).closest('button, a, input, select, textarea')) return;
-        const pos = vertical ? e.clientY : e.clientX;
-        const size = vertical ? window.innerHeight : window.innerWidth;
+        const pos = e.clientX;
+        const size = window.innerWidth;
         if (pos < size / 3) step(-1);
         else if (pos > (size * 2) / 3) step(1);
         else toggle(); // full-view-select: the middle third selects or deselects
@@ -310,7 +347,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
       )}
       <div className="dk-fv-nav">
         <button aria-label="Previous card" disabled={i <= 0} onClick={() => step(-1)}>
-          {vertical ? '˄' : '‹'}
+          ‹
         </button>
         {zoneId && canSelect(zoneId) && (
           <button className="dk-fv-select" aria-pressed={selected} onClick={toggle}>
@@ -318,7 +355,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
           </button>
         )}
         <button aria-label="Next card" disabled={i >= cards.length - 1} onClick={() => step(1)}>
-          {vertical ? '˅' : '›'}
+          ›
         </button>
       </div>
       {selCount > 0 && (

@@ -1154,14 +1154,9 @@ body.dk-dragging {
   color: var(--dk-ink, #eef5ef);
   padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
     calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-  touch-action: pan-y;
-}
-/* a column moves up and down: the browser keeps no vertical gesture, except to scroll long details */
-.dk-fullview.vertical {
+  /* full-view-swipes: every gesture is full view's own (swipes, jogs, and dragging long details to scroll them) */
   touch-action: none;
-}
-.dk-fullview.vertical .dk-fv-details.scrolls {
-  touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 .dk-fv-top {
   display: flex;

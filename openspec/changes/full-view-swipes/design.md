@@ -12,9 +12,9 @@
 
 - **One axis.** Drop `vertical` from the gesture code: jogging, momentum and taps always use x. The `.vertical` class and its CSS go.
 - **Axis lock.** On the first move past `TAP_SLOP`, the press locks to `jog` (|dx| ≥ |dy|) or `swipe` (vertical). A locked press never changes axis.
-- **Swipe decision** (a pure helper `verticalSwipe(dy, vy, scroll)` in handling.ts, unit tested): up when dy ≤ −60 or the release speed ≤ −0.5 px/ms with dy ≤ −20; down likewise with the signs flipped; otherwise none. `scroll` is `{ top: boolean; bottom: boolean } | null` for scrollable Details under the finger: down needs `top`, up needs `bottom`.
-- **Details text that scrolls.** A press that starts on `.dk-fv-details.scrolls` records its `scrollTop` at the start; if the text is not at the needed edge when the press began, the press is left to the browser (native scrolling, `touch-action: pan-y` on that element only) and does nothing in full view. At the edge, our handler takes it.
-- **Touch action.** `.dk-fullview` gets `touch-action: none` so Safari never claims a vertical swipe (no pointercancel, no pull-down); `.dk-fv-details.scrolls` keeps `pan-y`.
+- **Swipe decision** (pure helpers in handling.ts, unit tested): `verticalSwipe(dy, vy)` gives up when dy ≤ −60, or the release speed ≤ −0.5 px/ms with dy ≤ −20; down likewise with the signs flipped; otherwise nothing. `detailsScrolls(dir, el)` says whether long details still have room to scroll for a finger moving that way.
+- **Details text that scrolls.** When a vertical press on the details locks, it scrolls them (full view sets `scrollTop` from the drag) if `detailsScrolls` says there is room that way; otherwise it is a swipe. So a swipe down closes only from the top and a swipe up returns to Card only from the bottom. The mouse wheel still scrolls natively.
+- **Touch action.** `.dk-fullview` gets `touch-action: none` (and `overscroll-behavior: contain`) so Safari never claims a vertical swipe (no pointercancel, no pull-down); the details scroll through the drag above instead of the browser.
 - **Follow and spring.** While a down swipe is locked, the card (or details) container gets `translateY(dy)` with opacity `1 − dy/400` (no transform for up swipes). On release without closing, a 150 ms transition returns it. Closing runs `onClose` straight away (no exit animation needed).
 - **Swipe up** toggles `mode` with `setMode`, so the choice is remembered as with the buttons.
 - **Keys.** ← / → step; ↑ toggles the mode; ↓ and Escape close.
@@ -23,5 +23,5 @@
 ## Risks / Trade-offs
 
 - Players used to vertical stepping in columns must relearn it → the change is consistent with every other zone and noted in the proposal.
-- `touch-action: none` on the dialog means no native vertical scroll except on `.scrolls` details → the only scrolling content is the details text.
+- `touch-action: none` on the dialog means long details scroll by drag without native momentum → the text is short enough that a plain drag is fine.
 - A diagonal drag locks to whichever axis was stronger at 10 px; a slightly sloppy sideways swipe still steps.

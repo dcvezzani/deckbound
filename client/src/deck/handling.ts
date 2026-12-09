@@ -231,3 +231,26 @@ export function landingFace(o: {
   const up = o.fromHand && !o.toHand ? true : o.faceUp;
   return up !== o.turned ? 'up' : 'down';
 }
+
+/** full-view-swipes: how far (px) an up or down swipe must travel, or a shorter one this fast (px/ms). */
+export const SWIPE_PX = 60;
+const SWIPE_FLICK = 0.5;
+const SWIPE_MIN = 20;
+/**
+ * full-view-swipes: what a vertical swipe in full view does once released: 'up' (switch Card and Details), 'down'
+ * (close) or nothing. dy is the travel (negative = up), vy the release speed in px/ms.
+ */
+export function verticalSwipe(dy: number, vy: number): 'up' | 'down' | null {
+  if (dy <= -SWIPE_PX || (vy <= -SWIPE_FLICK && dy <= -SWIPE_MIN)) return 'up';
+  if (dy >= SWIPE_PX || (vy >= SWIPE_FLICK && dy >= SWIPE_MIN)) return 'down';
+  return null;
+}
+/** full-view-swipes: long details scroll first; a vertical press swipes only from the edge it moves away from. */
+export function detailsScrolls(
+  dir: 'up' | 'down',
+  el: { scrollTop: number; scrollHeight: number; clientHeight: number } | null,
+): boolean {
+  if (!el || el.scrollHeight <= el.clientHeight + 1) return false;
+  // a finger moving down scrolls the text back toward its top; moving up, toward its bottom
+  return dir === 'down' ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+}
