@@ -1569,3 +1569,60 @@ body.dk-dragging {
     }
   }
 }
+
+/* hands-dock: the viewed player's hand and one's own side by side; the focused one takes most of the width */
+.dk-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  gap: 8px;
+  transition: grid-template-columns 150ms ease-out;
+}
+.dk-panes.mine {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+}
+.dk-panes.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dk-pane {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 2px 4px 0;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.dk-pane.focus {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.dk-pane.narrow {
+  --card-w: 48px;
+  cursor: pointer;
+}
+.dk-pane.hot {
+  border-color: var(--gold);
+  background: rgba(242, 193, 78, 0.15);
+}
+.dk-pcap {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  margin-bottom: 2px;
+}
+.dk-pcap span {
+  opacity: 0.75;
+}
+.dk-dock.split > .dk-zh b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-panes {
+    transition: none;
+  }
+}

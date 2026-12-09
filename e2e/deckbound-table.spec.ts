@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { newPlayer, createTable, joinTable, PHONE } from './helpers';
+import { newPlayer, createTable, joinTable, PHONE, closeAll } from './helpers';
 import { line, settle, touchPath } from './table-helpers';
 
 const hand = (p: Page) => p.getByTestId('row-hand').locator('[data-h]');
@@ -2665,6 +2665,73 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   expect(tb.x + tb.width).toBeLessThanOrEqual(lb.x + lb.width + 1);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await ctx.close();
+});
+
+test('hands-dock: viewing a side docks that hand on the left beside mine; focus moves in place; drops between panes; Back; a spectator', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim', PHONE);
+  await createTable(dave, 'Dock table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Dock table');
+  await deal(dave, 4);
+  await expect(hand(dave)).toHaveCount(4);
+  await dave.getByTestId('seat-Sam').click();
+  const dock = dave.getByRole('region', { name: 'Hands' });
+  const theirs = dock.getByRole('region', { name: "Sam's hand" });
+  const mine = dock.getByRole('region', { name: 'Your hand' });
+  const width = async (l: typeof mine) => (await l.boundingBox())!.width;
+  const x = async (l: typeof mine) => (await l.boundingBox())!.x;
+  // Sam's hand is in the dock, focused and on the left; none on the board
+  await expect(dock.getByText('Viewing Sam')).toBeVisible();
+  await expect(dave.locator('.dk-board').getByRole('region', { name: "Sam's hand" })).toHaveCount(0);
+  await expect(theirs.locator('[data-h]')).toHaveCount(4);
+  await expect(theirs).toHaveClass(/focus/);
+  await expect(mine).toHaveClass(/narrow/);
+  expect(await x(theirs)).toBeLessThan(await x(mine));
+  await expect.poll(async () => (await width(theirs)) > 1.8 * (await width(mine))).toBe(true);
+  // a tap on my narrow pane widens it in place; Sam's stays on the left; tapping a narrow card does not select it
+  await mine.locator('.dk-pcap').click();
+  await expect(mine).toHaveClass(/focus/);
+  await expect.poll(async () => (await width(mine)) > 1.8 * (await width(theirs))).toBe(true);
+  expect(await x(theirs)).toBeLessThan(await x(mine));
+  const tc = (await theirs.locator('.dk-row').boundingBox())!;
+  await dave.mouse.click(tc.x + 12, tc.y + tc.height / 2);
+  await expect(theirs).toHaveClass(/focus/);
+  await expect(dave.getByTestId('selection-count')).toHaveCount(0);
+  // drag a card from my narrow pane onto Sam's: it goes to the end of his hand
+  await drag(dave, mine.locator('[data-h]').first(), await center(dave, theirs));
+  await expect(theirs.locator('[data-h]')).toHaveCount(5);
+  await expect(mine.locator('[data-h]')).toHaveCount(3);
+  await expect(sam.getByTestId('seat-Sam')).toContainText('5');
+  // hold a card over my narrow pane: it widens, then the lens opens
+  await drag(dave, theirs.locator('[data-h]').first(), await center(dave, mine), 1300, async () => {
+    await expect(mine).toHaveClass(/focus/);
+    await expect(dave.getByLabel(/Choose where in/)).toBeVisible();
+  });
+  await expect(mine.locator('[data-h]')).toHaveCount(4);
+  // Show and Hide are in the dock
+  await dock.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(sam.getByText('Dave is viewing your hand')).toBeVisible();
+  await dock.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(sam.getByText('Dave is viewing your hand')).toHaveCount(0);
+  // Back returns to one full-width hand
+  await dock.getByRole('button', { name: 'Back to your view' }).click();
+  await expect(dave.getByRole('region', { name: 'Hands' })).toHaveCount(0);
+  await expect(dave.getByRole('region', { name: 'Your hand' })).toBeVisible();
+  // a spectator sees only the viewed player's hand, full width
+  await joinTable(kim, 'Dock table', { spectate: true });
+  const kd = kim.getByRole('region', { name: 'Hands' });
+  await expect(kd.getByRole('region')).toHaveCount(1);
+  await expect(
+    kd
+      .getByRole('region', { name: /'s hand$/ })
+      .locator('[data-h]')
+      .first(),
+  ).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(kim.getByRole('region', { name: 'Your hand' })).toHaveCount(0);
+  await closeAll(c1, c2, c3);
 });
 
 test('reactions: the hand header button sends one; others see a bubble from the chip (or at the top) and a room-chat line', async ({

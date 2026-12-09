@@ -349,6 +349,8 @@ export function installGestures(hooks: GestureHooks): () => void {
     }
     clearTimeout(p.timer);
     if (p.mode === 'pending') {
+      // hands-dock: a tap in the narrow hand pane only widens it (the pane's own click does that)
+      if (narrowPane(p.zone)) return;
       if (!cancel) tapCard(p.h, p.zone, hooks, { h: p.h, t: performance.now(), x: e.clientX, y: e.clientY });
       return;
     }
@@ -827,6 +829,11 @@ function openTarget(key: string) {
   } else if (k === 'area') {
     vibrate();
     useDeck.setState({ area: id, map: null, lens: null, drag: { ...d, hover: null } });
+  } else if (k === 'zone' && v && narrowPane(id)) {
+    // hands-dock: holding over the narrow hand pane widens it first; holding on, the lens opens as anywhere
+    vibrate();
+    useDeck.setState({ handFocus: id });
+    holdTimer = window.setTimeout(() => openTarget(key), HOLD_MS);
   } else if (k === 'zone' && v) {
     const z = zoneById(v, id);
     // no-lens-for-empty-zone: a lens is for choosing a spot among the zone's cards; with none (besides the ones
@@ -864,6 +871,10 @@ function openTarget(key: string) {
     }
   } else if (k === 'seat') vibrate();
 }
+
+/** hands-dock: the hand pane squeezed narrow beside the focused one. */
+export const narrowPane = (zoneId: string) =>
+  !!document.querySelector(`.dk-pane.narrow[data-z="${CSS.escape(zoneId)}"]`);
 
 const splitKey = (key: string): [string, string] => {
   const i = key.indexOf(':');

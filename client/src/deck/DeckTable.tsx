@@ -254,7 +254,6 @@ export function DeckTable({ view }: { view: TableView }) {
       )}
 
       <div className="dk-board dk-px" ref={boardRef}>
-        {seenHand && <OtherHand view={view} hand={seenHand} />}
         <div className="dk-zones">
           {zoneRuns(items).map((run, r) => {
             const editOf = (slot: string): SlotEdit | null =>
@@ -341,11 +340,10 @@ export function DeckTable({ view }: { view: TableView }) {
         )}
       </div>
 
-      {myHand && !view.me.spectator ? (
-        <HandDock view={view} hand={myHand} viewing={viewingOther ? seen : null} />
-      ) : (
-        view.me.spectator && <div className="dk-banner dk-px">You are watching. Hands stay hidden.</div>
-      )}
+      {view.me.spectator && <div className="dk-banner dk-px">You are watching. Hands stay hidden.</div>}
+      {(myHand && !view.me.spectator) || seenHand ? (
+        <HandDock view={view} hand={view.me.spectator ? undefined : myHand} other={seenHand} />
+      ) : null}
 
       {/* the selection toolbar takes the bottom tabs' place at the same height, so nothing moves */}
       {selected.length > 0 ? (
@@ -521,34 +519,6 @@ function Banners({
         </div>
       ))}
     </div>
-  );
-}
-
-function OtherHand({ view, hand }: { view: TableView; hand: ZoneView }) {
-  const hot = useDeck((s) => s.drag?.hover === `zone:${hand.id}`);
-  const viewing = view.views.some((v) => v.player === view.me.playerId && v.zone === hand.id);
-  return (
-    <section
-      className={`dk-zone k-hand other${hot ? ' hot' : ''}`}
-      data-z={hand.id}
-      data-t={`zone:${hand.id}`}
-      aria-label={`${seatName(view, hand.seatId)}'s hand`}
-    >
-      <div className="dk-zh">
-        <b>{seatName(view, hand.seatId)}'s hand</b>
-        <span>{hand.cards.length}</span>
-        <Watchers view={view} zone={hand.id} />
-        {!view.me.spectator && (
-          <button
-            className="dk-mini"
-            onClick={() => act(viewing ? { type: 'unview', zone: hand.id } : { type: 'view', zone: hand.id })}
-          >
-            {viewing ? 'Hide' : 'Show'}
-          </button>
-        )}
-      </div>
-      <CardRowView view={view} zone={hand} />
-    </section>
   );
 }
 
@@ -1067,15 +1037,32 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
  * table's default) and stays a drop target; carrying a card over the bar opens it, and cards arriving open it for a
  * moment.
  */
-function HandDock({ view, hand, viewing }: { view: TableView; hand: ZoneView; viewing: string | null }) {
+function HandDock({
+  view,
+  hand,
+  other,
+}: {
+  view: TableView;
+  /** The player's own hand (none for a spectator). */
+  hand?: ZoneView;
+  /** hands-dock: the hand of the player whose side is being viewed, docked beside one's own. */
+  other?: ZoneView;
+}) {
   const ref = useRef<HTMLElement>(null);
   const { choice, manual, flash, hold, load } = useHand();
   useEffect(() => load(view.id), [load, view.id]);
-  const hot = useDeck((s) => s.drag?.hover === `zone:${hand.id}`);
-  const carried = useDeck((s) => !!s.drag && (s.drag.hover === `zone:${hand.id}` || s.lens === hand.id));
+  const ids = [hand?.id, other?.id].filter(Boolean) as string[];
+  const hover = useDeck((s) => s.drag?.hover ?? null);
+  const lens = useDeck((s) => s.lens);
+  const carried = useDeck((s) => !!s.drag) && ids.some((id) => hover === `zone:${id}` || lens === id);
   const hv = effectiveHandView(choice, view.settings.handView);
-  const count = hand.cards.length;
+  const count = hand?.cards.length ?? 0;
   const collapsed = handCollapsed({ view: hv, count, manual, temp: carried || flash || hold });
+  // hands-dock: the viewed hand starts with most of the width; a tap or a held card widens the other in place
+  const handFocus = useDeck((s) => s.handFocus);
+  const viewedSeat = other?.seatId ?? null;
+  useEffect(() => useDeck.setState({ handFocus: null }), [viewedSeat]);
+  const focused = handFocus && ids.includes(handFocus) ? handFocus : (other?.id ?? hand?.id);
   // cards arriving while it is folded open it for a moment (not my own drops: carrying them opened it already)
   const prev = useRef(count);
   useEffect(() => {
@@ -1102,36 +1089,99 @@ function HandDock({ view, hand, viewing }: { view: TableView; hand: ZoneView; vi
     document.addEventListener('pointerdown', down, true);
     return () => document.removeEventListener('pointerdown', down, true);
   }, []);
+  const chev = (
+    <button
+      className="dk-chev"
+      aria-label={collapsed ? 'Open your hand' : 'Collapse your hand'}
+      aria-expanded={!collapsed}
+      onClick={() =>
+        useHand.setState({ manual: collapsed ? 'open' : 'collapsed', flash: false, hold: false })
+      }
+    >
+      {collapsed ? '\u25B4' : '\u25BE'}
+    </button>
+  );
+  if (!other && hand) {
+    // one's own side: one full-width hand, as before
+    const hot = hover === `zone:${hand.id}`;
+    return (
+      <section
+        ref={ref}
+        className={`dk-dock dk-px${hot ? ' hot' : ''}${collapsed ? ' collapsed' : ''}`}
+        data-z={hand.id}
+        data-t={`zone:${hand.id}`}
+        aria-label="Your hand"
+      >
+        <div className="dk-zh">
+          <b>Your hand</b>
+          <span>{count}</span>
+          <Watchers view={view} zone={hand.id} />
+          <ReactButton tableId={view.id} />
+          {chev}
+        </div>
+        {!collapsed && <CardRowView view={view} zone={hand} />}
+      </section>
+    );
+  }
+  if (!other) return null;
+  const name = seatName(view, other.seatId);
+  const shown = view.views.some((v) => v.player === view.me.playerId && v.zone === other.id);
+  const pane = (z: ZoneView, label: string, caption: string) => {
+    const narrow = !!hand && z.id !== focused;
+    return (
+      <section
+        key={z.id}
+        className={`dk-pane${narrow ? ' narrow' : hand ? ' focus' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+        data-z={z.id}
+        data-t={`zone:${z.id}`}
+        aria-label={label}
+        onClick={() => narrow && useDeck.setState({ handFocus: z.id })}
+      >
+        <div className="dk-pcap">
+          <b>{caption}</b>
+          <span>{z.cards.length}</span>
+          <Watchers view={view} zone={z.id} />
+        </div>
+        <CardRowView view={view} zone={z} />
+      </section>
+    );
+  };
   return (
     <section
       ref={ref}
-      className={`dk-dock dk-px${hot ? ' hot' : ''}${collapsed ? ' collapsed' : ''}`}
-      data-z={hand.id}
-      data-t={`zone:${hand.id}`}
-      aria-label="Your hand"
+      className={`dk-dock dk-px split${collapsed ? ' collapsed' : ''}${collapsed && hand && hover === `zone:${hand.id}` ? ' hot' : ''}`}
+      // folded, the bar takes drops into one's own hand, as before
+      {...(collapsed && hand ? { 'data-z': hand.id, 'data-t': `zone:${hand.id}` } : {})}
+      aria-label="Hands"
     >
       <div className="dk-zh">
-        <b>{viewing ? `Your hand (viewing ${seatName(view, viewing)})` : 'Your hand'}</b>
-        <span>{count}</span>
-        <Watchers view={view} zone={hand.id} />
-        {viewing && (
-          <button className="dk-mini" onClick={() => useDeck.setState({ viewSeat: null })}>
-            Back to your view
+        <b>Viewing {name}</b>
+        {!view.me.spectator && (
+          <button
+            className="dk-mini"
+            onClick={() => act(shown ? { type: 'unview', zone: other.id } : { type: 'view', zone: other.id })}
+          >
+            {shown ? 'Hide' : 'Show'}
           </button>
         )}
-        <ReactButton tableId={view.id} />
-        <button
-          className="dk-chev"
-          aria-label={collapsed ? 'Open your hand' : 'Collapse your hand'}
-          aria-expanded={!collapsed}
-          onClick={() =>
-            useHand.setState({ manual: collapsed ? 'open' : 'collapsed', flash: false, hold: false })
-          }
-        >
-          {collapsed ? '\u25B4' : '\u25BE'}
-        </button>
+        {hand && (
+          <button
+            className="dk-mini dk-back"
+            aria-label="Back to your view"
+            onClick={() => useDeck.setState({ viewSeat: null })}
+          >
+            Back
+          </button>
+        )}
+        {hand && <ReactButton tableId={view.id} />}
+        {chev}
       </div>
-      {!collapsed && <CardRowView view={view} zone={hand} />}
+      {!collapsed && (
+        <div className={`dk-panes${hand ? (focused === hand.id ? ' mine' : ' theirs') : ' solo'}`}>
+          {pane(other, `${name}'s hand`, name)}
+          {hand && pane(hand, 'Your hand', 'You')}
+        </div>
+      )}
     </section>
   );
 }
