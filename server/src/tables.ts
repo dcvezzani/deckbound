@@ -22,6 +22,8 @@ import { RecordingRng, ReplayRng, randomId } from './util.js';
 /** setTimeout cannot wait longer than 2^31-1 ms; long waits go in chunks of this size. */
 export const MAX_TIMER_MS = 24 * 86_400_000;
 const SNAPSHOT_EVERY = 50;
+/** point-out: at most one point a second per player. */
+const POINT_GAP_MS = 1000;
 
 interface RecordedCtx {
   now: number;
@@ -45,6 +47,7 @@ export class TableSession {
   roomMuted: Set<string>;
   closed = false;
   private viewers = new Map<string, Viewer>();
+  private lastPoint = new Map<string, number>();
   /** player-views: playerId -> seat id they are looking at (memory only). */
   private looking = new Map<string, string>();
   private marked = new Set<string>();
@@ -394,6 +397,36 @@ export class TableSession {
         x: msg.x,
         y: msg.y,
         end: msg.end,
+      });
+    }
+  }
+
+  /** point-out: a seated player shows everyone some cards or a zone; at most once a second; never stored. */
+  point(pid: string, msg: { cards?: string[]; zone?: string }, now = Date.now()) {
+    const from = this.viewers.get(pid);
+    if (!from || !this.isSeated(pid)) throw new ActionError('NOT_SEATED', 'Only seated players can point');
+    if (!msg.cards?.length && !msg.zone) throw new ActionError('BAD_ACTION', 'Nothing to point at');
+    if (now - (this.lastPoint.get(pid) ?? 0) < POINT_GAP_MS) throw new ActionError('SLOW_DOWN', 'Slow down');
+    const zone = msg.zone && this.state.zones[msg.zone] ? msg.zone : undefined;
+    const insts = (msg.cards ?? []).map((h) => from.resolve(h)).filter((i): i is string => !!i && !!this.state.cards[i]);
+    if (!insts.length && !zone) throw new ActionError('STALE', 'That card has moved');
+    this.lastPoint.set(pid, now);
+    const seat = this.state.seats.find((s) => s.playerId === pid);
+    const myHand = seat ? Object.values(this.state.zones).find((z) => z.kind === 'hand' && z.seatId === seat.id) : undefined;
+    const inHand = new Set(myHand?.cards ?? []);
+    const fromHand = insts.some((i) => inHand.has(i));
+    for (const [other, v] of this.viewers) {
+      const handles = insts.map((i) => v.handleOf(i)).filter((h): h is string => !!h);
+      // one's own hand: the others learn where the cards are (backs pulse where that side shows, else the chip)
+      const hand = fromHand && other !== pid ? myHand!.id : undefined;
+      this.app.hub.send(other, {
+        t: 'table.point',
+        tableId: this.id,
+        playerId: pid,
+        color: seat?.color ?? '#888888',
+        handles,
+        ...(zone ? { zone } : {}),
+        ...(hand ? { hand } : {}),
       });
     }
   }

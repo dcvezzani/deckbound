@@ -2935,3 +2935,70 @@ test('move animations: another player’s play flies in from their chip with the
   expect(await flying(dave, '[data-testid="row-Table"] [data-h]')).toBe(0);
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('point out: a selected card pulses for everyone with my name; Point out on a pile and a zone header; a card in another area pulses its tab; my hand card pulses for whoever views my side and my chip for the rest', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim');
+  await createTable(dave, 'Point table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Point table');
+  await joinTable(kim, 'Point table');
+  await deal(dave, 5);
+  await expect(hand(dave)).toHaveCount(5);
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Table' })));
+  await expect(sam.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
+  await dave.waitForTimeout(1200);
+
+  // a card on the Table
+  await dave.getByTestId('row-Table').locator('[data-h]').first().click();
+  await dave.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Point' }).click();
+  await expect(dave.getByTestId('selection-count')).toHaveCount(0);
+  await expect(sam.getByTestId('row-Table').locator('[data-h][data-point]')).toHaveCount(1);
+  await expect(sam.getByTestId('point-tag')).toHaveText('Dave');
+  await expect(kim.getByTestId('row-Table').locator('[data-h][data-point]')).toHaveCount(1);
+  await dave.waitForTimeout(1100);
+
+  // a pile, from its sheet; a zone, from its header's menu
+  await dave.getByTestId('pile-Standard 52').click();
+  await dave.getByRole('button', { name: 'Point out' }).click();
+  await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', /Standard 52/);
+  await dave.waitForTimeout(1100);
+  await dave.getByRole('region', { name: 'Table' }).locator('.dk-zh b').click();
+  await dave.getByRole('menuitem', { name: 'Point out' }).click();
+  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', 'Table');
+  await dave.waitForTimeout(1100);
+
+  // the third card of my hand: Sam views my side and sees its back pulse; Kim sees my chip pulse
+  await sam.getByTestId('seat-Dave').click();
+  const backs = sam.getByTestId('row-other-hand').locator('[data-h]');
+  await expect(backs).toHaveCount(4);
+  await hand(dave).nth(2).click();
+  await dave.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Point' }).click();
+  await expect(backs.nth(2)).toHaveAttribute('data-point', '');
+  await expect(sam.getByTestId('row-other-hand').locator('[data-point]')).toHaveCount(1);
+  await expect(kim.getByTestId('seat-Dave')).toHaveAttribute('data-point', '');
+  await expect(kim.getByText('Dave points at a card in their hand')).toBeVisible();
+  await dave.waitForTimeout(1100);
+
+  // a card in another area: Kim, on Main, sees the Public tab pulse with a note
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Public');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zn').fill('Pool');
+  await dave.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dave.getByTestId('zone-added')).toContainText('Added');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Pool' })));
+  await expect(dave.getByTestId('row-Pool').locator('[data-h]')).toHaveCount(1);
+  await dave.getByTestId('row-Pool').locator('[data-h]').first().click();
+  await dave.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Point' }).click();
+  await expect(kim.locator('[data-area][data-point]')).toHaveText('Public');
+  await expect(kim.getByText('Dave points at a card in Public')).toBeVisible();
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
+});

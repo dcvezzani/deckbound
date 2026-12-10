@@ -4,6 +4,7 @@ import { turnedFit } from '../table/rotation';
 import { ReactButton, ReactionBubbles } from './Reactions';
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useLayoutEffect,
@@ -44,6 +45,7 @@ import {
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useTableAnims } from './anims';
+import { sendPoint, usePointPulses, ZoneMenu } from './points';
 import { moverOf } from '../lib/mover';
 import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
@@ -102,6 +104,7 @@ export function DeckTable({ view }: { view: TableView }) {
   useEffect(() => () => resetDeckUI(), []);
   // shuffle-animation: the server's animation events (shuffles for now)
   useTableAnims(view);
+  usePointPulses(view);
   // gestures read the latest view from the store, so they are installed once
   useEffect(
     () =>
@@ -377,6 +380,17 @@ export function DeckTable({ view }: { view: TableView }) {
           )}
           {selected.length === 1 && (
             <button onClick={() => st.setSheet({ kind: 'cardInfo', h: selected[0].h })}>Info</button>
+          )}
+          {/* point-out: show everyone these cards */}
+          {!view.me.spectator && (
+            <button
+              onClick={() => {
+                sendPoint({ cards: selected.map((c) => c.h) });
+                st.clearSel();
+              }}
+            >
+              Point
+            </button>
           )}
           <button
             aria-pressed={st.paint}
@@ -892,6 +906,10 @@ function ZoneBox({
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
   const picked = useDeck((s) => !!edit && s.zoneSel.includes(edit.slot));
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
+  // point-out: tapping the header outside Edit mode opens a small menu (piles have their action sheet)
+  const [menu, setMenu] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  const menuable = !edit && zone.layout !== 'pile' && !view.me.spectator;
   let body: ReactNode;
   if (zone.layout === 'pile') {
     const top = zone.cards[0];
@@ -937,12 +955,19 @@ function ZoneBox({
                 if (!(e.target as Element).closest('button')) toggleZonePick(edit.slot);
               },
             }
-          : {})}
+          : menuable
+            ? {
+                onClick: (e) => {
+                  if (!(e.target as Element).closest('button, input')) setMenu((m) => !m);
+                },
+              }
+            : {})}
       >
         <b>{short ? zone.name : title}</b>
         {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
         {edit && <EditControls zone={zone} edit={edit} />}
+        {menu && menuable && <ZoneMenu zone={zone.id} onClose={closeMenu} />}
       </div>
       {body}
     </section>
@@ -1711,6 +1736,14 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
       )}
       {!ro && (
         <div className="actions">
+          <button
+            onClick={() => {
+              sendPoint({ zone: z.id });
+              onClose();
+            }}
+          >
+            Point out
+          </button>
           {hidden && (
             <button
               onClick={async () => {

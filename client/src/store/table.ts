@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Action, AnimView, ServerMessage, TablePatch, TableView } from '@vct/shared';
 import { getSocket, useApp } from './app';
+import { showPoint } from '../lib/points';
 
 interface Pending {
   seq: number;
@@ -180,6 +181,11 @@ export const useTable = create<TableState>((set, get) => ({
         set({ server, view: st.view ? { ...st.view, viewers: m.viewers } : st.view });
         break;
       }
+      case 'table.point':
+        // point-out: live only, outside the version sequence
+        if (m.tableId === st.tableId)
+          showPoint({ playerId: m.playerId, color: m.color, handles: m.handles, zone: m.zone, hand: m.hand });
+        break;
       case 'table.notice':
         if (m.tableId === st.tableId) useApp.getState().toast(m.text);
         break;

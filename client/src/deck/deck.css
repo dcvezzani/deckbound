@@ -1654,3 +1654,56 @@ body.dk-dragging {
     box-shadow: 0 0 0 0 transparent;
   }
 }
+/* point-out: a ring in the pointer's color, pulsing three times */
+[data-point] {
+  animation: dk-point 0.9s ease-in-out 3;
+  box-shadow: 0 0 0 3px var(--pt);
+}
+@keyframes dk-point {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--pt),
+      0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--pt),
+      0 0 14px 6px var(--pt);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-point] {
+    animation: none;
+  }
+}
+/* point-out: the zone header's small menu */
+.dk-zh {
+  position: relative;
+}
+.dk-zmenu {
+  position: absolute;
+  top: 100%;
+  left: 6px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #123d2d;
+  border: 1px solid var(--dk-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.dk-zmenu > button {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dk-ink);
+  font-weight: 600;
+}
+.dk-zmenu > button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}

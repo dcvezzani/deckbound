@@ -230,6 +230,12 @@ export class Hub {
         app.tables.get(msg.tableId)?.drag(me.id, msg);
         return;
       }
+      case 'table.point': {
+        const s = app.tables.get(msg.tableId);
+        if (!s) throw new ActionError('NO_TABLE', 'That table no longer exists');
+        s.point(me.id, msg);
+        return ok();
+      }
       case 'table.view': {
         app.tables.get(msg.tableId)?.view(me.id, msg.seat);
         return;

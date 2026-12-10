@@ -287,6 +287,14 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     y: z.number(),
     end: z.boolean().optional(),
   }),
+  /** point-out: show everyone some cards (up to 52) or a zone; never stored. */
+  z.object({
+    t: z.literal('table.point'),
+    rid,
+    tableId,
+    cards: z.array(z.string().max(64)).min(1).max(52).optional(),
+    zone: z.string().max(64).optional(),
+  }),
   /** player-views: which seat's table I'm looking at (null = my own); live presence only. */
   z.object({ t: z.literal('table.view'), tableId, seat: z.string().max(64).nullable() }),
   z.object({ t: z.literal('table.kick'), rid, tableId, playerId: z.string().max(64) }),
@@ -343,6 +351,7 @@ export type ServerMessage =
   | { t: 'table.patch'; tableId: string; patch: TablePatch }
   | { t: 'table.ack'; tableId: string; seq: number; ok: boolean; code?: string; error?: string; notice?: string }
   | { t: 'table.drag'; tableId: string; playerId: string; color: string; handles: string[]; x: number; y: number; end?: boolean }
+  | { t: 'table.point'; tableId: string; playerId: string; color: string; handles: string[]; zone?: string; hand?: string }
   | { t: 'table.viewers'; tableId: string; viewers: ViewerPresence[] }
   | { t: 'table.notice'; tableId: string; text: string }
   | { t: 'table.left'; tableId: string; reason: 'left' | 'kicked' | 'closed' | 'expired' }
