@@ -979,7 +979,7 @@ async function endDrag(drop: boolean) {
     action = { type: 'move', cards: d.hs, to: id, index, ...faceFor(z) };
   } else if (k === 'zone') {
     const z = zoneById(v, id);
-    if (!z || z.layout === 'counters') return;
+    if (!z || z.layout === 'counters' || z.layout === 'text') return;
     if (z.layout === 'free') {
       const box = document
         .querySelector<HTMLElement>(`[data-z="${CSS.escape(id)}"] .dk-free`)

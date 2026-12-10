@@ -15,7 +15,9 @@ export type DeckSheet =
   | { kind: 'renameArea' }
   | { kind: 'cardInfo'; h: string }
   | { kind: 'deal'; zone: string }
-  | { kind: 'zonesMove' };
+  | { kind: 'zonesMove' }
+  /** text-zones: write a text zone's text */
+  | { kind: 'text'; zone: string };
 
 export interface DragInfo {
   hs: string[];

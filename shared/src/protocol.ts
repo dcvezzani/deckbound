@@ -68,6 +68,8 @@ export interface ZoneView {
   face: 'default' | 'up' | 'down';
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
+  /** text-zones: what a text zone says (public). */
+  text?: string;
   cards: CardView[];
 }
 

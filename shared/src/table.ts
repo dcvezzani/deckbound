@@ -6,14 +6,16 @@ export const MAX_SEATS = 12;
 export const UNDO_WINDOW_MS = 10_000;
 
 export type TableMode = 'realtime' | 'turn';
-export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters';
+export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters' | 'text';
 export type ZoneWidth = 'fit' | 'half' | 'full';
-const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters'] as const;
+const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters', 'text'] as const;
+/** text-zones: the longest text a text zone holds. */
+export const ZONE_TEXT_MAX = 500;
 const WIDTHS = ['fit', 'half', 'full'] as const;
 
 /** Width a zone takes in the board's flow when the host has not chosen one (zone-arrangement). */
 export function defaultZoneWidth(layout: ZoneLayout): ZoneWidth {
-  return layout === 'pile' || layout === 'column' ? 'fit' : 'full'; // counters: full
+  return layout === 'pile' || layout === 'column' ? 'fit' : 'full'; // counters, text: full
 }
 /** shared: one zone for everyone; hand: a seat's private hand; player: one copy per seat of a per-player zone. */
 export type ZoneKind = 'shared' | 'hand' | 'player';
@@ -75,6 +77,8 @@ export interface Zone {
   drop?: 'inplace' | 'lens';
   /** zone-arrival-face: every card placed here turns this way (missing = Default). */
   face?: 'up' | 'down';
+  /** text-zones: what a text zone says (plain text, line breaks kept). */
+  text?: string;
 }
 
 export interface Seat {
@@ -382,6 +386,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('counterSet'), counter: id, value: z.number().int(), label: z.string().max(40).optional() }),
   z.object({ type: z.literal('counterRemove'), counter: id }),
   z.object({ type: z.literal('setNotes'), notes: z.string().max(5000) }),
+  /** text-zones: change what a text zone says (any seated player). */
+  z.object({ type: z.literal('zoneText'), zone: id, text: z.string().max(ZONE_TEXT_MAX + 100) }),
   // --- turns
   z.object({ type: z.literal('setMode'), mode: z.enum(['realtime', 'turn']), active: id.optional() }),
   z.object({ type: z.literal('endTurn') }),

@@ -144,6 +144,7 @@ export class Viewer {
       drop: z.drop ?? 'default',
       face: z.face ?? 'default',
       ...(z.group ? { group: z.group } : {}),
+      ...(z.layout === 'text' ? { text: z.text ?? '' } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
     };
   }

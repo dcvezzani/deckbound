@@ -297,7 +297,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
       f(c.areas, c);
     });
   const inNoArea = (key: string) => !!content.areas && !content.areas.some((a) => a.zones.some((x) => x.key === key));
-  const homeChoices = content.zones.filter((z) => !z.perSeat);
+  const homeChoices = content.zones.filter((z) => !z.perSeat && z.layout !== 'text' && z.layout !== 'counters');
   const disabled = archived || !setup.mine;
   const unshareable = setup.slots.filter((x) => x.defaultDeckId && !x.defaultDeckShareable);
   const shareUrl = setup.shareToken ? `${location.origin}/s/${setup.shareToken}` : '';
@@ -524,13 +524,25 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                     // settings the new layout does not offer go
                     if (zz.layout !== 'column') delete zz.overlap;
                     if (zz.layout !== 'column' && zz.layout !== 'spread') delete zz.drop;
+                    // text-zones: a text zone is dealt no cards; only it has text
+                    if (zz.layout === 'text') {
+                      zz.down = 0;
+                      zz.up = 0;
+                      delete zz.face;
+                      delete zz.slot;
+                    } else delete zz.text;
                   })
                 }>
                 <option value="pile">Pile</option>
                 <option value="spread">Spread</option>
                 <option value="column">Column</option>
                 <option value="free">Free</option>
+                {z.layout === 'counters' && <option value="counters">Counters</option>}
+                <option value="text">Text</option>
               </select>
+              {z.layout === 'text' && (
+                <textarea aria-label={`Zone ${i + 1} text`} rows={2} maxLength={500} placeholder="Starting text" value={z.text ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value.trim() ? (c.zones[i].text = e.target.value) : delete c.zones[i].text))} />
+              )}
               <select aria-label={`Zone ${i + 1} width`} value={z.width ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].width = e.target.value as 'fit') : delete c.zones[i].width))}>
                 <option value="">Auto width</option>
                 <option value="fit">Fit</option>
@@ -538,13 +550,19 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <option value="full">Full</option>
               </select>
               {/* zone-arrival-face: every card placed in the zone turns this way (Default: played from a hand face up, others keep their face) */}
+              {z.layout !== 'text' && (
               <select aria-label={`Zone ${i + 1} face on arrival`} value={z.face ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].face = e.target.value as 'up' | 'down') : delete c.zones[i].face))}>
                 <option value="">Arrive: default</option>
                 <option value="up">Arrive face up</option>
                 <option value="down">Arrive face down</option>
               </select>
+              )}
+              {z.layout !== 'text' && (
+                <>
               <CountText caption="Face down" label={`Zone ${i + 1} face down`} value={z.down} onChange={(v) => update((c) => void (c.zones[i].down = v))} />
               <CountText caption="Face up" label={`Zone ${i + 1} face up`} value={z.up} onChange={(v) => update((c) => void (c.zones[i].up = v))} />
+                </>
+              )}
               <label className="row small-text" style={{ margin: 0 }}>
                 <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.newRow} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].newRow = e.target.checked || undefined))} />
                 New row
@@ -584,7 +602,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   <option value="lens">Drop with lens</option>
                 </select>
               )}
-              {content.slots.length > 1 && (
+              {content.slots.length > 1 && z.layout !== 'text' && (
                 <select aria-label={`Zone ${i + 1} deck`} value={z.slot ?? content.slots[0].id} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].slot = e.target.value))}>
                   {content.slots.map((s) => (
                     <option key={s.id} value={s.id}>

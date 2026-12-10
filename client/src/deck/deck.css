@@ -1707,3 +1707,38 @@ body.dk-dragging {
 .dk-zmenu > button:hover {
   background: rgba(255, 255, 255, 0.1);
 }
+/* text-zones: the text, large and centred, shrunk to fit; about two card heights (compact: one) */
+.dk-text {
+  height: calc(var(--card-w) * 1.4 * 2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dk-zone.compact .dk-text {
+  height: calc(var(--card-w) * 1.4);
+}
+.dk-text > p {
+  margin: 0;
+  max-width: 100%;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.dk-text > p.hint {
+  font-size: 14px !important;
+  font-weight: 500;
+  color: var(--dk-mute);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-move-glow {
+    animation: none;
+    outline: 3px solid var(--glow);
+  }
+}

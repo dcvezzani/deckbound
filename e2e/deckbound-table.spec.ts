@@ -3002,3 +3002,64 @@ test('point out: a selected card pulses for everyone with my name; Point out on 
   await expect(kim.getByText('Dave points at a card in Public')).toBeVisible();
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
+
+test('text zones: write a reminder that everyone sees, with a glow and a log line; cards do not land on it; one per player, edited by another player', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Text table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Text table');
+  const addText = async (name: string, perPlayer = false) => {
+    await dave.getByRole('button', { name: '+ Add zone' }).click();
+    await dave.locator('#dk-zn').fill(name);
+    await dave.locator('#dk-zl').selectOption('text');
+    if (perPlayer) await dave.getByLabel(/One\s+per player/).check();
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toContainText('Added');
+    await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  };
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await addText('Conditions');
+  await addText('Status', true);
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  // empty: a tap opens the editor
+  await expect(dave.getByTestId('text-Conditions')).toHaveText('Hold to write…');
+  await dave.getByTestId('text-Conditions').click();
+  await dave.getByLabel('Text of Conditions').fill('Dark Arts active');
+  await expect(dave.getByTestId('text-count')).toHaveText('16/500');
+  await dave.getByRole('button', { name: 'Save' }).click();
+  await expect(sam.getByTestId('text-Conditions')).toHaveText('Dark Arts active');
+  await expect(sam.locator('[data-z][data-glow="move"]')).toHaveAttribute('aria-label', 'Conditions');
+  await expect(sam.getByTestId('text-tag')).toHaveText('Dave');
+  await sam.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect(
+    sam.getByRole('region', { name: 'log panel' }).getByText('Dave changed Conditions: Dark Arts active'),
+  ).toBeVisible();
+  await sam.getByRole('button', { name: 'Close panel' }).click();
+
+  // a card dropped on it goes back
+  await deal(dave, 2, { justMe: true });
+  await expect(hand(dave)).toHaveCount(2);
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByTestId('text-Conditions')));
+  await dave.waitForTimeout(400);
+  await expect(hand(dave)).toHaveCount(2);
+
+  // one per player: Sam, viewing Dave's side, holds Dave's Status and writes on it
+  await sam.getByTestId('seat-Dave').click();
+  await expect(sam.getByTestId('text-Status')).toHaveText('Hold to write…');
+  const at = await center(sam, sam.getByTestId('text-Status'));
+  await sam.mouse.move(at.x, at.y);
+  await sam.mouse.down();
+  await expect(sam.getByLabel(/Text of .*Status/)).toBeVisible();
+  await sam.mouse.up();
+  await sam.getByLabel(/Text of .*Status/).fill('Stunned');
+  await sam.getByRole('button', { name: 'Save' }).click();
+  await expect(dave.getByTestId('text-Status')).toHaveText('Stunned');
+  await expect(dave.getByTestId('text-tag')).toHaveText('Sam');
+  // Sam's own copy is unchanged
+  await sam.getByTestId('seat-Sam').click();
+  await expect(sam.getByTestId('text-Status')).toHaveText('Hold to write…');
+  await Promise.all([c1.close(), c2.close()]);
+});

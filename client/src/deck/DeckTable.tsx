@@ -46,6 +46,7 @@ import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './ha
 import { FullView } from './CardInfo';
 import { useTableAnims } from './anims';
 import { sendPoint, usePointPulses, ZoneMenu } from './points';
+import { TextSheet, TextZoneBody } from './TextZone';
 import { moverOf } from '../lib/mover';
 import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
@@ -77,6 +78,7 @@ const LAYOUT_NAMES: Record<ZoneLayout, string> = {
   column: 'Column',
   free: 'Free',
   counters: 'Counters',
+  text: 'Text',
 };
 
 async function act(action: Action) {
@@ -936,13 +938,14 @@ function ZoneBox({
       </div>
     );
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
+  else if (zone.layout === 'text') body = <TextZoneBody view={view} zone={zone} />;
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
       className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}${picked ? ' zpicked' : ''}`}
       style={{ ['--n' as string]: Math.max(2, zone.cards.length) } as CSSProperties}
       data-z={zone.id}
-      {...(zone.layout === 'counters' ? {} : { 'data-t': `zone:${zone.id}` })}
+      {...(zone.layout === 'counters' || zone.layout === 'text' ? {} : { 'data-t': `zone:${zone.id}` })}
       aria-label={title}
     >
       <div
@@ -964,7 +967,7 @@ function ZoneBox({
             : {})}
       >
         <b>{short ? zone.name : title}</b>
-        {zone.layout !== 'counters' && <span>{zone.cards.length}</span>}
+        {zone.layout !== 'counters' && zone.layout !== 'text' && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
         {edit && <EditControls zone={zone} edit={edit} />}
         {menu && menuable && <ZoneMenu zone={zone.id} onClose={closeMenu} />}
@@ -1555,7 +1558,7 @@ function AreaMap({ view, seat }: { view: TableView; seat: string | null }) {
               {areaZones(view, a.id, seat).map((z) => (
                 <span key={z.id} className="dk-mz">
                   {z.kind === 'player' ? zoneTitle(view, z, false) : z.name}
-                  {z.layout === 'counters' ? '' : ` · ${z.cards.length}`}
+                  {z.layout === 'counters' || z.layout === 'text' ? '' : ` · ${z.cards.length}`}
                 </span>
               ))}
             </div>
@@ -1613,6 +1616,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <RenameAreaSheet view={view} areaId={areaId} onClose={close} />;
     case 'zonesMove':
       return <ZonesMoveSheet view={view} areaId={areaId} onClose={close} />;
+    case 'text':
+      return <TextSheet view={view} zoneId={sheet.zone} onClose={close} />;
   }
 }
 
@@ -2212,7 +2217,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             ...(compact ? { compact: true } : {}),
             ...(overlap && layout === 'column' ? { overlap: true } : {}),
             ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
-            ...(face !== 'default' && layout !== 'counters' ? { face } : {}),
+            ...(face !== 'default' && layout !== 'counters' && layout !== 'text' ? { face } : {}),
             ...(perPlayer
               ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
               : {}),
@@ -2255,7 +2260,9 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
-        {layout !== 'counters' && <FaceChoice id="dk-zf" value={face} onChange={setFace} />}
+        {layout !== 'counters' && layout !== 'text' && (
+          <FaceChoice id="dk-zf" value={face} onChange={setFace} />
+        )}
         <p className="small-text" role="status" data-testid="zone-added">
           {added}
         </p>
@@ -2408,7 +2415,7 @@ function ZoneEditSheet({
               compact,
               overlap: overlap && layout === 'column',
               drop: drop !== 'default' && offersDrop(layout) ? drop : null,
-              face: face !== 'default' && layout !== 'counters' ? face : null,
+              face: face !== 'default' && layout !== 'counters' && layout !== 'text' ? face : null,
             })) &&
             (!hasShowAs ||
               switching ||
@@ -2449,7 +2456,9 @@ function ZoneEditSheet({
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
-        {layout !== 'counters' && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
+        {layout !== 'counters' && layout !== 'text' && (
+          <FaceChoice id="dk-ef" value={face} onChange={setFace} />
+        )}
         {z.kind !== 'hand' && (
           <label className="row small-text" style={{ marginTop: 8 }}>
             <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One

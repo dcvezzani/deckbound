@@ -4,6 +4,7 @@ import {
   rotNorm,
   UNDO_WINDOW_MS,
   UNDOABLE,
+  ZONE_TEXT_MAX,
   type AnyAction,
   type Area,
   type CardInst,
@@ -418,6 +419,12 @@ function privateDescs(
   return out;
 }
 
+/** Counter and text zones hold no cards. */
+function noCards(to: Zone) {
+  if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
+  if (to.layout === 'text') fail('NOT_A_CARD_ZONE', 'Cards cannot go in a text zone');
+}
+
 function zoneLabel(s: TableState, zone: Zone): string {
   if (zone.kind === 'player') {
     const owner = zoneOwner(s, zone);
@@ -630,6 +637,7 @@ const ALWAYS_ALLOWED = new Set([
   'counterSet',
   'counterRemove',
   'setNotes',
+  'zoneText',
   'undo',
 ]);
 
@@ -717,7 +725,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     to: Zone,
     opts: { index?: number; face?: 'up' | 'down'; faces?: Record<string, 'up' | 'down'>; pos?: { x: number; y: number } },
   ) => {
-    if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
+    noCards(to);
     const from = detach(s, ids, loc);
     for (const id of ids) {
       const c = s.cards[id];
@@ -1105,7 +1113,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     }
     case 'gather': {
       const to = getZone(s, action.to);
-      if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
+      noCards(to);
       const zones =
         action.zones === 'all' ? s.zoneOrder.filter((z) => z !== to.id) : action.zones.filter((z) => z !== to.id);
       // gather-by-deck: with `deck`, only that deck's cards are gathered, turned and un-revealed
@@ -1200,7 +1208,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       for (const z of copiesOf(s, target)) {
       if (action.name) z.name = action.name;
       if (action.layout === 'counters' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a counter zone`);
+      if (action.layout === 'text' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a text zone`);
       if (action.layout) {
+        // text-zones: a zone that stops being text forgets its text
+        if (action.layout !== 'text') delete z.text;
         z.layout = action.layout;
         z.pos = {};
       }
@@ -1278,6 +1289,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         const mine = seatOfPlayer(s, actor)?.id ?? s.seats[0].id;
         const copies: Zone[] = s.seats.map((seat) => ({ ...structuredClone(z), id: perPlayerZoneId(group, seat.id), kind: 'player' as const, seatId: seat.id, group, cards: [], pos: {} }));
         const home = copies.find((c) => c.seatId === mine)!;
+        // text-zones: the actor's copy keeps the text; the others start empty
+        for (const c of copies) if (c !== home) delete c.text;
         home.cards = z.cards;
         home.pos = z.pos;
         delete s.zones[z.id];
@@ -1302,6 +1315,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         const first = all[0];
         const shared: Zone = { ...structuredClone(first), id: group, kind: 'shared', seatId: null, cards: [], pos: {} };
         delete shared.group;
+        // text-zones: the shared zone takes the actor's copy's text
+        const own = all.find((c) => c.seatId === seatOfPlayer(s, actor)?.id) ?? first;
+        if (own.text) shared.text = own.text;
+        else delete shared.text;
         for (const c of all) {
           shared.cards.push(...c.cards);
           Object.assign(shared.pos, c.pos);
@@ -1523,6 +1540,19 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'setNotes':
       s.notes = action.notes;
       break;
+    case 'zoneText': {
+      // text-zones: any seated player, any text zone, whatever the turn rule
+      const z = getZone(s, action.zone);
+      if (z.layout !== 'text') fail('NOT_TEXT_ZONE', `${z.name} is not a text zone`);
+      const text = action.text.trim().slice(0, ZONE_TEXT_MAX);
+      if ((z.text ?? '') === text) break;
+      if (text) z.text = text;
+      else delete z.text;
+      const name = zoneLabel(s, z);
+      const short = text.replace(/\s+/g, ' ');
+      log(s, now, actor, text ? `${who} changed ${name}: ${short.length > 80 ? `${short.slice(0, 79)}…` : short}` : `${who} cleared ${name}`);
+      break;
+    }
     // ----------------------------------------------------------------- turns
     case 'setMode': {
       if (s.mode === action.mode && !action.active) break;
@@ -1708,6 +1738,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
         const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        if (pz.text && pz.layout === 'text') for (const c of copiesOf(s, z)) c.text = pz.text;
         zoneOf[pz.key] = z.group ?? z.id;
       }
       const target = (t: PlanTarget): Zone => {

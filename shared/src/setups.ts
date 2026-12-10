@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { TableState, Zone, ZoneLayout, ZoneWidth } from './table.js';
+import { ZONE_TEXT_MAX } from './table.js';
 import { boardSlots } from './visibility.js';
 
 /**
@@ -34,7 +35,9 @@ export const SetupZoneSchema = z.object({
   key,
   /** For per-seat zones, `{name}` is replaced by the player's name. */
   name: label,
-  layout: z.enum(['pile', 'spread', 'column', 'free', 'counters']),
+  layout: z.enum(['pile', 'spread', 'column', 'free', 'counters', 'text']),
+  /** text-zones: a text zone's starting text (every copy of a per-seat zone). */
+  text: z.string().max(ZONE_TEXT_MAX).optional(),
   width: z.enum(['fit', 'half', 'full']).optional(),
   newRow: z.boolean().optional(),
   compact: z.boolean().optional(),
@@ -106,6 +109,8 @@ export interface PlanZone {
   drop?: 'inplace' | 'lens';
   face?: 'up' | 'down';
   color?: string;
+  /** text-zones: a text zone's starting text. */
+  text?: string;
   /** One copy per seat (per-player zone); deals target `{ zone, seat }`. */
   perPlayer?: boolean;
 }
@@ -171,6 +176,12 @@ export function checkSetup(c: SetupContent): string | null {
     const z = h ? zones.get(h) : undefined;
     if (!z) return `Deck slot "${s.label}" needs a home zone`;
     if (z.perSeat) return `Deck slot "${s.label}" cannot live in a per-seat zone`;
+    if (z.layout === 'text' || z.layout === 'counters') return `Deck slot "${s.label}" needs a zone that holds cards`;
+  }
+  // text-zones: text zones hold no cards; only text zones hold text
+  for (const z of c.zones) {
+    if (z.layout === 'text' && (z.down !== 0 || z.up !== 0)) return `Text zone "${z.name}" cannot be dealt cards`;
+    if (z.text && z.layout !== 'text') return `Only text zones have text ("${z.name}")`;
   }
   for (const z of c.zones) if (z.slot && !slots.has(z.slot)) return `Zone "${z.name}" uses a missing deck slot`;
   if (c.hands?.slot && !slots.has(c.hands.slot)) return 'Hands use a missing deck slot';
@@ -212,7 +223,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.face ? { face: z.face } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -376,6 +387,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.overlap ? { overlap: true } : {}),
       ...(z.drop ? { drop: z.drop } : {}),
       ...(z.face ? { face: z.face } : {}),
+      ...(z.layout === 'text' && sample.text ? { text: sample.text } : {}),
       color: z.color,
       ...(z.kind === 'player' ? { perSeat: true } : {}),
       ...(slot && slot !== firstSlot ? { slot } : {}),
