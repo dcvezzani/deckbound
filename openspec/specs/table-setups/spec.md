@@ -239,3 +239,17 @@ The setup editor SHALL show the setup's areas in order and let its owner add, re
 #### Scenario: A zone in no area
 - **WHEN** the owner unticks a zone in every area
 - **THEN** the editor flags it as in no area, and applying puts it in the first area
+
+### Requirement: Setups carry the turn rule
+Save table as setup SHALL record the turn rule when it is Strict, the setup editor SHALL offer it, and applying a setup SHALL set the table's turn rule (Relaxed when the setup has none).
+
+#### Scenario: A strict setup
+- **WHEN** the host saves a Strict table as a setup and applies it to another table
+- **THEN** that table's turn rule is Strict
+
+### Requirement: Setups carry text zones
+A setup SHALL record text zones with their layout and starting text (per seat included), the setup editor SHALL offer the Text layout with a text field, and applying a setup SHALL create the text zones with their text.
+
+#### Scenario: Save and apply a reminder
+- **WHEN** the host saves a table whose Conditions text zone says "Round 1" and applies the setup to a new table
+- **THEN** the new table has a Conditions text zone saying "Round 1"

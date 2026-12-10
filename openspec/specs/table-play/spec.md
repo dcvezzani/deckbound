@@ -350,3 +350,76 @@ The Log panel SHALL mark each card move that does not come from the player's own
 #### Scenario: Other actions
 - **WHEN** a player rotates a card or takes a card from another player's hand
 - **THEN** the entry carries no tag
+
+### Requirement: Who played a card
+Each card SHALL remember the seat of the player who last moved it into its current zone. Cards in zones other than hands and stacked piles SHALL show a small badge with that player's initials in their seat color, face up or face down. A player SHALL NOT see the badge on cards they placed themselves. Moving a card within its zone SHALL keep its badge; dealing, applying a setup and shuffling SHALL leave cards with no badge.
+
+#### Scenario: Rebuffs are marked
+- **WHEN** Sam plays a card onto Table and then Kim plays a card onto Table
+- **THEN** Dave sees an "S" badge in Sam's color on Sam's card and a "K" badge in Kim's color on Kim's card
+
+#### Scenario: My own cards are unmarked
+- **WHEN** Dave plays a card onto Table
+- **THEN** Dave sees no badge on it, and Sam sees a "D" badge in Dave's color
+
+#### Scenario: No badges after a deal
+- **WHEN** the host deals cards into a spread zone
+- **THEN** none of those cards show a badge
+
+### Requirement: Watching other players' moves
+When another player moves or deals cards, every player SHALL see each card slide from where it was to where it lands, with the mover's name in their color travelling with it, and the destination zone briefly outlined in that color. A batch SHALL finish within about a second. With reduced motion on, cards SHALL NOT slide; only the outline and name show.
+
+#### Scenario: Sam plays onto Table
+- **WHEN** Sam moves a card from Discard onto Table while Dave watches the same area
+- **THEN** Dave sees the card slide from Discard to Table with "Sam" in Sam's color, and Table's border glows Sam's color
+
+#### Scenario: A deal
+- **WHEN** the host deals 20 cards
+- **THEN** the cards fly out one after another and the deal finishes within about a second
+
+### Requirement: Stand-ins for places off screen
+A card moving to or from a place not on the player's screen SHALL fly from or to a stand-in: another player's hand is that player's chip, and a zone in another area is that area's tab. When no stand-in is visible, only the outline and name SHALL show at the visible end.
+
+#### Scenario: Sam plays from his hand
+- **WHEN** Sam plays a card from his hand onto Table
+- **THEN** Dave sees the card fly from Sam's chip to Table
+
+#### Scenario: A card goes to another area
+- **WHEN** Sam moves a card from Table into a zone in the Public area while Dave views Main
+- **THEN** Dave sees the card fly from Table to the Public tab
+
+### Requirement: One's own moves
+A player's own dragged cards SHALL NOT fly again after the drop. Their moves made without dragging (Move sheet, Draw, Deal, Take) SHALL slide the same way, without a name.
+
+#### Scenario: Draw with the button
+- **WHEN** Dave presses Draw on the draw pile
+- **THEN** the card slides from the pile into his hand, with no name shown
+
+### Requirement: Point out cards
+A seated player with cards selected SHALL be able to point them out with a Point button in the selection bar. Every player who can see those cards SHALL see them pulse for about 3 seconds with a ring in the pointer's seat color and the pointer's name near the first card; face-down cards pulse as backs and their faces stay hidden. The selection SHALL stay as it was. Pointing SHALL NOT be saved or logged and SHALL be limited to once a second per player.
+
+#### Scenario: Dave points at a card on Table
+- **WHEN** Dave selects a card on Table and taps Point
+- **THEN** Sam and Kim see that card pulse with a ring in Dave's color and "Dave" beside it, and the table log is unchanged
+
+#### Scenario: Too fast
+- **WHEN** Dave points twice within a second
+- **THEN** only the first point is shown
+
+### Requirement: Point out a zone
+A seated player SHALL be able to point out a whole zone with Point out in the zone's menu: a pile's action sheet, or for other zones a small menu opened by tapping the zone's header outside Edit mode. Everyone who can see the zone SHALL see its border pulse in the pointer's color with their name.
+
+#### Scenario: Look at Discard
+- **WHEN** Dave opens Discard's action sheet and taps Point out
+- **THEN** Sam sees Discard's border pulse in Dave's color with "Dave"
+
+### Requirement: Pointing at things off screen
+A player who cannot see a pointed card or zone SHALL see the tab of an area that shows it, or the chip of the player whose hand or side holds it, pulse with a short note naming the pointer. Pointing at cards in one's own hand SHALL pulse them, as card backs, only for players viewing that player's side; everyone else SHALL see the pointer's chip pulse.
+
+#### Scenario: A card in another area
+- **WHEN** Dave points at a card in the Public area while Sam views Main
+- **THEN** Sam sees the Public tab pulse and "Dave points at a card in Public"
+
+#### Scenario: A card in my hand
+- **WHEN** Dave points at the third card of his hand while Sam views Dave's side and Kim views her own
+- **THEN** Sam sees the third card back in Dave's hand pulse, and Kim sees Dave's chip pulse
