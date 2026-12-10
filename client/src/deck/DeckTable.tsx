@@ -369,27 +369,6 @@ export function DeckTable({ view }: { view: TableView }) {
             {selected.length} selected
             {selZoneViews.length > 1 ? ` in ${selZoneViews.length} zones` : ''}
           </b>
-          {/* cards still in another player's hand or zone can be taken, not rearranged where they lie */}
-          {!selInOthers && (
-            <>
-              <button
-                onClick={() =>
-                  act({ type: 'flip', cards: selected.map((c) => c.h) }).then(() => st.clearSel())
-                }
-              >
-                Flip
-              </button>
-              <button onClick={() => act({ type: 'rotate', cards: selected.map((c) => c.h), by: 2 })}>
-                Rotate
-              </button>
-              {/* reversing reorders cards within one zone */}
-              {selZoneViews.length === 1 && (
-                <button onClick={() => act({ type: 'reverseCards', cards: selected.map((c) => c.h) })}>
-                  Reverse
-                </button>
-              )}
-            </>
-          )}
           {selected.length === 1 && (
             <button onClick={() => st.setSheet({ kind: 'cardInfo', h: selected[0].h })}>Info</button>
           )}
@@ -404,13 +383,13 @@ export function DeckTable({ view }: { view: TableView }) {
               Point
             </button>
           )}
-          <button
-            aria-pressed={st.paint}
-            title="Scrubbing paints the selection while on; while off it only looks, so you can tap a card"
-            onClick={() => useDeck.setState({ paint: !st.paint })}
-          >
-            Paint {st.paint ? 'on' : 'off'}
-          </button>
+          {/* selection-bar-more: cards still in another player's hand or zone can be taken, not rearranged where
+              they lie, so only Paint is left and it stays on the bar */}
+          {selInOthers ? (
+            <PaintToggle />
+          ) : (
+            <SelMore handles={selected.map((c) => c.h)} oneZone={selZoneViews.length === 1} />
+          )}
           <button onClick={() => st.clearSel()}>Clear</button>
         </div>
       ) : editing && area && st.zoneSel.length > 0 ? (
@@ -1327,6 +1306,85 @@ function Counters({ view, zone }: { view: TableView; zone: ZoneView }) {
         </form>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// selection-bar-more: the selection toolbar's More menu
+// ---------------------------------------------------------------------------
+
+function PaintToggle({ menu = false }: { menu?: boolean }) {
+  const paint = useDeck((s) => s.paint);
+  return (
+    <button
+      {...(menu ? { role: 'menuitemcheckbox', 'aria-checked': paint } : { 'aria-pressed': paint })}
+      title="Scrubbing paints the selection while on; while off it only looks, so you can tap a card"
+      onClick={() => useDeck.setState({ paint: !paint })}
+    >
+      Paint {paint ? 'on' : 'off'}
+    </button>
+  );
+}
+
+function SelMore({ handles, oneZone }: { handles: string[]; oneZone: boolean }) {
+  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setAt(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAt(null);
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [at]);
+  const run = (a: Action) => {
+    void act(a);
+    setAt(null);
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onClick={() => {
+          if (at) return setAt(null);
+          const r = btn.current!.getBoundingClientRect();
+          setAt({ right: Math.max(8, window.innerWidth - r.right), bottom: window.innerHeight - r.top + 6 });
+        }}
+      >
+        More…
+      </button>
+      {at && (
+        <div className="dk-selmore" role="menu" aria-label="More actions" ref={menu} style={at}>
+          <button
+            role="menuitem"
+            onClick={() => {
+              run({ type: 'flip', cards: handles });
+              useDeck.getState().clearSel(); // (as Flip always has)
+            }}
+          >
+            Flip
+          </button>
+          <button role="menuitem" onClick={() => run({ type: 'rotate', cards: handles, by: 2 })}>
+            Rotate
+          </button>
+          {/* reversing reorders cards within one zone */}
+          {oneZone && (
+            <button role="menuitem" onClick={() => run({ type: 'reverseCards', cards: handles })}>
+              Reverse
+            </button>
+          )}
+          <PaintToggle menu />
+        </div>
+      )}
+    </>
   );
 }
 

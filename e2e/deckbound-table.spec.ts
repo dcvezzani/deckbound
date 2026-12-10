@@ -15,6 +15,12 @@ const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
   return { x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 };
 };
 
+/** selection-bar-more: an action from the selection toolbar's More menu. */
+async function more(p: Page, name: string) {
+  await p.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'More…' }).click();
+  await p.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name }).click();
+}
+
 async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string } = {}) {
   await p.getByTestId('pile-Standard 52').click();
   await p.getByRole('button', { name: 'Deal…' }).click();
@@ -859,7 +865,7 @@ test('piles fan out to look through, select, flip and move; Select all moves a w
   const third = fan.nth(1);
   await expect(third).not.toHaveAttribute('aria-label', 'Face-down card');
   await third.click();
-  await alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' }).click();
+  await more(alex, 'Flip');
   // it turns face down in place; the other cards stay face up
   await expect(fan.nth(1)).toHaveAttribute('aria-label', 'Face-down card');
   await expect(fan.nth(0)).not.toHaveAttribute('aria-label', 'Face-down card');
@@ -1017,8 +1023,11 @@ test("multi-zone selection: picks from several zones and another player's hand m
   await table.nth(0).click();
   const count = alex.getByTestId('selection-count');
   await expect(count).toHaveText('3 selected in 2 zones');
-  await expect(alex.getByRole('button', { name: 'Reverse' })).toHaveCount(0);
-  await expect(alex.getByRole('button', { name: 'Flip' })).toBeVisible();
+  await alex.getByRole('button', { name: 'More…' }).click();
+  await expect(alex.getByRole('menuitem', { name: 'Reverse' })).toHaveCount(0);
+  await expect(alex.getByRole('menuitem', { name: 'Flip' })).toBeVisible();
+  await alex.keyboard.press('Escape');
+  await expect(alex.getByRole('menu')).toHaveCount(0);
   const h1 = await label(hand(alex).nth(1));
 
   // dragging an unselected card moves only it and keeps the picks
@@ -1053,8 +1062,11 @@ test("multi-zone selection: picks from several zones and another player's hand m
   await alex.getByTestId('row-other-hand').locator('[data-h]').first().click();
   await table.nth(0).click();
   await expect(count).toHaveText('2 selected in 2 zones');
-  // cards still in Sam's hand cannot be flipped where they lie
-  await expect(alex.getByRole('button', { name: 'Flip' })).toHaveCount(0);
+  // cards still in Sam's hand cannot be flipped where they lie: no More…, Paint on the bar
+  await expect(alex.getByRole('button', { name: 'More…' })).toHaveCount(0);
+  await expect(
+    alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: /^Paint/ }),
+  ).toBeVisible();
   await drag(alex, table.nth(0), await center(alex, alex.getByRole('region', { name: 'Your hand' })));
   await expect(hand(alex)).toHaveCount(5);
   await expect(hand(sam)).toHaveCount(1);
@@ -1849,8 +1861,11 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
 
   // Paint off: a scrub only looks; the card left in focus shows whole and can be tapped
-  await alex.getByRole('button', { name: 'Paint on' }).click();
-  await expect(alex.getByRole('button', { name: 'Paint off' })).toBeVisible();
+  await alex.getByRole('button', { name: 'More…' }).click();
+  await alex.getByRole('menuitemcheckbox', { name: 'Paint on' }).click();
+  // Paint toggles and the menu stays open until a press outside it
+  await expect(alex.getByRole('menuitemcheckbox', { name: 'Paint off' })).toBeVisible();
+  await alex.keyboard.press('Escape');
   const row = (await alex.getByTestId('row-hand').boundingBox())!;
   const y = row.y + row.height - 20;
   await alex.mouse.move(row.x + 60, y);
@@ -2641,8 +2656,9 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   for (const c of await hand(dave).all()) await c.tap();
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
   const sel = dave.getByRole('toolbar', { name: 'Selection' });
-  await sel.getByRole('button', { name: 'Rotate' }).click();
-  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await more(dave, 'Rotate');
+  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await more(dave, 'Rotate');
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
@@ -2671,7 +2687,7 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   await dave.getByRole('button', { name: 'Close full view' }).click();
   // a quarter turn: the loupe shows it sideways, scaled to fit the box an upright card uses
   for (const h of await hand(dave).all()) await h.tap();
-  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await more(dave, 'Rotate');
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '6');
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
@@ -3076,4 +3092,34 @@ test('text zones: write a reminder that everyone sees, with a glow and a log lin
   await sam.getByTestId('seat-Sam').click();
   await expect(sam.getByTestId('text-Status')).toHaveText('Hold to write…');
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('selection bar on a phone: the count, Point, Clear and More… fit on one line; More… holds Flip, Rotate, Reverse and Paint', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Bar table', { deck: 'builtin-standard-52' });
+  await deal(dave, 5, { justMe: true });
+  await expect(hand(dave)).toHaveCount(5);
+  await settle(dave);
+  for (const c of (await hand(dave).all()).slice(0, 3)) await c.tap();
+  await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
+  const bar = dave.getByRole('toolbar', { name: 'Selection' });
+  const width = dave.viewportSize()!.width;
+  for (const name of ['Point', 'Clear', 'More…']) {
+    const b = (await bar.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
+  }
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await bar.getByRole('button', { name: 'More…' }).click();
+  const menu = dave.getByRole('menu', { name: 'More actions' });
+  for (const name of ['Flip', 'Rotate', 'Reverse'])
+    await expect(menu.getByRole('menuitem', { name })).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  // a press outside closes it
+  await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
+  await expect(menu).toHaveCount(0);
+  await ctx.close();
 });
