@@ -4,15 +4,28 @@ import type { DeckSummary } from '@vct/shared';
 import { api, imageUrl } from '../lib/api';
 import { Tabs } from '../components/ui';
 import { useApp } from '../store/app';
+import { MyPrivateCards } from '../components/PrivateCards';
 
 type Tab = 'mine' | 'archived' | 'gallery';
 
-export function DeckTile({ d, onOpen, extra }: { d: DeckSummary; onOpen: () => void; extra?: React.ReactNode }) {
+export function DeckTile({
+  d,
+  onOpen,
+  extra,
+}: {
+  d: DeckSummary;
+  onOpen: () => void;
+  extra?: React.ReactNode;
+}) {
   return (
     <li className="deck-tile" data-testid="deck-row">
       <button className="ghost" style={{ padding: 0 }} aria-label={`Open ${d.name}`} onClick={onOpen}>
         {d.coverImageId ? (
-          <img src={imageUrl(d.coverImageId, true)} alt="" style={{ width: 44, aspectRatio: '2.5/3.5', objectFit: 'cover', borderRadius: 4 }} />
+          <img
+            src={imageUrl(d.coverImageId, true)}
+            alt=""
+            style={{ width: 44, aspectRatio: '2.5/3.5', objectFit: 'cover', borderRadius: 4 }}
+          />
         ) : (
           <div className="card" style={{ ['--card-w' as any]: '44px' }}>
             <div className="gen-back" />
@@ -27,7 +40,9 @@ export function DeckTile({ d, onOpen, extra }: { d: DeckSummary; onOpen: () => v
           {d.cloneCount ? ` · cloned ${d.cloneCount}×` : ''}
         </div>
         <div className="row wrap" style={{ gap: 4, marginTop: 2 }}>
-          {d.visibility !== 'private' && !d.builtIn && <span className="pill">{d.visibility === 'public' ? 'Public' : 'Link'}</span>}
+          {d.visibility !== 'private' && !d.builtIn && (
+            <span className="pill">{d.visibility === 'public' ? 'Public' : 'Link'}</span>
+          )}
           {d.hasDraft && <span className="pill warn">Unsaved draft</span>}
           {d.clonedFromLabel && <span className="pill">{d.clonedFromLabel}</span>}
         </div>
@@ -60,7 +75,10 @@ export function DecksPage() {
   }, []);
   useEffect(() => {
     if (tab !== 'gallery') return;
-    const t = setTimeout(() => api('GET', `/api/gallery?q=${encodeURIComponent(q)}&sort=${sort}`).then(setGallery), 200);
+    const t = setTimeout(
+      () => api('GET', `/api/gallery?q=${encodeURIComponent(q)}&sort=${sort}`).then(setGallery),
+      200,
+    );
     return () => clearTimeout(t);
   }, [tab, q, sort]);
 
@@ -78,7 +96,18 @@ export function DecksPage() {
       toast(`Imported "${d.name}"`);
       nav(`/decks/${d.id}`);
     } catch (e: any) {
-      toast(e.errors ? e.errors.map((x: any) => (x.card !== undefined ? `card ${x.card + 1}${x.name ? ` "${x.name}"` : ''}: ` : '') + x.message).join('\n') : e.message, 'error');
+      toast(
+        e.errors
+          ? e.errors
+              .map(
+                (x: any) =>
+                  (x.card !== undefined ? `card ${x.card + 1}${x.name ? ` "${x.name}"` : ''}: ` : '') +
+                  x.message,
+              )
+              .join('\n')
+          : e.message,
+        'error',
+      );
     }
   };
 
@@ -94,7 +123,12 @@ export function DecksPage() {
         </Link>
         <label className="small-text" style={{ margin: 0 }}>
           <span className="sr-only">Import deck</span>
-          <input type="file" accept=".zip,.json,application/zip,application/json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
+          <input
+            type="file"
+            accept=".zip,.json,application/zip,application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])}
+          />
           <span role="button" className="pill" style={{ cursor: 'pointer', padding: '8px 12px' }}>
             Import
           </span>
@@ -122,19 +156,35 @@ export function DecksPage() {
                 nav(`/decks/${d.id}`);
               }}
             >
-              <input aria-label="New deck name" placeholder="New deck name" value={newName} maxLength={100} onChange={(e) => setNewName(e.target.value)} />
+              <input
+                aria-label="New deck name"
+                placeholder="New deck name"
+                value={newName}
+                maxLength={100}
+                onChange={(e) => setNewName(e.target.value)}
+              />
               <button className="primary">Create</button>
             </form>
             <ul className="list" aria-label="My decks">
-              {mine.length === 0 && <li className="empty">No decks yet. Create one, import one, or clone one from the gallery.</li>}
+              {mine.length === 0 && (
+                <li className="empty">
+                  No decks yet. Create one, import one, or clone one from the gallery.
+                </li>
+              )}
               {mine.map((d) => (
                 <DeckTile key={d.id} d={d} onOpen={() => nav(`/decks/${d.id}`)} />
               ))}
             </ul>
+            <MyPrivateCards />
             <h3>Built-in</h3>
             <ul className="list" aria-label="Built-in decks">
               {builtIn.map((d) => (
-                <DeckTile key={d.id} d={d} onOpen={() => nav(`/decks/${d.id}`)} extra={<button onClick={() => clone(d.id)}>Clone</button>} />
+                <DeckTile
+                  key={d.id}
+                  d={d}
+                  onOpen={() => nav(`/decks/${d.id}`)}
+                  extra={<button onClick={() => clone(d.id)}>Clone</button>}
+                />
               ))}
             </ul>
           </>
@@ -178,8 +228,18 @@ export function DecksPage() {
         {tab === 'gallery' && (
           <>
             <div className="row">
-              <input aria-label="Search the gallery" placeholder="Search by deck or owner" value={q} onChange={(e) => setQ(e.target.value)} />
-              <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as any)} style={{ width: 'auto' }}>
+              <input
+                aria-label="Search the gallery"
+                placeholder="Search by deck or owner"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              <select
+                aria-label="Sort"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as any)}
+                style={{ width: 'auto' }}
+              >
                 <option value="newest">Newest</option>
                 <option value="cloned">Most cloned</option>
               </select>
@@ -187,7 +247,12 @@ export function DecksPage() {
             <ul className="list" aria-label="Gallery">
               {gallery.decks.length === 0 && <li className="empty">No public decks found.</li>}
               {gallery.decks.map((d) => (
-                <DeckTile key={d.id} d={d} onOpen={() => nav(`/decks/${d.id}`)} extra={<button onClick={() => clone(d.id)}>Clone</button>} />
+                <DeckTile
+                  key={d.id}
+                  d={d}
+                  onOpen={() => nav(`/decks/${d.id}`)}
+                  extra={<button onClick={() => clone(d.id)}>Clone</button>}
+                />
               ))}
             </ul>
           </>

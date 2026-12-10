@@ -30,6 +30,24 @@ export type Ability = z.infer<typeof AbilitySchema>;
 /** Image ids are content hashes (sha256 hex). */
 export const ImageIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
+/** private-cards: a made card's face: optional text over an optional colour block, each full or half height. */
+export const CustomFaceSchema = z
+  .object({
+    text: z.string().trim().max(120).optional(),
+    textSize: z.enum(['full', 'half']).default('half'),
+    ink: z.enum(['black', 'white']).default('black'),
+    block: z
+      .object({ color: z.string().regex(/^#[0-9a-fA-F]{6}$/), size: z.enum(['full', 'half']).default('half') })
+      .optional(),
+  })
+  .refine((f) => !!f.text || !!f.block, { message: 'Add text or a colour' });
+export type CustomFace = z.infer<typeof CustomFaceSchema>;
+
+/** The label a made card goes by (the log, the screen reader). */
+export function customName(f: Pick<CustomFace, 'text'>): string {
+  return (f.text || 'Colour card').replace(/\s+/g, ' ').slice(0, 100);
+}
+
 export const CardDefSchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(100),
@@ -39,6 +57,8 @@ export const CardDefSchema = z.object({
   count: z.number().int().min(1).max(500),
   metadata: z.record(metaKey, MetaValueSchema).default({}),
   abilities: z.array(AbilitySchema).max(20).optional(),
+  /** private-cards: drawn from this instead of an image or the name */
+  custom: CustomFaceSchema.optional(),
 });
 export type CardDef = z.infer<typeof CardDefSchema>;
 

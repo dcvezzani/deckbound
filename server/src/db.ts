@@ -186,6 +186,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE players ADD COLUMN guest_table TEXT;
   CREATE INDEX players_guest_table ON players(guest_table);
   `,
+  // 7: private-cards (one private deck per player, kept apart from ordinary decks)
+  `
+  ALTER TABLE decks ADD COLUMN kind TEXT NOT NULL DEFAULT 'standard';
+  CREATE UNIQUE INDEX decks_private_owner ON decks(owner_id) WHERE kind = 'private';
+  `,
 ];
 
 /** Image ids a deck's content uses, each with a readable name: "<card> (front)", "<card> (back)" or "Deck back". */

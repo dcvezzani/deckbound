@@ -190,6 +190,11 @@ export class Viewer {
       };
       if (d.backImageId) v.backImageId = d.backImageId;
       if (isHost && x.newerVersion(d.id)) v.newerVersion = true;
+      if (d.private) {
+        v.private = true;
+        if (d.ownerId) v.ownerId = d.ownerId;
+        if (d.ownerName) v.ownerName = d.ownerName;
+      }
       return v;
     });
     const nameOf = (pid: string) =>

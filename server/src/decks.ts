@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   ActionError,
   CardDefSchema,
+  CustomFaceSchema,
+  customName,
   DeckContentSchema,
   totalInstances,
   type CardDef,
@@ -33,6 +35,8 @@ export interface DeckRow {
   hidden: number;
   created_at: number;
   updated_at: number;
+  /** private-cards: 'private' is a player's private deck (one each) */
+  kind?: 'standard' | 'private';
 }
 
 /** How a viewer came to see a deck. */
@@ -62,6 +66,20 @@ export const DraftOpSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type DraftOp = z.infer<typeof DraftOpSchema>;
+
+const privateOnly = () => new HttpError(409, 'PRIVATE_DECK', 'Private cards cannot be shared, cloned or archived');
+
+/** private-cards: what a private card is made from (the face; the rest of the definition follows from it). */
+export const PrivateCardSchema = z.object({ custom: CustomFaceSchema });
+
+/** The owner's view of their private deck. */
+export interface PrivateDeck {
+  id: string;
+  name: string;
+  cards: CardDef[];
+  /** names of the tables it is pulled in at */
+  tables: string[];
+}
 
 export function newCardId() {
   return 'c_' + randomId(6);
@@ -219,6 +237,7 @@ export class Decks {
   private ownedActive(deckId: string, playerId: string): DeckRow {
     const d = this.row(deckId);
     if (!d || d.owner_id !== playerId) throw notFound();
+    if (d.kind === 'private') throw privateOnly();
     if (d.status !== 'active') throw new HttpError(409, 'ARCHIVED', 'Restore the deck before editing it');
     return d;
   }
@@ -321,6 +340,7 @@ export class Decks {
   archive(deckId: string, playerId: string, archived: boolean) {
     const d = this.row(deckId);
     if (!d || d.owner_id !== playerId) throw notFound();
+    if (d.kind === 'private') throw privateOnly();
     this.db
       .prepare('UPDATE decks SET status = ?, archived_at = ?, updated_at = ? WHERE id = ?')
       .run(archived ? 'archived' : 'active', archived ? Date.now() : null, Date.now(), deckId);
@@ -360,6 +380,7 @@ export class Decks {
   setVisibility(deckId: string, playerId: string, visibility: DeckVisibility): DeckRow {
     const d = this.row(deckId);
     if (!d || d.owner_id !== playerId) throw notFound();
+    if (d.kind === 'private') throw privateOnly();
     const token = visibility === 'private' ? d.share_token : (d.share_token ?? randomId(12));
     this.db.prepare('UPDATE decks SET visibility = ?, share_token = ?, updated_at = ? WHERE id = ?').run(visibility, token, Date.now(), deckId);
     return this.row(deckId)!;
@@ -370,6 +391,7 @@ export class Decks {
     if (!access) throw notFound();
     const src = this.detail(deckId, playerId, shareToken);
     const d = this.row(deckId)!;
+    if (d.kind === 'private') throw privateOnly();
     const mine = d.owner_id === playerId;
     const owner = d.built_in ? 'Deckbound' : (this.ownerName(d.owner_id) ?? 'someone');
     const content: DeckContent = structuredClone(src.content);
@@ -389,6 +411,7 @@ export class Decks {
     if (!r) throw notFound();
     const td = JSON.parse(r.content) as TableDeck & { ownerName?: string };
     const srcRow = td.sourceDeckId ? this.row(td.sourceDeckId) : undefined;
+    if (srcRow?.kind === 'private') throw privateOnly();
     const mine = srcRow?.owner_id === playerId;
     const content: DeckContent = { name: td.name, backImageId: td.backImageId, propertyTemplate: [], cards: structuredClone(td.defs) };
     const owner = td.ownerName ?? (srcRow?.built_in ? 'Deckbound' : 'someone');
@@ -407,7 +430,9 @@ export class Decks {
   }
 
   listMine(playerId: string, status: 'active' | 'archived'): DeckSummary[] {
-    const rows = this.db.prepare('SELECT * FROM decks WHERE owner_id = ? AND status = ? ORDER BY updated_at DESC').all(playerId, status) as DeckRow[];
+    const rows = this.db
+      .prepare("SELECT * FROM decks WHERE owner_id = ? AND status = ? AND kind = 'standard' ORDER BY updated_at DESC")
+      .all(playerId, status) as DeckRow[];
     return rows.map((d) => this.summary(d, this.versionContent(d.current_version_id), playerId));
   }
 
@@ -418,7 +443,7 @@ export class Decks {
 
   gallery(q: string, sort: 'newest' | 'cloned', offset: number, limit: number) {
     const order = sort === 'cloned' ? 'd.clone_count DESC, d.updated_at DESC' : 'd.updated_at DESC';
-    const where = "d.visibility = 'public' AND d.status = 'active' AND d.hidden = 0 AND d.built_in = 0";
+    const where = "d.visibility = 'public' AND d.status = 'active' AND d.hidden = 0 AND d.built_in = 0 AND d.kind = 'standard'";
     let rows: DeckRow[];
     let total: number;
     const terms = q
@@ -436,6 +461,103 @@ export class Decks {
       total = (this.db.prepare(`SELECT COUNT(*) n FROM decks d WHERE ${where}`).get() as any).n;
     }
     return { total, decks: rows.map((d) => this.summary(d, this.versionContent(d.current_version_id), null)) };
+  }
+
+  // ------------------------------------------------------------------ private cards
+
+  /** The player's private deck, made empty on first use. */
+  privateFor(playerId: string): DeckRow {
+    const r = this.db.prepare("SELECT * FROM decks WHERE owner_id = ? AND kind = 'private'").get(playerId) as DeckRow | undefined;
+    if (r) return r;
+    const name = `${this.ownerName(playerId) ?? 'My'}'s cards`.slice(0, 100);
+    const id = this.create(playerId, { name, propertyTemplate: [], cards: [] });
+    this.db.prepare("UPDATE decks SET kind = 'private' WHERE id = ?").run(id);
+    this.db.prepare('DELETE FROM decks_fts WHERE deck_id = ?').run(id);
+    return this.row(id)!;
+  }
+
+  /** Live tables where this private deck is pulled in. */
+  private privateTables(deckId: string): TableSession[] {
+    return [...this.app.tables.sessions.values()].filter(
+      (s) => !s.closed && Object.values(s.state.decks).some((d) => d.private && d.sourceDeckId === deckId),
+    );
+  }
+
+  privateDeck(playerId: string): PrivateDeck {
+    const d = this.privateFor(playerId);
+    const content = this.versionContent(d.current_version_id);
+    return { id: d.id, name: content.name, cards: content.cards, tables: this.privateTables(d.id).map((s) => s.state.settings.name) };
+  }
+
+  /** Saves a change to the private deck as a new version and updates every table it is pulled in at. */
+  private savePrivate(playerId: string, change: (cards: CardDef[]) => CardDef[]): PrivateDeck {
+    const d = this.privateFor(playerId);
+    const content = structuredClone(this.versionContent(d.current_version_id));
+    content.cards = change(content.cards);
+    const parsed = DeckContentSchema.parse(content);
+    if (parsed.cards.length > 100) throw new HttpError(400, 'TOO_MANY', 'A private deck holds at most 100 cards');
+    let vid = '';
+    this.db.transaction(() => {
+      vid = this.writeVersion(d.id, parsed);
+      this.db.prepare('UPDATE decks SET current_version_id = ?, updated_at = ? WHERE id = ?').run(vid, Date.now(), d.id);
+    })();
+    for (const s of this.privateTables(d.id)) {
+      const td = Object.values(s.state.decks).find((x) => x.private && x.sourceDeckId === d.id)!;
+      try {
+        s.apply({ type: 'deckDefs', deck: td.id, defs: parsed.cards, versionId: vid }, null);
+        this.app.tables.recordDeck(s.id, s.state.decks[td.id]);
+      } catch {
+        // the table moved on (the deck was removed meanwhile): nothing to update
+      }
+    }
+    return this.privateDeck(playerId);
+  }
+
+  private privateDef(id: string, body: unknown): CardDef {
+    const { custom } = PrivateCardSchema.parse(body);
+    return { id, name: customName(custom), count: 1, metadata: {}, custom };
+  }
+
+  privateNew(playerId: string, body: unknown): PrivateDeck {
+    const def = this.privateDef(newCardId(), body);
+    return this.savePrivate(playerId, (cards) => [...cards, def]);
+  }
+
+  privateEdit(playerId: string, cardId: string, body: unknown): PrivateDeck {
+    const def = this.privateDef(cardId, body);
+    return this.savePrivate(playerId, (cards) => {
+      const i = cards.findIndex((c) => c.id === cardId);
+      if (i < 0) throw new HttpError(404, 'NO_CARD', 'Card not found');
+      return cards.map((c) => (c.id === cardId ? def : c));
+    });
+  }
+
+  privateClone(playerId: string, cardId: string): PrivateDeck {
+    return this.savePrivate(playerId, (cards) => {
+      const i = cards.findIndex((c) => c.id === cardId);
+      if (i < 0) throw new HttpError(404, 'NO_CARD', 'Card not found');
+      const out = [...cards];
+      out.splice(i + 1, 0, { ...structuredClone(cards[i]), id: newCardId() });
+      return out;
+    });
+  }
+
+  /** Deletes a card; while the deck is pulled in somewhere, only once confirmed (the answer names those tables). */
+  privateDelete(playerId: string, cardId: string, confirmed: boolean): PrivateDeck | { confirm: true; tables: string[] } {
+    const cur = this.privateDeck(playerId);
+    if (!cur.cards.some((c) => c.id === cardId)) throw new HttpError(404, 'NO_CARD', 'Card not found');
+    if (cur.tables.length && !confirmed) return { confirm: true, tables: cur.tables };
+    return this.savePrivate(playerId, (cards) => cards.filter((c) => c.id !== cardId));
+  }
+
+  /** Pulls the player's private deck onto a table they are seated at. */
+  pullPrivate(s: TableSession, playerId: string) {
+    const d = this.privateFor(playerId);
+    let tdId = `tp_${playerId}`.slice(0, 60);
+    while (s.state.decks[tdId]) tdId += 'x';
+    const td = this.tableDeck(d.id, playerId, undefined, tdId);
+    s.apply({ type: 'pullPrivate', deck: td }, playerId);
+    this.app.tables.recordDeck(s.id, s.state.decks[tdId]);
   }
 
   // ------------------------------------------------------------------ tables
@@ -457,6 +579,10 @@ export class Decks {
     if (content.backImageId) td.backImageId = content.backImageId;
     const owner = d.built_in ? 'Deckbound' : this.ownerName(d.owner_id);
     if (owner) td.ownerName = owner;
+    if (d.kind === 'private') {
+      td.private = true;
+      td.ownerId = d.owner_id!;
+    }
     return td;
   }
 
@@ -471,7 +597,7 @@ export class Decks {
   }
 
   hasNewerVersion(d: TableDeck | undefined): boolean {
-    if (!d?.sourceDeckId) return false;
+    if (!d?.sourceDeckId || d.private) return false;
     const r = this.row(d.sourceDeckId);
     return !!r && r.status === 'active' && r.current_version_id !== d.versionId;
   }
@@ -488,7 +614,7 @@ export class Decks {
 
   async reloadOnTable(s: TableSession, tableDeckId: string) {
     const cur = s.state.decks[tableDeckId];
-    if (!cur?.sourceDeckId) throw new ActionError('NO_DECK', 'That deck cannot be reloaded');
+    if (!cur?.sourceDeckId || cur.private) throw new ActionError('NO_DECK', 'That deck cannot be reloaded');
     const td = this.tableDeck(cur.sourceDeckId, s.state.hostId, undefined, tableDeckId);
     this.app.tables.recordDeck(s.id, td);
     const { ownerName: _o, ...deck } = td;
@@ -599,6 +725,15 @@ export class Decks {
       this.report((req.params as any).id, me.id, (req.body as any)?.reason);
       return { ok: true };
     });
+
+    // private-cards: the owner's private deck and its card operations (each saves at once)
+    http.get('/api/private-deck', async (req) => this.privateDeck(auth(req).id));
+    http.post('/api/private-deck/cards', async (req) => this.privateNew(auth(req).id, req.body));
+    http.put('/api/private-deck/cards/:cid', async (req) => this.privateEdit(auth(req).id, (req.params as any).cid, req.body));
+    http.post('/api/private-deck/cards/:cid/clone', async (req) => this.privateClone(auth(req).id, (req.params as any).cid));
+    http.delete('/api/private-deck/cards/:cid', async (req) =>
+      this.privateDelete(auth(req).id, (req.params as any).cid, (req.query as any)?.confirm === '1'),
+    );
 
     http.get('/api/gallery', async (req) => {
       const q = z

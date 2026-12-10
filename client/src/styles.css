@@ -175,6 +175,18 @@ label { display: block; font-size: 14px; color: var(--ink-2); margin: 10px 0 4px
   position: absolute; right: 2px; bottom: 2px; background: rgba(0, 0, 0, 0.72); color: #fff;
   font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 6px; line-height: 1.2; pointer-events: none;
 }
+/* private-cards: a made card: black border, white padding, then text over a colour block */
+.custom-face { width: 100%; height: 100%; background: #fff; border: calc(var(--card-w) * 0.04) solid #000; border-radius: var(--card-r); padding: calc(var(--card-w) * 0.06); }
+.cf-inner { position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; }
+.cf-block { position: absolute; left: 0; right: 0; bottom: 0; }
+.cf-block.full { top: 0; }
+.cf-block.half { top: 50%; }
+.cf-text { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4%; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; overflow: hidden; }
+.cf-text.full { bottom: 0; }
+.cf-text.half { bottom: 50%; }
+.cf-text.black { color: #111; }
+.cf-text.white { color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.8), 0 0 1px #000; }
+.copy-badge.private-mark { max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* out-of-turn-play: who put the card in its zone */
 .mover-badge {
   position: absolute; left: 2px; top: 2px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px;
@@ -484,3 +496,17 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--acce
 .fan-tray-label { display: block; }
 .loupe-chip { flex: none; pointer-events: auto; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 2px solid var(--control-line, #666); background: var(--panel); color: var(--ink); font-weight: 600; touch-action: none; }
 .loupe-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* private-cards: the Decks section and the card maker */
+.pc-section { margin: 18px 0 6px; }
+.pc-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 8px; }
+.pc-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; }
+.pc-actions button { padding: 2px 6px; min-height: 28px; }
+.pc-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pc-item .card { position: relative; }
+.pc-maker { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.pc-preview { position: relative; flex: none; }
+.pc-empty { display: grid; place-items: center; height: 100%; padding: 8px; text-align: center; border: 1px dashed #999; border-radius: var(--card-r); }
+.pc-fields { flex: 1 1 200px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pc-swatch { width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(127, 127, 127, 0.5); }
+.pc-swatch.on { outline: 3px solid var(--accent, #f2c14e); outline-offset: 2px; }

@@ -3202,3 +3202,113 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
   await expect(fv).toBeVisible();
   await ctx.close();
 });
+
+test('private cards: make Yes and No in Decks and clone one; pull them in; everyone sees the area and "Dave n/3"; Sam plays one; Dave edits it from full view and Sam sees it change in place; the host removes them', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c3, page: sam } = await newPlayer(browser, 'Sam');
+  for (const p of [alex, dave]) p.on('dialog', (d) => d.accept());
+
+  // Decks: an empty section; a card needs text or a colour
+  await dave.goto('/decks');
+  const section = dave.getByRole('region', { name: 'My private cards' });
+  await expect(section.getByText('No private cards yet.')).toBeVisible();
+  await section.getByRole('button', { name: 'New card' }).click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker.getByRole('alert')).toHaveText('Add text or a colour');
+  // "Yes": white half-height text over a green half block
+  await maker.getByLabel('Card text').fill('Yes');
+  await maker.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: 'Half' }).click();
+  await maker.getByRole('radiogroup', { name: 'Text colour' }).getByRole('radio', { name: 'White' }).click();
+  await maker.getByLabel('Colour block').check();
+  await maker.getByRole('radio', { name: '#2e9d4f' }).click();
+  await expect(maker.getByRole('img', { name: 'Preview' }).getByTestId('cf-text')).toHaveText('Yes');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker).toHaveCount(0);
+  await section.getByRole('button', { name: 'New card' }).click();
+  await maker.getByLabel('Card text').fill('No');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await section.getByRole('button', { name: 'Clone Yes' }).click();
+  const cards = section.getByTestId('private-card');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.getByRole('img')).toHaveText([/^Yes1\/3/, /^Yes2\/3/, /^No3\/3/]);
+  const yes = cards.first().getByTestId('cf-block');
+  await expect(yes).toHaveCSS('background-color', 'rgb(46, 157, 79)');
+
+  // at a table: not there until pulled in
+  await createTable(alex, 'Private table', { deck: 'builtin-standard-52' });
+  await joinTable(dave, 'Private table');
+  await joinTable(sam, 'Private table');
+  await expect(sam.getByRole('button', { name: 'Private cards' })).toHaveCount(0);
+  await dave.getByRole('button', { name: 'Info', exact: true }).click();
+  await dave.getByRole('button', { name: 'Decks & card reference' }).click();
+  await dave.getByRole('button', { name: 'Pull in my private cards' }).click();
+  await expect(dave.getByRole('button', { name: 'Pull in my private cards' })).toHaveCount(0);
+  await dave.keyboard.press('Escape');
+
+  // Sam: the "Private cards" area with Dave's pile; Sam draws one and plays it on the Table
+  const tab = sam.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Private cards' });
+  await tab.click();
+  await expect(sam.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('3');
+  await sam.getByTestId("pile-Dave's cards").click();
+  await sam.getByRole('button', { name: 'Draw 1 (hold to change)' }).click();
+  await expect(hand(sam)).toHaveCount(1);
+  await sam.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Main' }).click();
+  await settle(sam);
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
+  const onTable = (p: Page) => p.getByTestId('row-Table').locator('[data-h]');
+  await expect(onTable(sam)).toHaveCount(1);
+  await expect(onTable(dave)).toHaveCount(1);
+  await expect(onTable(dave).getByTestId('private-mark')).toHaveText(/^Dave [123]\/3$/);
+  await expect(onTable(dave).getByTestId('mover')).toHaveText('S');
+
+  // Dave opens full view on it: Edit card (in the ring) opens the maker; Sam sees the new text where the card lies
+  await settle(dave);
+  await touchPath(dave, [await center(dave, onTable(dave).first())], { holdMs: 750 });
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  await expect(fv).toBeVisible();
+  const b = (await fv.locator('.dk-dial-btn').boundingBox())!;
+  await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await dave.mouse.down();
+  await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+  await dave.mouse.up();
+  await dave.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Edit card' }).click();
+  await expect(maker).toBeVisible();
+  await maker.getByLabel('Card text').fill('Later');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect(onTable(sam).getByTestId('cf-text')).toHaveText('Later');
+  await expect(onTable(sam)).toHaveCount(1);
+  await expect(fv.getByRole('heading', { name: 'Later' }).or(fv.getByText('Later').first())).toBeVisible();
+
+  // Sam's full view: no Edit card
+  await settle(sam);
+  await onTable(sam).first().click({ button: 'right' });
+  const sfv = sam.getByRole('dialog', { name: 'Card full view' });
+  await expect(sfv).toBeVisible();
+  const sb = (await sfv.locator('.dk-dial-btn').boundingBox())!;
+  await sam.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await sam.mouse.down();
+  await sam.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2 - 30, { steps: 4 });
+  await sam.mouse.up();
+  await expect(
+    sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Flip' }),
+  ).toBeVisible();
+  await expect(
+    sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Edit card' }),
+  ).toHaveCount(0);
+  await sam.keyboard.press('Escape');
+  await sam.keyboard.press('Escape');
+
+  // the host removes Dave's private cards: gone from the Table, the area goes
+  await alex.getByRole('button', { name: 'Info', exact: true }).click();
+  await alex.getByRole('button', { name: 'Decks & card reference' }).click();
+  await alex.getByRole('dialog').getByRole('button', { name: "Dave's cards" }).click();
+  await alex.getByRole('button', { name: "Remove Dave's private cards" }).click();
+  await expect(onTable(sam)).toHaveCount(0);
+  await expect(tab).toHaveCount(0);
+  await closeAll(c1, c2, c3);
+});

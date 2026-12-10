@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { api, startServer, Client, until, type TestServer } from './harness.js';
+import { tableWith } from './fixtures.js';
+
+let srv: TestServer;
+beforeEach(async () => (srv = await startServer({ rate: { perSecond: 200, burst: 200 } })));
+afterEach(async () => srv.stop());
+
+const yes = { custom: { text: 'Yes', textSize: 'half', ink: 'white', block: { color: '#2e9d4f', size: 'half' } } };
+const no = { custom: { text: 'No', block: { color: '#c0392b', size: 'half' } } };
+/** Dave's private deck as `c` sees it */
+const privateDeckOf = (c: Client) => c.table!.decks.find((d) => d.private && d.ownerName === 'Dave');
+
+describe('private-cards: the deck', () => {
+  it('one per player, made on first use and kept; new, edit, clone, delete; kept apart from ordinary decks', async () => {
+    const d = await Client.connect(srv, 'Dave');
+    const s = await Client.connect(srv, 'Sam');
+    const first = await api(srv, 'GET', '/api/private-deck', undefined, d.token);
+    expect(first.data).toMatchObject({ name: "Dave's cards", cards: [], tables: [] });
+    expect((await api(srv, 'GET', '/api/private-deck', undefined, d.token)).data.id).toBe(first.data.id);
+
+    let r = await api(srv, 'POST', '/api/private-deck/cards', yes, d.token);
+    expect(r.data.cards).toHaveLength(1);
+    expect(r.data.cards[0]).toMatchObject({ name: 'Yes', count: 1, custom: { text: 'Yes', ink: 'white', block: { color: '#2e9d4f' } } });
+    const yid = r.data.cards[0].id;
+    r = await api(srv, 'POST', '/api/private-deck/cards', no, d.token);
+    r = await api(srv, 'POST', `/api/private-deck/cards/${yid}/clone`, undefined, d.token);
+    expect(r.data.cards.map((c: any) => c.name)).toEqual(['Yes', 'Yes', 'No']);
+    const copy = r.data.cards[1].id;
+    r = await api(srv, 'PUT', `/api/private-deck/cards/${copy}`, { custom: { text: 'Maybe' } }, d.token);
+    expect(r.data.cards.map((c: any) => c.name)).toEqual(['Yes', 'Maybe', 'No']);
+    r = await api(srv, 'DELETE', `/api/private-deck/cards/${copy}`, undefined, d.token);
+    expect(r.data.cards.map((c: any) => c.name)).toEqual(['Yes', 'No']);
+    // a card needs text or a colour
+    expect((await api(srv, 'POST', '/api/private-deck/cards', { custom: { text: '' } }, d.token)).status).toBe(400);
+    // only the owner: Sam cannot reach Dave's cards (his own deck has none)
+    expect((await api(srv, 'PUT', `/api/private-deck/cards/${yid}`, no, s.token)).status).toBe(404);
+    expect((await api(srv, 'GET', '/api/private-deck', undefined, s.token)).data.cards).toEqual([]);
+
+    // kept apart: not in My decks or the gallery; no sharing, cloning or archiving
+    expect((await api(srv, 'GET', '/api/decks', undefined, d.token)).data.decks).toEqual([]);
+    expect((await api(srv, 'GET', '/api/gallery')).data.total).toBe(0);
+    const id = first.data.id;
+    expect((await api(srv, 'PUT', `/api/decks/${id}/visibility`, { visibility: 'public' }, d.token)).status).toBe(409);
+    expect((await api(srv, 'POST', `/api/decks/${id}/clone`, undefined, d.token)).status).toBe(409);
+    expect((await api(srv, 'POST', `/api/decks/${id}/archive`, undefined, d.token)).status).toBe(409);
+    expect((await api(srv, 'POST', `/api/decks/${id}/draft/ops`, { ops: [{ op: 'meta', name: 'x' }] }, d.token)).status).toBe(409);
+    // kept across reconnects
+    d.close();
+    await d.open();
+    expect((await api(srv, 'GET', '/api/private-deck', undefined, d.token)).data.cards).toHaveLength(2);
+  });
+});
+
+describe('private-cards: at a table', () => {
+  async function setup() {
+    const a = await Client.connect(srv, 'Alex');
+    const d = await Client.connect(srv, 'Dave');
+    const s = await Client.connect(srv, 'Sam');
+    const tid = await tableWith(srv, a, [d, s]);
+    for (const c of [yes, no, { custom: { text: 'Wait' } }]) await api(srv, 'POST', '/api/private-deck/cards', c, d.token);
+    return { a, d, s, tid };
+  }
+
+  it('pull in: the "Private cards" area once, a pile per player; not twice; not when empty; not by spectators', async () => {
+    const { a, d, s, tid } = await setup();
+    expect(a.table!.decks.some((x) => x.private)).toBe(false);
+    await d.req({ t: 'table.pullPrivate', tableId: tid });
+    await until(() => !!s.table!.areas.find((x) => x.name === 'Private cards') && !!s.table!.zones.find((z) => z.name === "Dave's cards"));
+    const pile = s.zone("Dave's cards");
+    expect(pile.cards).toHaveLength(3);
+    const deck = privateDeckOf(d)!;
+    expect(s.table!.decks.find((x) => x.id === deck.id)).toMatchObject({ private: true, ownerId: d.id, ownerName: 'Dave', homeZoneId: pile.id });
+    expect(s.table!.log.at(-1)!.text).toBe('Dave pulled in private cards (3 cards)');
+    expect(await d.reqErr({ t: 'table.pullPrivate', tableId: tid })).toMatchObject({ code: 'DECK_LOADED' });
+    expect(await s.reqErr({ t: 'table.pullPrivate', tableId: tid })).toMatchObject({ code: 'NO_CARDS' });
+    await api(srv, 'POST', '/api/private-deck/cards', yes, s.token);
+    await s.req({ t: 'table.pullPrivate', tableId: tid });
+    await until(() => !!a.table!.zones.find((z) => z.name === "Sam's cards"));
+    expect(a.table!.areas.filter((x) => x.name === 'Private cards')).toHaveLength(1);
+    const area = a.table!.areas.find((x) => x.name === 'Private cards')!;
+    expect(area.slots).toEqual([pile.id, a.zone("Sam's cards").id]);
+    const k = await Client.connect(srv, 'Kim');
+    await k.req({ t: 'table.join', tableId: tid, spectate: true });
+    await api(srv, 'POST', '/api/private-deck/cards', yes, k.token);
+    expect(await k.reqErr({ t: 'table.pullPrivate', tableId: tid })).toMatchObject({ code: 'SPECTATOR' });
+  });
+
+  it('live: an edit changes the card where it lies; new cards arrive in the pile; deleted ones leave (after a confirm)', async () => {
+    const { a, d, s, tid } = await setup();
+    await d.req({ t: 'table.pullPrivate', tableId: tid });
+    await until(() => !!s.table!.zones.find((z) => z.name === "Dave's cards"));
+    const pile = d.zone("Dave's cards");
+    // the pile is face down: play its first card face up and see which it is
+    await d.act({ type: 'move', cards: [pile.cards[0].h], to: d.zone('Table').id, face: 'up' });
+    await until(() => s.zone('Table').cards.length === 1);
+    const wait = privateDeckOf(d)!.defs.find((x) => x.id === s.zone('Table').cards[0].def)!;
+
+    await api(srv, 'PUT', `/api/private-deck/cards/${wait.id}`, { custom: { text: 'Wait for me' } }, d.token);
+    await until(() => privateDeckOf(s)?.defs.find((x) => x.id === wait.id)?.name === 'Wait for me');
+    expect(s.zone('Table').cards).toHaveLength(1);
+    expect(s.zone('Table').cards[0]).toMatchObject({ def: wait.id, faceUp: true });
+    expect(s.table!.log.at(-1)!.text).toBe('Dave updated private cards');
+
+    await api(srv, 'POST', '/api/private-deck/cards', { custom: { block: { color: '#000000', size: 'full' } } }, d.token);
+    await until(() => s.zone("Dave's cards").cards.length === 3);
+    expect(privateDeckOf(a)!.defs.map((x) => x.name)).toContain('Colour card');
+    expect(privateDeckOf(a)!.defs.map((x) => x.name)).toContain('Wait for me');
+
+    const out = await api(srv, 'DELETE', `/api/private-deck/cards/${wait.id}`, undefined, d.token);
+    expect(out.data).toEqual({ confirm: true, tables: ['Test table'] });
+    expect(s.zone('Table').cards).toHaveLength(1);
+    await api(srv, 'DELETE', `/api/private-deck/cards/${wait.id}?confirm=1`, undefined, d.token);
+    await until(() => s.zone('Table').cards.length === 0);
+    expect(privateDeckOf(s)!.defs).toHaveLength(3);
+  });
+
+  it('remove: the owner or the host; not others; the pile and area go; cards stay when the owner leaves', async () => {
+    const { a, d, s, tid } = await setup();
+    await d.req({ t: 'table.pullPrivate', tableId: tid });
+    await until(() => !!a.table!.zones.find((z) => z.name === "Dave's cards"));
+    const deck = privateDeckOf(a)!;
+    const h = d.zone("Dave's cards").cards[0].h;
+    await d.act({ type: 'move', cards: [h], to: d.zone('Table').id, face: 'up' });
+    await until(() => a.zone('Table').cards.length === 1);
+    expect((await s.act({ type: 'unloadDeck', deck: deck.id })) as any).toMatchObject({ ok: false });
+
+    await d.req({ t: 'table.leave', tableId: tid });
+    await until(() => !a.table!.seats.some((x) => x.playerId === d.id));
+    expect(a.zone('Table').cards).toHaveLength(1);
+    await a.act({ type: 'unloadDeck', deck: deck.id });
+    await until(() => a.zone('Table').cards.length === 0);
+    expect(a.table!.log.at(-1)!.text).toBe("Alex removed Dave's private cards from the table");
+    expect(a.table!.zones.find((z) => z.name === "Dave's cards")).toBeUndefined();
+    expect(a.table!.areas.find((x) => x.name === 'Private cards')).toBeUndefined();
+    expect(a.table!.decks.some((x) => x.private)).toBe(false);
+
+    // the owner may remove their own; the deck itself is unchanged
+    await d.req({ t: 'table.join', tableId: tid });
+    await until(() => !!d.table);
+    await d.req({ t: 'table.pullPrivate', tableId: tid });
+    await until(() => !!d.table!.zones.find((z) => z.name === "Dave's cards"));
+    await d.act({ type: 'unloadDeck', deck: privateDeckOf(d)!.id });
+    await until(() => !d.table!.decks.some((x) => x.private));
+    expect(d.table!.log.at(-1)!.text).toBe('Dave removed their private cards from the table');
+    expect((await api(srv, 'GET', '/api/private-deck', undefined, d.token)).data.cards).toHaveLength(3);
+  });
+});

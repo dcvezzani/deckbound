@@ -647,6 +647,8 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
   const isHost = s.hostId === actor;
   if (!seat) fail('SPECTATOR', 'Spectators cannot change the table');
   if (ADMIN.has(action.type)) {
+    // private-cards: a player may also remove their own private cards
+    if (action.type === 'unloadDeck' && s.decks[action.deck]?.private && s.decks[action.deck].ownerId === actor) return;
     if (!isHost) fail('NOT_HOST', 'Only the host can do that');
     return;
   }
@@ -667,7 +669,7 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     }
     return;
   }
-  if (['areaAdd', 'areaEdit', 'view', 'unview'].includes(action.type)) return;
+  if (['areaAdd', 'areaEdit', 'view', 'unview', 'pullPrivate'].includes(action.type)) return;
   // anyone seated can switch the mode or make it someone's turn (the client confirms first; everyone is told)
   if (action.type === 'setMode' || action.type === 'setActive') return;
   if (action.type === 'endTurn') {
@@ -1852,7 +1854,73 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const d = s.decks[action.deck] ?? fail('NO_DECK', 'That deck is not loaded');
       removeDeckInstances(s, d.id).forEach((id) => touched.add(id));
       delete s.decks[d.id];
-      log(s, now, actor, `${who} removed ${d.name} from the table`, 'system');
+      if (d.private) {
+        // private-cards: the owner's empty pile goes, and the "Private cards" area once it has nothing else
+        const pile = s.zones[d.homeZoneId];
+        if (pile && !pile.cards.length && pile.kind === 'shared' && !Object.values(s.decks).some((x) => x.homeZoneId === pile.id)) {
+          delete s.zones[pile.id];
+          s.zoneOrder = s.zoneOrder.filter((x) => s.zones[x]);
+          pruneAreaRefs(s);
+        }
+        const area = s.areas.find((a) => a.private);
+        if (area && !area.slots.length && s.areas.length > 1) {
+          s.areas = s.areas.filter((a) => a !== area);
+          delete s.areaLocks[area.id];
+        }
+        log(s, now, actor, `${who} removed ${d.ownerId === actor ? 'their' : `${d.ownerName ?? 'a player'}'s`} private cards from the table`, 'system');
+      } else log(s, now, actor, `${who} removed ${d.name} from the table`, 'system');
+      break;
+    }
+    case 'pullPrivate': {
+      const owner = action.deck.ownerId;
+      if (!action.deck.private || !owner || (actor !== null && actor !== owner)) fail('NO_DECK', 'Only your own private cards can be pulled in');
+      if (Object.values(s.decks).some((d) => d.private && d.ownerId === owner)) fail('DECK_LOADED', 'Your private cards are already on this table');
+      if (!action.deck.defs.length) fail('NO_CARDS', 'Make some private cards first');
+      if (s.decks[action.deck.id]) fail('DECK_LOADED', 'That deck is already loaded');
+      let area = s.areas.find((a) => a.private);
+      if (!area) {
+        area = { id: nextId(s, 'a'), name: 'Private cards', slots: [], private: true };
+        s.areas.push(area);
+      }
+      const ownerName = action.deck.ownerName ?? playerName(s, owner);
+      const home = addZone(s, { name: `${ownerName}'s cards`, layout: 'pile', area: area.id }, 'end');
+      const deck: TableDeck = { ...action.deck, ownerName, homeZoneId: home.id };
+      s.decks[deck.id] = deck;
+      const ids = createInstances(s, deck);
+      home.cards.push(...ids);
+      log(s, now, actor, `${ownerName} pulled in private cards (${plural(ids.length)})`, 'system');
+      break;
+    }
+    case 'deckDefs': {
+      const d = s.decks[action.deck] ?? fail('NO_DECK', 'That deck is not loaded');
+      const keep = new Set(action.defs.map((x) => x.id));
+      const had = new Set(d.defs.map((x) => x.id));
+      // deleted cards leave the table
+      const gone = new Set(Object.values(s.cards).filter((c) => c.deckId === d.id && !keep.has(c.defId)).map((c) => c.id));
+      for (const z of Object.values(s.zones)) {
+        z.cards = z.cards.filter((c) => !gone.has(c));
+        for (const c of gone) delete z.pos[c];
+      }
+      for (const c of gone) {
+        delete s.cards[c];
+        touched.add(c);
+      }
+      d.defs = action.defs;
+      d.versionId = action.versionId;
+      // new cards arrive in the owner's pile; the others keep their place, face and rotation
+      const fresh = action.defs.filter((x) => !had.has(x.id));
+      if (fresh.length) {
+        let home = s.zones[d.homeZoneId];
+        if (!home) {
+          const area = s.areas.find((a) => a.private);
+          home = addZone(s, { name: `${d.ownerName ?? d.name}`, layout: 'pile', area: area?.id }, 'end');
+          d.homeZoneId = home.id;
+        }
+        const ids = createInstances(s, { ...d, defs: fresh });
+        home.cards.push(...ids);
+      }
+      // edited faces need nothing more: cards draw from the deck's definitions
+      log(s, now, actor, `${d.ownerName ?? 'Someone'} updated private cards`, 'system');
       break;
     }
     case 'seatJoin': {

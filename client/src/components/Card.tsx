@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { CardDef, CardView, TableDeckView } from '@vct/shared';
+import type { CardDef, CardView, CustomFace as CustomFaceDef, TableDeckView } from '@vct/shared';
 import { imageUrl } from '../lib/api';
 import { rotationTransform } from '../table/rotation';
 
@@ -50,6 +50,35 @@ export function TextFace({ def }: { def: Pick<CardDef, 'name' | 'metadata'> }) {
   );
 }
 
+/** private-cards: a text size that fits the box (a fraction of the card's width, by the text's length). */
+export function customTextSize(text: string, half: boolean): number {
+  const n = text.length;
+  const k = n <= 3 ? 30 : n <= 6 ? 22 : n <= 12 ? 16 : n <= 24 ? 12 : n <= 50 ? 9.5 : 7.5;
+  return half ? k * 0.8 : k;
+}
+
+/** private-cards: a made card: optional text over an optional colour block, inside a black border with white padding. */
+export function CustomFace({ face }: { face: CustomFaceDef }) {
+  const block = face.block;
+  const textHalf = face.textSize !== 'full';
+  return (
+    <div className="custom-face">
+      <div className="cf-inner">
+        {block && <div className={`cf-block ${block.size === 'full' ? 'full' : 'half'}`} style={{ background: block.color }} data-testid="cf-block" />}
+        {face.text && (
+          <div
+            className={`cf-text ${textHalf ? 'half' : 'full'} ${face.ink === 'white' ? 'white' : 'black'}`}
+            style={{ fontSize: `${customTextSize(face.text, textHalf)}cqw` }}
+            data-testid="cf-text"
+          >
+            {face.text}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function CardBack({ imageId, share }: { imageId?: string; share?: string }) {
   if (imageId) return <img className="card-img" src={imageUrl(imageId, true, share)} alt="" draggable={false} />;
   return <div className="gen-back" aria-hidden />;
@@ -95,7 +124,9 @@ export function CardFace({
   // A known card that is face down (e.g. my hand, peeked) shows its face dimmed with a "face down" mark.
   const content =
     showFace && def ? (
-      def.frontImageId ? (
+      def.custom ? (
+        <CustomFace face={def.custom} />
+      ) : def.frontImageId ? (
         <img className="card-img" src={imageUrl(def.frontImageId, !large)} alt="" draggable={false} />
       ) : (
         <TextFace def={def} />
@@ -103,6 +134,9 @@ export function CardFace({
     ) : (
       <CardBack imageId={card.back} />
     );
+  // private-cards: "<owner> n/N" where cards show their copy number
+  const deck = def ? decks.find((d) => d.id === card.deck) : undefined;
+  const privateMark = deck?.private && def ? `${deck.ownerName ?? ''} ${deck.defs.indexOf(def) + 1}/${deck.defs.length}`.trim() : null;
   const label = def ? (card.copyOf && card.copyOf > 1 ? `${def.name} #${card.copyNo}` : def.name) : 'Face-down card';
   return (
     <div
@@ -118,7 +152,12 @@ export function CardFace({
       ) : (
         content
       )}
-      {!decorative && showFace && card.copyOf !== undefined && card.copyOf > 1 && (
+      {!decorative && showFace && privateMark && (
+        <span className="copy-badge private-mark" data-testid="private-mark">
+          {privateMark}
+        </span>
+      )}
+      {!decorative && showFace && !privateMark && card.copyOf !== undefined && card.copyOf > 1 && (
         <span className="copy-badge" data-testid="copy-badge">
           {card.copyNo}/{card.copyOf}
         </span>
@@ -135,11 +174,11 @@ export function CardFace({
 }
 
 /** Card preview for deck editing/browsing (definition, not instance). */
-export function DefCard({ def, back, style }: { def: Pick<CardDef, 'name' | 'metadata' | 'frontImageId'>; back?: string; style?: CSSProperties }) {
+export function DefCard({ def, back, style }: { def: Pick<CardDef, 'name' | 'metadata' | 'frontImageId' | 'custom'>; back?: string; style?: CSSProperties }) {
   void back;
   return (
     <div className="card face" style={style} role="img" aria-label={def.name}>
-      {def.frontImageId ? <img className="card-img" src={imageUrl(def.frontImageId, true)} alt="" draggable={false} /> : <TextFace def={def} />}
+      {def.custom ? <CustomFace face={def.custom} /> : def.frontImageId ? <img className="card-img" src={imageUrl(def.frontImageId, true)} alt="" draggable={false} /> : <TextFace def={def} />}
     </div>
   );
 }

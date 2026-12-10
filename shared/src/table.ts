@@ -30,6 +30,10 @@ export interface TableDeck {
   defs: CardDef[];
   /** Zone the deck's cards start in on load/reset. */
   homeZoneId: string;
+  /** private-cards: a player's private deck, pulled in by its owner */
+  private?: boolean;
+  ownerId?: string;
+  ownerName?: string;
 }
 
 export interface CardInst {
@@ -110,6 +114,8 @@ export interface Area {
   id: string;
   name: string;
   slots: string[];
+  /** private-cards: the "Private cards" area made by pulling private cards in */
+  private?: boolean;
   /** per-area-zone-views: the per-player slots this area draws as ordinary zones (the rest show by player). */
   asZones?: string[];
 }
@@ -243,6 +249,9 @@ export const TableDeckSchema = z.object({
   backImageId: ImageIdSchema.optional(),
   defs: z.array(CardDefSchema),
   homeZoneId: id,
+  private: z.boolean().optional(),
+  ownerId: z.string().optional(),
+  ownerName: z.string().max(60).optional(),
 });
 
 export const ActionSchema = z.discriminatedUnion('type', [
@@ -427,6 +436,10 @@ export type SystemAction =
   | { type: 'seatLeave'; playerId: string; reason: 'left' | 'kicked' | 'expired' }
   | { type: 'loadDeck'; deck: z.infer<typeof TableDeckSchema>; zone?: string }
   | { type: 'reloadDeck'; deckId: string; deck: z.infer<typeof TableDeckSchema> }
+  /** private-cards: a seated player brings their private deck: the "Private cards" area and their own pile */
+  | { type: 'pullPrivate'; deck: z.infer<typeof TableDeckSchema> }
+  /** private-cards: the owner changed their private deck: definitions in place, new cards home, deleted ones gone */
+  | { type: 'deckDefs'; deck: string; defs: CardDef[]; versionId: string }
   | { type: 'autoHost'; playerId: string }
   | { type: 'autoPass' }
   /** request-hand-view: the asker stopped viewing that table, so their pending asks end (except the seat now viewed). */

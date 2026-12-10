@@ -10,6 +10,7 @@ import { SelectDial } from './CardDial';
 import { dialActions, type DialAction } from './dial';
 import { sendPoint } from './points';
 import { useTable } from '../store/table';
+import { PrivateCardMaker, savePrivateCard } from '../components/PrivateCards';
 import {
   detailsScrolls,
   jogIndex,
@@ -102,6 +103,8 @@ interface FvPress {
  */
 export function FullView({ view, h, onClose }: { view: TableView; h: string; onClose: () => void }) {
   const [mode, setModeState] = useState<'card' | 'details'>(readFullViewMode);
+  /** private-cards: the owner editing the shown card */
+  const [editing, setEditing] = useState<CardDef | null>(null);
   const [cur, setCur] = useState(h);
   const press = useRef<FvPress | null>(null);
   const momentum = useRef(0);
@@ -153,6 +156,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const down = () => (mode === 'details' ? setMode('card') : onClose());
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (editing) return; // the card maker has the keys
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowDown') down();
       else if (e.key === 'ArrowRight') step(1);
@@ -203,7 +207,9 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else onClose();
   }, [m, onClose]);
   if (!m) return null;
-  const actions = dialActions(view, m.card, m.zone, { canSelect: !!zoneId && canSelect(zoneId) });
+  const deckOf = view.decks.find((d) => d.id === m.card.deck);
+  const canEdit = !!m.def?.custom && !!deckOf?.private && deckOf.ownerId === view.me.playerId;
+  const actions = dialActions(view, m.card, m.zone, { canSelect: !!zoneId && canSelect(zoneId), canEdit });
   const doAction = (a: DialAction) => {
     const cards = [m.card.h];
     const send = useTable.getState().send;
@@ -214,6 +220,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else if (a === 'point') sendPoint({ cards });
     else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
     else if (a === 'peek') void send({ type: 'peek', cards });
+    else if (a === 'edit' && m.def) setEditing(m.def);
   };
   const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 176) * 2.5) / 3.5));
   const title = m.def ? m.def.name : 'Face-down card';
@@ -395,6 +402,21 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         <p className="dk-fv-selcount" data-testid="fv-selected">
           {selCount} selected
         </p>
+      )}
+      {editing?.custom && (
+        // full view's own swipes and taps stay out of the card maker
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerMove={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <PrivateCardMaker
+            initial={editing.custom}
+            onClose={() => setEditing(null)}
+            onSave={(face) => savePrivateCard(face, editing.id)}
+          />
+        </div>
       )}
     </div>
   );

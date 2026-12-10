@@ -101,6 +101,10 @@ export interface TableDeckView {
   homeZoneId: string;
   /** Host-only hint: the source deck has a newer saved version. */
   newerVersion?: boolean;
+  /** private-cards: a player's private deck (its cards show "<owner> n/N") */
+  private?: boolean;
+  ownerId?: string;
+  ownerName?: string;
 }
 
 export interface LogView {
@@ -310,6 +314,8 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     shareToken: z.string().max(64).optional(),
   }),
   z.object({ t: z.literal('table.reloadDeck'), rid, tableId, tableDeckId: z.string().max(64) }),
+  /** private-cards: a seated player pulls their private deck onto the table */
+  z.object({ t: z.literal('table.pullPrivate'), rid, tableId }),
   z.object({
     t: z.literal('table.applySetup'),
     rid,

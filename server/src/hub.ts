@@ -269,6 +269,12 @@ export class Hub {
         app.setups.applyToTable(s, me.id, msg.setupId, msg.slots, msg.shareToken);
         return ok();
       }
+      case 'table.pullPrivate': {
+        const s = app.tables.get(msg.tableId);
+        if (!s) throw new ActionError('NO_TABLE', 'That table no longer exists');
+        app.decks.pullPrivate(s, me.id);
+        return ok();
+      }
       case 'table.reloadDeck': {
         const s = this.hostSession(msg.tableId, me.id);
         await app.reloadDeckOnTable(s, msg.tableDeckId);

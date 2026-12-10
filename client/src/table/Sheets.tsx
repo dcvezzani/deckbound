@@ -709,8 +709,21 @@ export function DecksSheet({ view, onClose }: { view: TableView; onClose: () => 
     Promise.all([api('GET', '/api/decks'), api('GET', '/api/gallery?limit=50')]).then(([m, g]) => setMine([...m.builtIn, ...m.decks, ...g.decks].filter((d, i, a) => a.findIndex((x) => x.id === d.id) === i)));
   }, [view.me.isHost]);
   const deck = view.decks.find((d) => d.id === open);
+  // private-cards: a seated player brings their private deck when they choose to
+  const minePulled = view.decks.some((d) => d.private && d.ownerId === view.me.playerId);
+  const pull = () =>
+    getSocket()
+      ?.request({ t: 'table.pullPrivate', tableId: view.id })
+      .then(() => toast('Your private cards are on the table'), (e) => toast(e.message, 'error'));
   return (
     <Sheet title="Decks at this table" onClose={onClose}>
+      {!view.me.spectator && !minePulled && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          <button className="small" onClick={pull}>
+            Pull in my private cards
+          </button>
+        </div>
+      )}
       <div className="row wrap">
         {view.decks.map((d) => (
           <button key={d.id} className={open === d.id ? 'primary small' : 'small'} onClick={() => setOpen(d.id)}>
@@ -722,6 +735,19 @@ export function DecksSheet({ view, onClose }: { view: TableView; onClose: () => 
       {deck && (
         <>
           <div className="row wrap" style={{ marginTop: 8 }}>
+            {deck.private && (view.me.isHost || deck.ownerId === view.me.playerId) && (
+              <button
+                className="small"
+                onClick={() => {
+                  const mine = deck.ownerId === view.me.playerId;
+                  const whose = mine ? 'your' : `${deck.ownerName ?? 'this player'}'s`;
+                  if (confirm(`Remove ${whose} private cards from the table? The deck itself is kept.`)) send({ type: 'unloadDeck', deck: deck.id });
+                }}
+              >
+                {deck.ownerId === view.me.playerId ? 'Remove my private cards' : `Remove ${deck.ownerName ?? 'this player'}'s private cards`}
+              </button>
+            )}
+            {!deck.private && (
             <button
               className="small"
               onClick={async () => {
@@ -731,12 +757,13 @@ export function DecksSheet({ view, onClose }: { view: TableView; onClose: () => 
             >
               Clone to my library
             </button>
+            )}
             {view.me.isHost && deck.newerVersion && (
               <button className="small primary" onClick={() => getSocket()?.request({ t: 'table.reloadDeck', tableId: view.id, tableDeckId: deck.id })}>
                 Newer version: reload
               </button>
             )}
-            {view.me.isHost && (
+            {view.me.isHost && !deck.private && (
               <button className="small" onClick={() => confirm(`Remove ${deck.name} and all its cards from the table?`) && send({ type: 'unloadDeck', deck: deck.id })}>
                 Unload
               </button>
