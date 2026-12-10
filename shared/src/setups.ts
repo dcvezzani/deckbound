@@ -75,6 +75,8 @@ export const SetupContentSchema = z.object({
   handView: z.enum(['open', 'collapsed', 'auto']).optional(),
   /** draw-count: the table's default draw count (missing = 1). */
   drawCount: z.number().int().min(1).max(20).optional(),
+  /** out-of-turn-play: the table's turn rule (missing = relaxed). */
+  turnRule: z.literal('strict').optional(),
   /** setup-areas: the table's areas in tab order (missing = one area, Main, with every zone). */
   areas: z.array(SetupAreaSchema).min(1).max(12).optional(),
   /** Opt-in exact arrangement, for the player count it was recorded with. */
@@ -129,6 +131,7 @@ export interface Plan {
   handView?: 'open' | 'collapsed' | 'auto';
   /** draw-count: the table's default draw count. */
   drawCount?: number;
+  turnRule?: 'strict';
 }
 
 export type ExpandResult = { ok: true; plan: Plan } | { ok: false; code: string; message: string };
@@ -235,7 +238,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
       for (const card of cards) fixed.push({ ...card, to });
     }
     c.fixed.hands.forEach((cards, i) => cards.forEach((card) => fixed.push({ ...card, to: { hand: i } })));
-    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
+    return { ok: true, plan: { zones, homes: { ...c.homes }, deals: [], fixed, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.turnRule ? { turnRule: c.turnRule } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
   }
 
   // fixed counts first (to know how much 'rest' gets), then emit deals in order
@@ -273,7 +276,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
     const total = handCount === 'rest' ? left(handSlot) : handCount * n;
     for (let k = 0; k < total; k++) deals.push({ slot: handSlot, to: { hand: k % n }, faceUp: handUp, count: 1 });
   }
-  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
+  return { ok: true, plan: { zones, homes: { ...c.homes }, deals, counters, ...(c.handView ? { handView: c.handView } : {}), ...(c.drawCount && c.drawCount > 1 ? { drawCount: c.drawCount } : {}), ...(c.turnRule ? { turnRule: c.turnRule } : {}), ...(c.areas ? { areas: structuredClone(c.areas) } : {}) } };
 }
 
 // --------------------------------------------------------------------------------- the library
@@ -420,7 +423,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
     return { name: a.name.slice(0, 40), zones: zs };
   });
   const n = Math.max(1, order.length);
-  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}), ...(state.settings.drawCount && state.settings.drawCount > 1 ? { drawCount: state.settings.drawCount } : {}), ...(areas.length ? { areas } : {}) };
+  const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}), ...(state.settings.drawCount && state.settings.drawCount > 1 ? { drawCount: state.settings.drawCount } : {}), ...(state.settings.turnRule ? { turnRule: state.settings.turnRule } : {}), ...(areas.length ? { areas } : {}) };
   if (opts.fixed) {
     const card = (id: string) => {
       const c = state.cards[id];

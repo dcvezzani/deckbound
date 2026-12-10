@@ -667,7 +667,8 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     if (s.turn.active !== seat!.id) fail('NOT_YOUR_TURN', `It's ${activePlayerName(s)}'s turn`);
     return;
   }
-  if (s.mode !== 'turn' || ALWAYS_ALLOWED.has(action.type) || s.turn.active === seat!.id) return;
+  // out-of-turn-play: only the Strict turn rule keeps the table to the active player
+  if (s.mode !== 'turn' || s.settings.turnRule !== 'strict' || ALWAYS_ALLOWED.has(action.type) || s.turn.active === seat!.id) return;
   // Turn-based mode, not the active player: allow only changes confined to the actor's own hand.
   const own = (zid: string | undefined) => !!zid && !!s.zones[zid] && isOwnHand(s, s.zones[zid], actor);
   let confined = false;
@@ -707,6 +708,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
   const now = ctx.now;
 
   authorize(s, action, actor, loc);
+  // out-of-turn-play: cards placed by a player's move remember their seat; any other way into a zone forgets it
+  const placedBy = new Set<string>();
+  const actorSeat = seatOfPlayer(s, actor)?.id;
 
   const doMove = (
     ids: string[],
@@ -722,6 +726,11 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const face = to.face ?? opts.faces?.[id] ?? opts.face;
       if (face) c.faceUp = face === 'up';
       touched.add(id);
+      if (from.get(id) !== to.id) {
+        if (to.kind !== 'hand' && actorSeat) c.by = actorSeat;
+        else delete c.by;
+      }
+      placedBy.add(id);
     }
     insert(s, to, ids, opts.index, loc);
     if (to.layout === 'free') {
@@ -1599,6 +1608,14 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         if (action.drawCount === 1) delete st.drawCount;
         else st.drawCount = action.drawCount;
       }
+      // out-of-turn-play: the turn rule (relaxed is stored as missing)
+      const ruleWas = st.turnRule ?? 'relaxed';
+      if (action.turnRule && action.turnRule !== ruleWas) {
+        if (action.turnRule === 'strict') st.turnRule = 'strict';
+        else delete st.turnRule;
+        log(s, now, actor, `${who} made turns ${action.turnRule}`, 'system');
+        if (action.locked === undefined && Object.keys(action).filter((k) => k !== 'type' && k !== 'turnRule').length === 0) break;
+      }
       if (action.locked !== undefined && action.locked !== st.locked) {
         st.locked = action.locked;
         log(s, now, actor, `${who} ${st.locked ? 'locked' : 'unlocked'} the table`, 'system');
@@ -1667,6 +1684,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       // draw-count: and its default draw count (1 when the setup has none)
       if (plan.drawCount && plan.drawCount > 1) s.settings.drawCount = plan.drawCount;
       else delete s.settings.drawCount;
+      if (plan.turnRule === 'strict') s.settings.turnRule = 'strict';
+      else delete s.settings.turnRule;
       const seated = s.seats.filter((x) => x.playerId);
       const hostAt = Math.max(0, seated.findIndex((x) => x.playerId === s.hostId));
       const dealOrder = seated.slice(hostAt).concat(seated.slice(0, hostAt));
@@ -1911,7 +1930,19 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     }
   }
   normalizeOrder(s); // per-player copies stay together whatever changed the order
+  forgetMovers(prev, s, placedBy, action.type === 'shuffle' ? action.zone : null);
   return res;
+}
+
+/** out-of-turn-play: a card that changed zone other than by a player's move, or was shuffled, shows no mover. */
+function forgetMovers(prev: TableState, s: TableState, placedBy: Set<string>, shuffled: string | null) {
+  const was = locate(prev);
+  for (const z of Object.values(s.zones))
+    for (const id of z.cards) {
+      const c = s.cards[id];
+      if (!c.by || placedBy.has(id)) continue;
+      if (z.id === shuffled || was.get(id) !== z.id) delete c.by;
+    }
 }
 
 function cardOrder(d: TableDeck, c: CardInst): number {

@@ -1015,6 +1015,13 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
           {/* draw-count: how many cards a pile's Draw takes for players who haven't picked their own */}
           <label htmlFor="sdrawc">Default draw count</label>
           <input id="sdrawc" type="number" min={1} max={20} style={{ width: 80 }} value={st.drawCount ?? 1} onChange={(e) => { const n = Math.floor(Number(e.target.value)); if (n >= 1 && n <= 20) send({ type: 'settings', drawCount: n }); }} />
+          {/* out-of-turn-play: in turn-based mode, may players act on someone else's turn? */}
+          <label htmlFor="sturnr">Turn rule</label>
+          <select id="sturnr" value={st.turnRule ?? 'relaxed'} onChange={(e) => send({ type: 'settings', turnRule: e.target.value as 'strict' | 'relaxed' })}>
+            <option value="relaxed">Relaxed: anyone may play at any time</option>
+            <option value="strict">Strict: only the active player changes the table</option>
+          </select>
+          <p className="small-text muted" style={{ marginTop: 2 }}>Applies in turn-based mode.</p>
           <label htmlFor="svis">Visibility</label>
           <select id="svis" value={st.visibility} onChange={(e) => send({ type: 'settings', visibility: e.target.value })}>
             <option value="public">Public</option>

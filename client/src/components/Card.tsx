@@ -71,6 +71,7 @@ export function CardFace({
   turnFit,
   turnShift,
   decorative = false,
+  mover,
 }: {
   card: CardView;
   decks: TableDeckView[];
@@ -85,6 +86,8 @@ export function CardFace({
   turnShift?: { dx: number; dy: number };
   /** pile-shows-turned: a card drawn only to be seen beneath another: no handle, no label, no marks, not announced or tappable. */
   decorative?: boolean;
+  /** out-of-turn-play: who put the card in its zone (initials on their color); absent for one's own cards. */
+  mover?: { initials: string; color: string; ink: string; name: string };
 }) {
   const def = findDef(decks, card);
   const turn = upright ? undefined : rotationTransform(card.rot, turnFit, turnShift);
@@ -118,6 +121,11 @@ export function CardFace({
       {!decorative && showFace && card.copyOf !== undefined && card.copyOf > 1 && (
         <span className="copy-badge" data-testid="copy-badge">
           {card.copyNo}/{card.copyOf}
+        </span>
+      )}
+      {!decorative && mover && (
+        <span className="mover-badge" data-testid="mover" title={`Played by ${mover.name}`} style={{ background: mover.color, color: mover.ink }}>
+          {mover.initials}
         </span>
       )}
       {!decorative && card.shownTo && <span className="mark shown" title="Shown">👁</span>}

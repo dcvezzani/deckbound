@@ -453,6 +453,13 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
         <label htmlFor="sdraw">Default draw count</label>
         <input id="sdraw" type="number" min={1} max={20} style={{ width: 70 }} value={content.drawCount ?? 1} disabled={disabled} onChange={(e) => update((c) => { const n = Math.max(1, Math.min(20, Math.floor(Number(e.target.value)) || 1)); if (n > 1) c.drawCount = n; else delete c.drawCount; })} />
 
+        {/* out-of-turn-play: the table's turn rule */}
+        <label htmlFor="sturn">Turn rule</label>
+        <select id="sturn" value={content.turnRule ?? 'relaxed'} disabled={disabled} style={{ width: 'auto' }} onChange={(e) => update((c) => void (e.target.value === 'strict' ? (c.turnRule = 'strict') : delete c.turnRule))}>
+          <option value="relaxed">Relaxed: anyone may play at any time</option>
+          <option value="strict">Strict: only the active player changes the table</option>
+        </select>
+
         <h3>Decks</h3>
         <ul className="list" aria-label="Deck slots">
           {content.slots.map((s, i) => (

@@ -43,6 +43,8 @@ export interface CardInst {
   shownTo: string[];
   shownBy: string | null;
   peekedBy: string[];
+  /** out-of-turn-play: the seat of the player who last moved the card into its current zone (missing = nobody). */
+  by?: string;
 }
 
 export interface Zone {
@@ -178,6 +180,8 @@ export interface TableSettings {
   handView?: HandView;
   /** draw-count: how many cards a pile's Draw takes for players who haven't picked their own (missing = 1). */
   drawCount?: number;
+  /** out-of-turn-play: in turn-based mode, only the active player changes shared zones (missing = relaxed). */
+  turnRule?: 'strict';
 }
 
 export interface TableState {
@@ -400,6 +404,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     locked: z.boolean().optional(),
     handView: z.enum(HAND_VIEWS).optional(),
     drawCount: z.number().int().min(1).max(20).optional(),
+    turnRule: z.enum(['strict', 'relaxed']).optional(),
   }),
   z.object({ type: z.literal('moveSeat'), seat: id, toIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('resolveVacated'), seat: id, returnTo: z.union([z.literal('keep'), id]) }),

@@ -44,6 +44,7 @@ import {
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
 import { useTableAnims } from './anims';
+import { moverOf } from '../lib/mover';
 import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -522,13 +523,14 @@ function Banners({
   );
 }
 
-function Card({ view, card }: { view: TableView; card: CardView }) {
+function Card({ view, card, badge = true }: { view: TableView; card: CardView; badge?: boolean }) {
   const sel = useDeck((s) => selHas(s.sel, card.h));
   const lifted = useDeck((s) => !!s.drag?.hs.includes(card.h));
   return (
     <CardFace
       card={card}
       decks={view.decks}
+      mover={badge ? moverOf(view, card) : undefined}
       className={`${sel ? 'selected dk-sel' : ''}${lifted ? ' dk-lifted' : ''}`}
     />
   );
@@ -894,7 +896,7 @@ function ZoneBox({
     const top = zone.cards[0];
     body = (
       <div className={`dk-pile${zone.cards.length > 1 ? ' stack' : ''}`} data-testid={`pile-${zone.name}`}>
-        {top ? <Card view={view} card={top} /> : <div className="dk-empty-slot" />}
+        {top ? <Card view={view} card={top} badge={false} /> : <div className="dk-empty-slot" />}
         {zone.cards.length > 0 && <em className="dk-ct">{zone.cards.length}</em>}
       </div>
     );
@@ -1414,7 +1416,7 @@ function Loupe({ view }: { view: TableView }) {
       style={box ? ({ top: box.top, ['--card-w' as string]: `${box.width}px` } as CSSProperties) : undefined}
     >
       {/* consistent-card-orientation: turned as on the table, fitted to the loupe's box */}
-      <CardFace card={c} decks={view.decks} large turnFit={turnedFit(c.rot, 1)} />
+      <CardFace card={c} decks={view.decks} large turnFit={turnedFit(c.rot, 1)} mover={moverOf(view, c)} />
     </div>
   );
 }

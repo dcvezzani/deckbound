@@ -2831,3 +2831,36 @@ test('switch per player: a shared zone with a card becomes one per player (card 
   await expect(dave.getByRole('region', { name: "Sam's Character" })).toHaveCount(0);
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('out-of-turn play: Relaxed lets anyone play onto the Table and others see who played it; Strict refuses moves out of turn', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(alex, 'Spell table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Spell table');
+  await alex.getByTestId('mode-chip').click();
+  await alex.getByRole('button', { name: 'Switch' }).click();
+  await expect(alex.getByTestId('turn-bar')).toHaveText(/your turn/);
+  await deal(alex, 2);
+  await expect(hand(sam)).toHaveCount(2);
+
+  // Sam plays a rebuff onto the Table on Alex's turn
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
+  await expect(sam.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
+  await expect(hand(sam)).toHaveCount(1);
+  await expect(alex.getByTestId('turn-bar')).toHaveText(/your turn/);
+  await expect(alex.getByTestId('row-Table').getByTestId('mover')).toHaveText('S');
+  await expect(sam.getByTestId('row-Table').getByTestId('mover')).toHaveCount(0);
+
+  // the host makes turns Strict: Sam's next play is refused
+  await alex.getByRole('button', { name: 'Table settings' }).click();
+  await alex.locator('#sturnr').selectOption('strict');
+  await alex.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sam.getByText('Alex made turns strict')).toBeVisible();
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
+  await sam.waitForTimeout(500);
+  await expect(hand(sam)).toHaveCount(1);
+  await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
+  await Promise.all([c1.close(), c2.close()]);
+});

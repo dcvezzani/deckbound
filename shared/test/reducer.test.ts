@@ -384,9 +384,10 @@ describe('authorize (2.7)', () => {
     eng.dispatch({ type: 'settings', openHands: true }, ALEX.playerId, ctx());
     for (const c of cards) expect(eng.state.cards[c].peekedBy).not.toContain(ALEX.playerId);
   });
-  it('turn-based: out-of-turn shared actions are refused, own-hand reorder allowed', () => {
+  it('turn-based (Strict turn rule): out-of-turn shared actions are refused, own-hand reorder allowed', () => {
     const { eng, deckZone } = setup();
     eng.dispatch({ type: 'draw', zone: deckZone, count: 3, from: 'top' }, SAM.playerId, ctx());
+    eng.dispatch({ type: 'settings', turnRule: 'strict' }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'setMode', mode: 'turn' }, ALEX.playerId, ctx());
     expect(() =>
       run(eng.state, { type: 'draw', zone: deckZone, count: 1, from: 'top' }, SAM.playerId),

@@ -1,4 +1,5 @@
 import { turnedFit } from '../table/rotation';
+import { moverOf } from '../lib/mover';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CardDef, CardView, TableView, ZoneView } from '@vct/shared';
 import { CardFace, findDef } from '../components/Card';
@@ -304,6 +305,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
               decks={view.decks}
               large
               turnFit={turnedFit(m.card.rot, w, window.innerWidth - 32)}
+              mover={m.zone.layout === 'pile' ? undefined : moverOf(view, m.card)}
             />
           </span>
           {m.def ? (
