@@ -1133,6 +1133,15 @@ body.dk-dragging {
   padding-block: 4px calc(4px + env(safe-area-inset-bottom, 0px));
   background: rgba(0, 0, 0, 0.4);
 }
+/* selection-bar-more: room to spare on a phone, whatever the font's width */
+@media (max-width: 420px) {
+  .dk-selbar {
+    gap: 4px;
+  }
+  .dk-selbar button {
+    padding: 0 10px;
+  }
+}
 .dk-selbar button[aria-pressed='true'] {
   background: var(--gold);
   color: var(--gold-ink) !important;
