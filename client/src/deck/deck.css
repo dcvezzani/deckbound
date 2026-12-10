@@ -1742,3 +1742,8 @@ body.dk-dragging {
     outline: 3px solid var(--glow);
   }
 }
+/* drag-tab-targets: a tab under a dragged card */
+.dk-tab.hot {
+  background: var(--gold) !important;
+  color: var(--gold-ink) !important;
+}

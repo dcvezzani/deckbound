@@ -216,7 +216,7 @@ test('drag + hold opens a lens to choose the spot; Show reveals a hand to the vi
   await Promise.all([c1.close(), c2.close(), c3.close()]);
 });
 
-test('areas: one editor at a time with loud announcements; a dragged card reaches another area through the corner map', async ({
+test('areas: one editor at a time with loud announcements; a dragged card reaches another area through the Map tab and through an area tab', async ({
   browser,
 }) => {
   const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
@@ -263,32 +263,44 @@ test('areas: one editor at a time with loud announcements; a dragged card reache
   await alex.getByRole('button', { name: /^Characters/ }).click();
   await expect(alex.getByTestId('counter-Round')).toHaveText('1');
 
-  // drag from Main: hold in a top corner, hold over Characters in the map, drop on Heroes
+  // drag from Main: hold over the Map tab, hold over Characters in the map, drop on Heroes
   await alex.getByRole('button', { name: 'Main', exact: true }).click();
   await deal(alex, 2);
   await expect(hand(alex)).toHaveCount(2);
-  const c = await center(alex, hand(alex).first());
-  await alex.mouse.move(c.x, c.y);
-  await alex.mouse.down();
-  await alex.mouse.move(c.x, c.y - 60, { steps: 6 });
-  const corner = (await alex.locator('.dk-corner.r').last().boundingBox())!;
-  await alex.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2, { steps: 8 });
+  const toward = async (loc: ReturnType<Page['locator']>) =>
+    alex.mouse.move(...(Object.values(await center(alex, loc)) as [number, number]), { steps: 6 });
+  const lift = async () => {
+    const c = await center(alex, hand(alex).first());
+    await alex.mouse.move(c.x, c.y);
+    await alex.mouse.down();
+    await alex.mouse.move(c.x, c.y - 60, { steps: 6 });
+  };
+  await lift();
+  // no Area map corners over the header while the tabs show
+  await expect(alex.locator('.dk-corner')).toHaveCount(0);
+  const tabs = alex.getByRole('navigation', { name: 'Areas' });
+  await toward(tabs.getByRole('button', { name: 'Map', exact: true }));
+  await expect(tabs.getByRole('button', { name: 'Map', exact: true })).toHaveClass(/hot/);
   await expect(alex.getByRole('dialog', { name: 'Area map' })).toBeVisible();
-  await alex.mouse.move(
-    ...(Object.values(await center(alex, alex.locator('[data-t^="area:"]', { hasText: 'Characters' }))) as [
-      number,
-      number,
-    ]),
-    { steps: 6 },
+  await toward(
+    alex.getByRole('dialog', { name: 'Area map' }).locator('[data-t^="area:"]', { hasText: 'Characters' }),
   );
   await expect(alex.getByRole('region', { name: 'Heroes' })).toBeVisible();
-  await alex.mouse.move(
-    ...(Object.values(await center(alex, alex.getByRole('region', { name: 'Heroes' }))) as [number, number]),
-    { steps: 6 },
-  );
+  await toward(alex.getByRole('region', { name: 'Heroes' }));
   await alex.mouse.up();
   await expect(alex.getByTestId('row-Heroes').locator('[data-h]')).toHaveCount(1);
   await expect(hand(alex)).toHaveCount(1);
+
+  // from Main again, through the Characters tab
+  await alex.getByRole('button', { name: 'Main', exact: true }).click();
+  await lift();
+  await toward(tabs.getByRole('button', { name: /^Characters/ }));
+  await expect(alex.getByRole('region', { name: 'Heroes' })).toBeVisible();
+  await expect(alex.getByRole('dialog', { name: 'Area map' })).toHaveCount(0);
+  await toward(alex.getByRole('region', { name: 'Heroes' }));
+  await alex.mouse.up();
+  await expect(alex.getByTestId('row-Heroes').locator('[data-h]')).toHaveCount(2);
+  await expect(tabs.getByRole('button', { name: /^Characters/ })).toHaveAttribute('aria-pressed', 'true');
   await Promise.all([c1.close(), c2.close()]);
 });
 
@@ -2075,7 +2087,7 @@ test('drag edges with the header folded (phone): holding over the middle of the 
   await dave.mouse.up();
   await expect(dave.getByTestId('pile-Discard').locator('.dk-ct')).toHaveText('1');
 
-  // the left end of the header is the Area map corner
+  // the right end of the header is the Area map corner
   const c2 = await center(dave, hand(dave).first());
   await dave.mouse.move(c2.x, c2.y);
   await dave.mouse.down();

@@ -828,6 +828,7 @@ function openTarget(key: string) {
     vibrate();
     useDeck.setState({ map: 'drag', drag: { ...d, hover: null } });
   } else if (k === 'area') {
+    if (id === (st.area ?? v?.areas[0]?.id)) return; // drag-tab-targets: the area already shown
     vibrate();
     useDeck.setState({ area: id, map: null, lens: null, drag: { ...d, hover: null } });
   } else if (k === 'zone' && v && narrowPane(id)) {

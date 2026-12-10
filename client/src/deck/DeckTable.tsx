@@ -229,14 +229,20 @@ export function DeckTable({ view }: { view: TableView }) {
       <Banners view={view} editing={editing} areaName={area?.name ?? ''} areaId={area?.id ?? ''} />
 
       {!headerHidden && (
-        <nav className="dk-tabs dk-px" aria-label="Areas">
+        <nav
+          className="dk-tabs dk-px"
+          aria-label="Areas"
+          // drag-tab-targets: while dragging, the tabs are targets and the rest of the row scrolls the board up
+          {...(st.drag ? { 'data-t': 'edge:up' } : {})}
+        >
           {view.areas.map((a) => {
             const holder = view.areaLocks[a.id];
             return (
               <button
                 key={a.id}
                 data-area={a.id}
-                className={`dk-tab${a.id === area?.id ? ' on' : ''}`}
+                {...(st.drag ? { 'data-t': `area:${a.id}` } : {})}
+                className={`dk-tab${a.id === area?.id ? ' on' : ''}${st.drag?.hover === `area:${a.id}` ? ' hot' : ''}`}
                 aria-pressed={a.id === area?.id}
                 onClick={() => useDeck.setState({ area: a.id })}
               >
@@ -245,7 +251,11 @@ export function DeckTable({ view }: { view: TableView }) {
               </button>
             );
           })}
-          <button className="dk-tab end" onClick={() => useDeck.setState({ map: 'tap' })}>
+          <button
+            className={`dk-tab end${st.drag?.hover === 'corner' ? ' hot' : ''}`}
+            {...(st.drag ? { 'data-t': 'corner' } : {})}
+            onClick={() => useDeck.setState({ map: 'tap' })}
+          >
             Map
           </button>
           {!view.me.spectator && area && (
@@ -1328,7 +1338,11 @@ function DragAids({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
   const dragging = useDeck((s) => !!s.drag);
   const hover = useDeck((s) => s.drag?.hover ?? null);
   const map = useDeck((s) => s.map);
-  const [box, setBox] = useState<{ b: DOMRect; bands: { top: number; bottom: number }[] } | null>(null);
+  const [box, setBox] = useState<{
+    b: DOMRect;
+    bands: { top: number; bottom: number }[];
+    corner: boolean;
+  } | null>(null);
   useLayoutEffect(() => {
     if (!dragging) return setBox(null);
     const b = boardRef.current?.getBoundingClientRect();
@@ -1337,40 +1351,35 @@ function DragAids({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
     const top = document.querySelector('.dk-top')?.getBoundingClientRect();
     const tabs = document.querySelector('.dk-tabs')?.getBoundingClientRect();
     if (!b || !top) return;
-    const bands = [{ top: top.top, bottom: tabs ? top.bottom : b.top }];
-    if (tabs) bands.push({ top: tabs.top, bottom: b.top });
-    setBox({ b, bands });
+    // drag-tab-targets: the tab row is its own target (its tabs, the rest scrolls); without it, the top line reaches
+    // down to the board and keeps one Area map corner at its right end
+    setBox({ b, bands: [{ top: top.top, bottom: tabs ? top.bottom : b.top }], corner: !tabs });
   }, [dragging, boardRef]);
   if (!dragging || !box || map) return null;
-  const { b, bands } = box;
-  const cw = 78;
+  const { b, bands, corner } = box;
+  const cw = corner ? 78 : 0;
   return (
     <>
       {bands.map((band, i) => {
-        // the band next to the board reaches a little into it, as the corners always have
-        const h = band.bottom - band.top + (i === bands.length - 1 ? 20 : 0);
+        // the band next to the board reaches a little into it, as the corner always has
+        const h = band.bottom - band.top + (corner ? 20 : 0);
         return (
           <Fragment key={i}>
-            <div
-              className={`dk-corner${hover === 'corner' ? ' hot' : ''}`}
-              data-t="corner"
-              style={{ left: b.left, top: band.top, width: cw, height: h }}
-            >
-              Area map
-            </div>
-            <div
-              className={`dk-corner r${hover === 'corner' ? ' hot' : ''}`}
-              data-t="corner"
-              style={{ left: b.right - cw, top: band.top, width: cw, height: h }}
-            >
-              Area map
-            </div>
+            {corner && (
+              <div
+                className={`dk-corner r${hover === 'corner' ? ' hot' : ''}`}
+                data-t="corner"
+                style={{ left: b.right - cw, top: band.top, width: cw, height: h }}
+              >
+                Area map
+              </div>
+            )}
             <div
               className="dk-edge"
               data-t="edge:up"
               style={{
-                left: b.left + cw,
-                width: b.width - 2 * cw,
+                left: b.left,
+                width: b.width - cw,
                 top: band.top,
                 height: band.bottom - band.top,
               }}
