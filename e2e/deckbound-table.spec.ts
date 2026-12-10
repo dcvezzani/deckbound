@@ -3123,3 +3123,82 @@ test('selection bar on a phone: the count, Point, Clear and More… fit on one l
   await expect(menu).toHaveCount(0);
   await ctx.close();
 });
+
+test('full view actions: a tap on Select selects; a slide opens a ring of the card’s actions; dial to Flip and tap the centre; tap Rotate; tap outside closes; only what applies (phone)', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Dial table', { deck: 'builtin-standard-52' });
+  await deal(dave, 2, { justMe: true });
+  await expect(hand(dave)).toHaveCount(2);
+  await settle(dave);
+  // a card face up on the Table
+  const from = await center(dave, hand(dave).first());
+  const table = dave.getByTestId('row-Table').locator('[data-h]');
+  const to = await center(dave, dave.getByRole('region', { name: 'Table' }));
+  await touchPath(dave, [
+    ...line(from, { x: from.x, y: from.y - 60 }, 6),
+    ...line({ x: from.x, y: from.y - 60 }, to, 10),
+  ]);
+  await expect(table).toHaveCount(1);
+  await settle(dave);
+  await touchPath(dave, [await center(dave, table.first())], { holdMs: 750 });
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  await expect(fv).toBeVisible();
+  const select = fv.getByRole('button', { name: /^Select/ });
+  const ring = dave.getByRole('menu', { name: 'Card actions' });
+
+  // a tap still selects, and no ring opens
+  await select.tap();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(ring).toHaveCount(0);
+  await select.tap();
+  await expect(select).toHaveAttribute('aria-pressed', 'false');
+
+  // press and slide: the ring opens with Select focused; a face-up Table card has no Show or Peek
+  const b = (await select.boundingBox())!;
+  const s = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const open = async () => {
+    await dave.mouse.move(s.x, s.y);
+    await dave.mouse.down();
+    await dave.mouse.move(s.x, s.y - 30, { steps: 4 });
+    await expect(dave.getByTestId('card-dial')).toBeVisible();
+    return { x: s.x, y: s.y - 30 };
+  };
+  let c = await open();
+  await expect(ring.getByRole('menuitem')).toHaveText(['Select', 'Flip', 'Rotate', 'Point']);
+  await expect(dave.getByTestId('dial-centre')).toHaveText('Select');
+  // the whole ring is on screen
+  const vw = dave.viewportSize()!;
+  for (const item of await ring.getByRole('menuitem').all()) {
+    const r = (await item.boundingBox())!;
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(vw.width);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+  }
+  // move the finger right, towards Flip: it grows and the centre names it; release keeps the ring
+  await dave.mouse.move(c.x + 80, c.y, { steps: 6 });
+  await expect(ring.getByRole('menuitem', { name: 'Flip' })).toHaveAttribute('data-focus', 'true');
+  await expect(dave.getByTestId('dial-centre')).toHaveText('Flip');
+  await dave.mouse.up();
+  await expect(dave.getByTestId('card-dial')).toBeVisible();
+  await dave.getByTestId('dial-centre').click();
+  await expect(ring).toHaveCount(0);
+  await expect(table.first()).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(fv).toBeVisible();
+
+  // tap an action directly
+  c = await open();
+  await dave.mouse.up();
+  await ring.getByRole('menuitem', { name: 'Rotate' }).click();
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
+
+  // tap outside: closes, nothing changes
+  c = await open();
+  await dave.mouse.up();
+  await dave.mouse.click(8, 8);
+  await expect(ring).toHaveCount(0);
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
+  await expect(fv).toBeVisible();
+  await ctx.close();
+});

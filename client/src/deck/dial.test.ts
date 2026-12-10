@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { angleToIndex, dialActions, ringCentre, sizeAt, slotAt } from './dial';
+
+const me = { seatId: 's1', spectator: false } as never;
+describe('full-view-actions: the dial', () => {
+  it('offers what applies to the card', () => {
+    const up = { known: true, faceUp: true };
+    expect(dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true })).toEqual([
+      'select',
+      'flip',
+      'rotate',
+      'point',
+    ]);
+    // my own hand card that others cannot see: Show
+    expect(
+      dialActions(
+        { me },
+        { known: true, faceUp: false },
+        { kind: 'hand', seatId: 's1' },
+        { canSelect: true },
+      ),
+    ).toContain('show');
+    // a back in another player's hand: no Flip or Rotate, Peek is not for hands I cannot see either way
+    const back = dialActions(
+      { me },
+      { known: false, faceUp: false },
+      { kind: 'hand', seatId: 's2' },
+      { canSelect: true },
+    );
+    expect(back).not.toContain('flip');
+    expect(back).toContain('peek');
+    // a spectator: nothing but what they can select
+    expect(
+      dialActions(
+        { me: { seatId: null, spectator: true } as never },
+        up,
+        { kind: 'shared', seatId: null },
+        { canSelect: false },
+      ),
+    ).toEqual([]);
+    expect(
+      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).at(-1),
+    ).toBe('edit');
+  });
+  it('turns a direction into a slot, clockwise from the top', () => {
+    expect(angleToIndex(0, -50, 4)).toBe(0);
+    expect(angleToIndex(50, 0, 4)).toBe(1);
+    expect(angleToIndex(0, 50, 4)).toBe(2);
+    expect(angleToIndex(-50, 0, 4)).toBe(3);
+    expect(angleToIndex(-5, -50, 4)).toBe(0);
+  });
+  it('places slots round the ring and telescopes from the focus', () => {
+    expect(slotAt(0, 4, 100)).toEqual({ x: 0, y: -100 });
+    expect(slotAt(1, 4, 100)).toEqual({ x: 100, y: 0 });
+    expect([0, 1, 2, 3, 4, 5].map((i) => sizeAt(i, 0, 6))).toEqual([1.35, 1.15, 1, 1, 1, 1.15]);
+  });
+  it('raises the ring above the button and keeps it on screen', () => {
+    expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 564 });
+    expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(136);
+  });
+});

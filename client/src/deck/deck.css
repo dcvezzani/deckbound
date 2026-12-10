@@ -1776,3 +1776,78 @@ body.dk-dragging {
 .dk-selmore > button[aria-checked='true'] {
   color: var(--gold);
 }
+/* full-view-actions: Select is a dial (a dotted ring says so); its ring of the card's actions */
+.dk-fv-nav .dk-dial-btn {
+  outline: 2px dotted rgba(242, 193, 78, 0.8);
+  outline-offset: 3px;
+  touch-action: none;
+}
+.dk-dial-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  touch-action: none;
+}
+.dk-dial {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+.dk-dial::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--r) - 44px);
+  top: calc(-1 * var(--r) - 44px);
+  width: calc(2 * var(--r) + 88px);
+  height: calc(2 * var(--r) + 88px);
+  border-radius: 50%;
+  background: rgba(6, 22, 16, 0.82);
+  border: 1px solid rgba(242, 193, 78, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.dk-dial .dk-dial-item,
+.dk-dial .dk-dial-centre {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--dk-ink, #eef5ef);
+}
+.dk-dial .dk-dial-item {
+  min-width: 64px;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: #154a36;
+  transition:
+    transform 0.12s ease-out,
+    background 0.12s;
+}
+.dk-dial-item.focus {
+  background: #f2c14e;
+  border-color: #f2c14e;
+  color: #241a00;
+}
+.dk-dial .dk-dial-centre {
+  width: 84px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  border: 2px dotted rgba(242, 193, 78, 0.8);
+  background: rgba(255, 255, 255, 0.08);
+}
+.dk-dial-layer.reduced .dk-dial-item {
+  transition: none;
+}
+.dk-dial-layer.reduced .dk-dial-item.focus {
+  background: #154a36;
+  color: var(--dk-ink, #eef5ef);
+  outline: 3px solid #f2c14e;
+}

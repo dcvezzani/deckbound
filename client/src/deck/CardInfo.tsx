@@ -6,6 +6,10 @@ import { CardFace, findDef } from '../components/Card';
 import { MetaList } from '../pages/DeckEditor';
 import { seatName, selHas, useDeck } from './store';
 import { canSelect, focusCard, toggleCard } from './gestures';
+import { SelectDial } from './CardDial';
+import { dialActions, type DialAction } from './dial';
+import { sendPoint } from './points';
+import { useTable } from '../store/table';
 import {
   detailsScrolls,
   jogIndex,
@@ -101,6 +105,8 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const [cur, setCur] = useState(h);
   const press = useRef<FvPress | null>(null);
   const momentum = useRef(0);
+  /** after an action from the ring: the card's place, to follow it if it gets a fresh handle (flipped face down) */
+  const keepPlace = useRef<{ zone: string; i: number; until: number } | null>(null);
   const m = cardInfoModel(view, cur);
   const cards = m?.zone.cards ?? [];
   const i = m ? cards.findIndex((c) => c.h === cur) : -1;
@@ -187,10 +193,28 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     if (zoneId) focusCard(zoneId, cur);
   }, [zoneId, cur]);
   // the card left its zone (or the zone went away): close
+  // — unless the player just acted on it from the ring and it only got a fresh handle: stay on its place
   useEffect(() => {
-    if (!m) onClose();
+    if (m) return;
+    const f = keepPlace.current;
+    keepPlace.current = null;
+    const there = f && Date.now() < f.until ? view.zones.find((z) => z.id === f.zone)?.cards[f.i] : undefined;
+    if (there) setCur(there.h);
+    else onClose();
   }, [m, onClose]);
   if (!m) return null;
+  const actions = dialActions(view, m.card, m.zone, { canSelect: !!zoneId && canSelect(zoneId) });
+  const doAction = (a: DialAction) => {
+    const cards = [m.card.h];
+    const send = useTable.getState().send;
+    keepPlace.current = { zone: m.zone.id, i, until: Date.now() + 3000 };
+    if (a === 'select') toggle();
+    else if (a === 'flip') void send({ type: 'flip', cards });
+    else if (a === 'rotate') void send({ type: 'rotate', cards, by: 2 });
+    else if (a === 'point') sendPoint({ cards });
+    else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
+    else if (a === 'peek') void send({ type: 'peek', cards });
+  };
   const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 176) * 2.5) / 3.5));
   const title = m.def ? m.def.name : 'Face-down card';
   return (
@@ -354,10 +378,14 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         <button aria-label="Previous card" disabled={i <= 0} onClick={() => step(-1)}>
           ‹
         </button>
-        {zoneId && canSelect(zoneId) && (
-          <button className="dk-fv-select" aria-pressed={selected} onClick={toggle}>
-            {selected ? 'Selected ✓' : 'Select'}
-          </button>
+        {/* full-view-actions: a tap selects; a press and slide opens the card's actions */}
+        {actions.length > 0 && (actions.includes('select') || actions.length > 1) && (
+          <SelectDial
+            selected={selected}
+            actions={actions}
+            onToggle={() => actions.includes('select') && toggle()}
+            onAct={doAction}
+          />
         )}
         <button aria-label="Next card" disabled={i >= cards.length - 1} onClick={() => step(1)}>
           ›

@@ -1,0 +1,70 @@
+/**
+ * full-view-actions: the pure parts of full view's ring of card actions (which apply, the dial's geometry, sizes).
+ */
+import type { CardView, TableView, ZoneView } from '@vct/shared';
+
+export type DialAction = 'select' | 'flip' | 'rotate' | 'point' | 'show' | 'peek' | 'edit';
+
+export const DIAL_LABELS: Record<DialAction, string> = {
+  select: 'Select',
+  flip: 'Flip',
+  rotate: 'Rotate',
+  point: 'Point',
+  show: 'Show',
+  peek: 'Peek',
+  edit: 'Edit card',
+};
+
+/** The card's actions, in the ring's fixed order (Select at the top, then clockwise); only those that apply. */
+export function dialActions(
+  view: Pick<TableView, 'me'>,
+  card: Pick<CardView, 'known' | 'faceUp'>,
+  zone: Pick<ZoneView, 'kind' | 'seatId'>,
+  opts: { canSelect: boolean; canEdit?: boolean },
+): DialAction[] {
+  const out: DialAction[] = [];
+  const me = view.me.seatId;
+  const others = (zone.kind === 'hand' || zone.kind === 'player') && zone.seatId !== me;
+  const seated = !view.me.spectator && !!me;
+  if (opts.canSelect) out.push('select');
+  if (seated && !others) out.push('flip', 'rotate');
+  if (seated) out.push('point');
+  if (seated && zone.kind === 'hand' && zone.seatId === me && !card.faceUp) out.push('show');
+  if (seated && !card.known) out.push('peek');
+  if (opts.canEdit) out.push('edit');
+  return out;
+}
+
+/** The slot (0 at the top, clockwise) that a finger at (dx, dy) from the ring's centre points at. */
+export function angleToIndex(dx: number, dy: number, n: number): number {
+  if (n <= 1) return 0;
+  let a = Math.atan2(dx, -dy); // 0 at the top, clockwise
+  if (a < 0) a += 2 * Math.PI;
+  return Math.round(a / ((2 * Math.PI) / n)) % n;
+}
+
+/** Where slot i of n sits, relative to the centre, on a ring of radius r. */
+export function slotAt(i: number, n: number, r: number): { x: number; y: number } {
+  const a = (i / n) * 2 * Math.PI;
+  return { x: Math.round(r * Math.sin(a)) || 0, y: Math.round(-r * Math.cos(a)) || 0 };
+}
+
+/** Gradient telescoping: the focused button largest, its neighbours a little smaller, the rest at rest. */
+export function sizeAt(i: number, focus: number, n: number): number {
+  const d = Math.min(Math.abs(i - focus), n - Math.abs(i - focus));
+  return d === 0 ? 1.35 : d === 1 ? 1.15 : 1;
+}
+
+/** The ring's centre: raised above the button so the whole ring fits, kept inside the screen. */
+export function ringCentre(
+  button: { x: number; y: number },
+  r: number,
+  screen: { w: number; h: number },
+  margin = 36,
+): { x: number; y: number } {
+  const pad = r + margin;
+  return {
+    x: Math.min(Math.max(button.x, pad), screen.w - pad),
+    y: Math.min(Math.max(button.y - r - margin, pad), screen.h - pad),
+  };
+}
