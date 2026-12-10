@@ -230,6 +230,7 @@ export function DeckTable({ view }: { view: TableView }) {
             return (
               <button
                 key={a.id}
+                data-area={a.id}
                 className={`dk-tab${a.id === area?.id ? ' on' : ''}`}
                 aria-pressed={a.id === area?.id}
                 onClick={() => useDeck.setState({ area: a.id })}
@@ -2682,6 +2683,7 @@ function PlayerChips({
         role="listitem"
         className={`dk-chip${turn ? ' turn' : ''}${turn && mine ? ' mine' : ''}${seen === s.id ? ' viewing' : ''}${hover === `seat:${s.id}` ? ' hot' : ''}`}
         data-chip={s.id}
+        data-seat={s.id}
         data-t={`seat:${s.id}`}
         data-testid={`seat-${s.name}`}
         style={{ ['--pc' as string]: s.color } as CSSProperties}

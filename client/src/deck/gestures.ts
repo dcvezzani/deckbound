@@ -11,6 +11,7 @@
 import type { TableView, ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useHand } from './handView';
+import { markDropped } from './anims';
 import { selHas, selIn, toggleSel, useDeck, type Sel } from './store';
 import {
   columnAt,
@@ -999,6 +1000,7 @@ async function endDrag(drop: boolean) {
   if (!action) return;
   // dropping the selection clears it; moving an unselected card leaves the picks alone
   if (d.hs.some((h) => selHas(st.sel, h))) useDeck.getState().clearSel();
+  markDropped(d.hs); // move-animations: it is already where it lands
   await useTable.getState().send(action); // the table store shows any error or notice
 }
 

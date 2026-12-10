@@ -2864,3 +2864,74 @@ test('out-of-turn play: Relaxed lets anyone play onto the Table and others see w
   await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('move animations: another player’s play flies in from their chip with their name and a glow; a move into another area flies to its tab; my own drop does not fly again; reduced motion shows only the name and glow', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Flight table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Flight table');
+  // a second area with a Heroes zone
+  await dave.getByRole('button', { name: 'Map', exact: true }).click();
+  await dave.getByRole('button', { name: '+ New area' }).click();
+  await dave.locator('#dk-an').fill('Characters');
+  await dave.getByRole('button', { name: 'Add area' }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zn').fill('Heroes');
+  await dave.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dave.getByTestId('zone-added')).toContainText('Added');
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await dave.getByRole('button', { name: 'Main', exact: true }).click();
+  await deal(dave, 4);
+  await expect(hand(sam)).toHaveCount(4);
+  await expect(hand(dave)).toHaveCount(4);
+  await dave.waitForTimeout(1200);
+  // which cards on Dave's board are flying (a translate animation running)
+  const flying = (p: Page, sel: string) =>
+    p.evaluate(
+      (s) =>
+        [...document.querySelectorAll(s)].filter((el) =>
+          el
+            .getAnimations()
+            .some((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => 'translate' in k)),
+        ).length,
+      sel,
+    );
+
+  // Sam plays from his hand onto the Table: Dave sees it fly in, Sam's name, the glow
+  const table = dave.getByTestId('row-Table');
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
+  await expect(dave.getByTestId('move-tag')).toHaveText('Sam');
+  await expect(dave.locator('[data-z][data-glow="move"]')).toHaveCount(1);
+  expect(await flying(dave, '[data-testid="row-Table"] [data-h]')).toBe(1);
+  await expect(table.locator('[data-h]')).toHaveCount(1);
+  // Sam's own board shows no tag or glow
+  await expect(sam.getByTestId('move-tag')).toHaveCount(0);
+  await dave.waitForTimeout(1500);
+
+  // Sam plays into Characters while Dave stays on Main: a card flies to the Characters tab, which glows
+  await sam.getByRole('button', { name: 'Characters', exact: true }).click();
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Heroes' })));
+  await expect(dave.getByTestId('flight')).toHaveCount(1);
+  await expect(dave.locator('[data-area][data-glow="move"]')).toHaveCount(1);
+  await dave.waitForTimeout(1500);
+
+  // Dave's own drop lands where he dropped it: no flight, no tag
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Table' })));
+  await expect(table.locator('[data-h]')).toHaveCount(2);
+  await dave.waitForTimeout(100);
+  expect(await flying(dave, '[data-testid="row-Table"] [data-h]')).toBe(0);
+  await expect(dave.getByTestId('move-tag')).toHaveCount(0);
+  await expect(dave.getByTestId('flight')).toHaveCount(0);
+
+  // reduced motion: Sam's name and the glow, nothing flies
+  await dave.emulateMedia({ reducedMotion: 'reduce' });
+  await sam.getByRole('button', { name: 'Main', exact: true }).click();
+  await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
+  await expect(dave.getByTestId('move-tag')).toHaveText('Sam');
+  await expect(dave.locator('[data-z][data-glow="move"]')).toHaveCount(1);
+  expect(await flying(dave, '[data-testid="row-Table"] [data-h]')).toBe(0);
+  await Promise.all([c1.close(), c2.close()]);
+});

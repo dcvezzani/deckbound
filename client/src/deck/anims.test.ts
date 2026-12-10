@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RIFFLE_MS, actorLabel, riffle } from './anims';
+import { RIFFLE_MS, actorLabel, flight, nameTag, riffle, stagger, standIn } from './anims';
 
 // shuffle-animation: the riffle layer over a pile
 function pile(withCard = true) {
   const el = document.createElement('div');
   el.className = 'dk-pile';
-  if (withCard) el.innerHTML = '<div class="card" data-h="h1" data-t="card:h1" aria-label="Face-down card"></div>';
+  if (withCard)
+    el.innerHTML = '<div class="card" data-h="h1" data-t="card:h1" aria-label="Face-down card"></div>';
   document.body.appendChild(el);
   return el;
 }
@@ -40,5 +41,72 @@ describe('riffle', () => {
     expect(el.style.color).toBe('rgb(255, 255, 255)');
     vi.advanceTimersByTime(1300);
     expect(document.querySelector('.dk-anim-actor')).toBeNull();
+  });
+});
+
+// move-animations: the pure parts
+describe('stand-ins and stagger', () => {
+  const r = (left: number) => ({ left, top: 0, width: 10, height: 10 });
+  const view = {
+    zones: [
+      { id: 'table', group: undefined, seatId: null },
+      { id: 'heroes', group: undefined, seatId: null },
+      { id: 'hand:s2', group: undefined, seatId: 's2' },
+      { id: 'tab:s2', group: 'tab', seatId: 's2' },
+    ],
+    areas: [
+      { id: 'main', name: 'Main', slots: ['table', 'tab'] },
+      { id: 'chars', name: 'Characters', slots: ['heroes'] },
+    ],
+  } as unknown as Parameters<typeof standIn>[0];
+  const at = (o: Partial<Record<'zones' | 'seats' | 'areas', [string, ReturnType<typeof r>][]>>) => ({
+    zones: new Map(o.zones ?? []),
+    seats: new Map(o.seats ?? []),
+    areas: new Map(o.areas ?? []),
+  });
+
+  it('a zone on screen stands for itself', () => {
+    expect(standIn(view, 'table', at({ zones: [['table', r(1)]] }))).toMatchObject({
+      kind: 'zone',
+      id: 'table',
+    });
+  });
+  it("a zone in another area: that area's tab", () => {
+    expect(standIn(view, 'heroes', at({ areas: [['chars', r(2)]] }))).toMatchObject({
+      kind: 'area',
+      id: 'chars',
+    });
+  });
+  it("a hand off screen: its owner's chip; a per-player zone shown through its group's tab first", () => {
+    expect(standIn(view, 'hand:s2', at({ seats: [['s2', r(3)]] }))).toMatchObject({ kind: 'seat', id: 's2' });
+    expect(standIn(view, 'tab:s2', at({ seats: [['s2', r(3)]], areas: [['main', r(4)]] }))).toMatchObject({
+      kind: 'area',
+      id: 'main',
+    });
+  });
+  it('nothing on screen: no stand-in', () => {
+    expect(standIn(view, 'hand:s2', at({}))).toBeUndefined();
+    expect(standIn(view, 'gone', at({}))).toBeUndefined();
+  });
+  it('batches set off close together and all within 400 ms', () => {
+    expect(stagger(1)).toEqual([0]);
+    expect(stagger(3)).toEqual([0, 40, 80]);
+    const big = stagger(52);
+    expect(big[51]).toBeLessThanOrEqual(400);
+    expect(big[1]).toBeGreaterThan(0);
+  });
+  it('a flight copies the card without its handles and removes itself; the name tag goes too', () => {
+    vi.useFakeTimers();
+    const src = document.createElement('div');
+    src.innerHTML = '<span data-h="x" aria-label="A">A</span>';
+    const f = flight(src, r(0), r(100), 40);
+    expect(f.dataset.testid).toBe('flight');
+    expect(f.querySelector('[data-h], [aria-label]')).toBeNull();
+    const t = nameTag('Sam', '#ffee00', r(100), r(0));
+    expect(t.textContent).toBe('Sam');
+    expect(t.style.color).toBe('rgb(17, 17, 17)');
+    vi.advanceTimersByTime(3000);
+    expect(document.querySelector('.dk-flight, .dk-move-tag')).toBeNull();
+    vi.useRealTimers();
   });
 });

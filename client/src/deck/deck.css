@@ -1628,3 +1628,29 @@ body.dk-dragging {
     transition: none;
   }
 }
+/* move-animations: a card flying to a stand-in, the mover's glow on where the cards went */
+.dk-flight {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+}
+.dk-flight > .dk-flight-card {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+}
+.dk-move-glow {
+  animation: dk-move-glow 900ms ease-out;
+}
+@keyframes dk-move-glow {
+  0%,
+  40% {
+    box-shadow:
+      0 0 0 3px var(--glow),
+      0 0 18px 4px var(--glow);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}

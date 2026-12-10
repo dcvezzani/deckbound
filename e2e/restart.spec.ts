@@ -88,6 +88,8 @@ test('kill and restart the server mid-game: every client reconnects to identical
     await alex.getByRole('dialog').getByRole('button', { name: 'Deal', exact: true }).click();
     for (const p of pages) {
       await expect(p.getByTestId('row-hand').locator('[data-h]')).toHaveCount(13);
+      // the join notices go after a few seconds and move the board: wait for them
+      await expect(p.getByText(/joined seat/)).toHaveCount(0, { timeout: 10_000 });
       await settle(p);
       const c = (await p.getByTestId('row-hand').locator('[data-h]').last().boundingBox())!;
       const t = (await p.getByRole('region', { name: 'Table' }).boundingBox())!;
