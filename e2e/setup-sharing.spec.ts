@@ -60,7 +60,7 @@ test('publish with a deck warning; another player finds, opens read-only, clones
   await alex.locator('#svisibility').selectOption('public');
   await expect(alex.getByRole('note')).toContainText("Other players can't use Alex deck");
   const shareUrl = await alex.getByLabel('Setup share link').inputValue();
-  expect(shareUrl).toMatch(/\/s\/\w+/);
+  expect(shareUrl).toMatch(/\/s\/[\w-]+/);
 
   const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
   await sam.getByRole('button', { name: 'Setups' }).click();
