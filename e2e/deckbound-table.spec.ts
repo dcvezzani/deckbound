@@ -3167,7 +3167,7 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
     await expect(dave.getByTestId('card-dial')).toBeVisible();
     return { x: s.x, y: s.y - 30 };
   };
-  let c = await open();
+  await open();
   await expect(ring.getByRole('menuitem')).toHaveText(['Select', 'Flip', 'Rotate', 'Point']);
   await expect(dave.getByTestId('dial-centre')).toHaveText('Select');
   // the whole ring is on screen
@@ -3178,8 +3178,17 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
     expect(r.x + r.width).toBeLessThanOrEqual(vw.width);
     expect(r.y).toBeGreaterThanOrEqual(0);
   }
-  // move the finger right, towards Flip: it grows and the centre names it; release keeps the ring
-  await dave.mouse.move(c.x + 80, c.y, { steps: 6 });
+  // the finger on an action focuses it: Rotate at the bottom, then Flip on the right; it grows and the centre names it
+  const at = async (name: string) => {
+    const r = (await ring.getByRole('menuitem', { name }).boundingBox())!;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const rot = await at('Rotate');
+  await dave.mouse.move(rot.x, rot.y, { steps: 6 });
+  await expect(ring.getByRole('menuitem', { name: 'Rotate' })).toHaveAttribute('data-focus', 'true');
+  const flip = await at('Flip');
+  await dave.mouse.move(flip.x, flip.y, { steps: 6 });
+  // release keeps the ring
   await expect(ring.getByRole('menuitem', { name: 'Flip' })).toHaveAttribute('data-focus', 'true');
   await expect(dave.getByTestId('dial-centre')).toHaveText('Flip');
   await dave.mouse.up();
@@ -3190,13 +3199,13 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
   await expect(fv).toBeVisible();
 
   // tap an action directly
-  c = await open();
+  await open();
   await dave.mouse.up();
   await ring.getByRole('menuitem', { name: 'Rotate' }).click();
   await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
 
   // tap outside: closes, nothing changes
-  c = await open();
+  await open();
   await dave.mouse.up();
   await dave.mouse.click(8, 8);
   await expect(ring).toHaveCount(0);

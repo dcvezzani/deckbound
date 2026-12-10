@@ -55,7 +55,7 @@ describe('full-view-actions: the dial', () => {
     expect([0, 1, 2, 3, 4, 5].map((i) => sizeAt(i, 0, 6))).toEqual([1.35, 1.15, 1, 1, 1, 1.15]);
   });
   it('raises the ring above the button and keeps it on screen', () => {
-    expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 564 });
+    expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 516 });
     expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(136);
   });
 });

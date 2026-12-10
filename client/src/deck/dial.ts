@@ -61,10 +61,12 @@ export function ringCentre(
   r: number,
   screen: { w: number; h: number },
   margin = 36,
+  /** how far above the button the lowest action sits: clear of the finger that opened the ring */
+  lift = 84,
 ): { x: number; y: number } {
   const pad = r + margin;
   return {
     x: Math.min(Math.max(button.x, pad), screen.w - pad),
-    y: Math.min(Math.max(button.y - r - margin, pad), screen.h - pad),
+    y: Math.min(Math.max(button.y - r - lift, pad), screen.h - pad),
   };
 }

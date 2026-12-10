@@ -22,9 +22,11 @@ const tick = () => {
 interface Ring {
   cx: number;
   cy: number;
-  /** where the finger was when the ring opened: dialing is measured from here */
+  /** where the finger was when the ring opened: focus stays on Select until it moves from here */
   ox: number;
   oy: number;
+  /** the finger has moved since the ring opened: from then on it points at an action */
+  moved?: boolean;
   r: number;
   focus: number;
   down: boolean;
@@ -57,13 +59,20 @@ export function SelectDial({
   const dial = (x: number, y: number) => {
     const r = ringRef.current;
     if (!r) return;
-    const dx = x - r.ox;
-    const dy = y - r.oy;
-    if (Math.hypot(dx, dy) < DEAD_PX) return;
-    const f = angleToIndex(dx, dy, actions.length);
-    if (f !== r.focus) {
-      tick();
-      setRing({ ...r, focus: f });
+    // the ring opens above the finger: wait for it to move, so the focus does not jump to the bottom action
+    if (!r.moved && Math.hypot(x - r.ox, y - r.oy) < DEAD_PX) return;
+    // then the action in the finger's direction from the ring's centre (the one under the finger) has the focus
+    const dx = x - r.cx;
+    const dy = y - r.cy;
+    const next = { ...r, moved: true };
+    if (Math.hypot(dx, dy) >= DEAD_PX) {
+      const f = angleToIndex(dx, dy, actions.length);
+      if (f !== r.focus) tick();
+      next.focus = f;
+    }
+    if (next.focus !== r.focus || !r.moved) {
+      ringRef.current = next;
+      setRing(next);
     }
   };
   const act = (a: DialAction) => {
