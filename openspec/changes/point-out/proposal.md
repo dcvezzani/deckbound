@@ -4,7 +4,7 @@ Talking about the table ("this card is a really good one", "look at the discard 
 
 ## What Changes
 
-- **Point at cards:** with cards selected (in any zones), a **Point** button in the selection bar makes those cards pulse for everyone for about 3 seconds, with a ring in the pointer's seat color and their name near the first card; the selection clears.
+- **Point at cards:** with cards selected (in any zones), a **Point** button in the selection bar makes those cards pulse for everyone for about 3 seconds, with a ring in the pointer's seat color and their name near the first card; the selection stays.
 - **Point at a zone:** **Point out** in a zone's menu (a pile's action sheet; for other zones, a small menu opened by tapping the zone's header) makes the zone's border pulse the same way.
 - **Off screen:** a viewer who cannot see the card or zone sees the area's tab or the owning player's chip pulse, with a short note ("Dave points at a card in Public").
 - **Private hands:** pointing at cards in one's own hand pulses them (as backs) only for players viewing that side; everyone else sees the pointer's chip pulse. Faces are never revealed.

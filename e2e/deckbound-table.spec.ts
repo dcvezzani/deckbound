@@ -2954,7 +2954,8 @@ test('point out: a selected card pulses for everyone with my name; Point out on 
   // a card on the Table
   await dave.getByTestId('row-Table').locator('[data-h]').first().click();
   await dave.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Point' }).click();
-  await expect(dave.getByTestId('selection-count')).toHaveCount(0);
+  await expect(dave.getByTestId('selection-count')).toHaveText('1 selected');
+  await dave.getByRole('button', { name: 'Clear' }).click();
   await expect(sam.getByTestId('row-Table').locator('[data-h][data-point]')).toHaveCount(1);
   await expect(sam.getByTestId('point-tag')).toHaveText('Dave');
   await expect(kim.getByTestId('row-Table').locator('[data-h][data-point]')).toHaveCount(1);
@@ -2978,6 +2979,7 @@ test('point out: a selected card pulses for everyone with my name; Point out on 
   await hand(dave).nth(2).click();
   await dave.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Point' }).click();
   await expect(backs.nth(2)).toHaveAttribute('data-point', '');
+  await dave.getByRole('button', { name: 'Clear' }).click();
   await expect(sam.getByTestId('row-other-hand').locator('[data-point]')).toHaveCount(1);
   await expect(kim.getByTestId('seat-Dave')).toHaveAttribute('data-point', '');
   await expect(kim.getByText('Dave points at a card in their hand')).toBeVisible();

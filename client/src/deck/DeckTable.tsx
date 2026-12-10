@@ -387,8 +387,8 @@ export function DeckTable({ view }: { view: TableView }) {
           {!view.me.spectator && (
             <button
               onClick={() => {
+                // the selection stays, so the same cards can be pointed at again or acted on
                 sendPoint({ cards: selected.map((c) => c.h) });
-                st.clearSel();
               }}
             >
               Point

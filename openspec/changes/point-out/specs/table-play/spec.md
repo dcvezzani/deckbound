@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Point out cards
-A seated player with cards selected SHALL be able to point them out with a Point button in the selection bar. Every player who can see those cards SHALL see them pulse for about 3 seconds with a ring in the pointer's seat color and the pointer's name near the first card; face-down cards pulse as backs and their faces stay hidden. The selection SHALL clear. Pointing SHALL NOT be saved or logged and SHALL be limited to once a second per player.
+A seated player with cards selected SHALL be able to point them out with a Point button in the selection bar. Every player who can see those cards SHALL see them pulse for about 3 seconds with a ring in the pointer's seat color and the pointer's name near the first card; face-down cards pulse as backs and their faces stay hidden. The selection SHALL stay as it was. Pointing SHALL NOT be saved or logged and SHALL be limited to once a second per player.
 
 #### Scenario: Dave points at a card on Table
 - **WHEN** Dave selects a card on Table and taps Point

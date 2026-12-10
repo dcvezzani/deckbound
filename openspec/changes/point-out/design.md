@@ -16,7 +16,7 @@ Ephemeral messages already exist: reactions (`chat.react`, a 1 s cooldown in ser
 - **Pulse.** Cards whose `data-h` is pointed get class `dk-point` with `--pc: color` (a ring that pulses three times over ~2.4 s via keyframes; no movement under reduced motion, a steady ring instead). One name tag (seat name on the color) beside the first visible pointed card or the zone header. A pointed zone gets `dk-point` on its section.
 - **Off screen.** After render, if no pointed card/zone is visible: the card's zone (from the view) in another area → pulse that area's tab and toast "Dave points at a card in <area>" (or "at <zone> in <area>"); in another player's hand or side not shown → pulse that player's chip with the note. One's own hand: other viewers get `hand`; those viewing that side see the backs pulse (handles exist for backs in the shown hand), others pulse the chip.
 - **Zone menu.** Tapping a zone header outside Edit mode opens a small popover with Point out (the first item of a menu that may grow). The pile action sheet gets a Point out button too.
-- **Selection bar.** Point button next to the existing actions, for seated players; sends `cards`, then clears the selection.
+- **Selection bar.** Point button next to the existing actions, for seated players; sends `cards`; the selection stays.
 
 ## Risks / Trade-offs
 
