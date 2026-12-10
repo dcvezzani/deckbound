@@ -1830,6 +1830,8 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   expect(after.y).toBe(before.y);
 
   // paint from the selected card: press it and slide across the next three, and they join the selection
+  // (measured once the 30-card hand has settled: a slow machine is still laying it out)
+  await settle(alex);
   const slots = await alex
     .getByTestId('row-hand')
     .locator('.dk-slot')
