@@ -8,4 +8,4 @@
 
 - [x] 2.1 e2e: Dave shows a hand card from the ring, Sam sees it; the ring then offers Hide, and after it Sam sees the back
 - [x] 2.2 e2e: Dave selects two hand cards, Show then Hide from the bar, Sam sees faces then backs; a Table card gets neither
-- [ ] 2.3 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.3 Run `npm test` and `npx playwright test --trace off`

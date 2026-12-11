@@ -3161,7 +3161,8 @@ test('selection bar pages on a phone: one line; More… pages through every acti
     expect(top).toBe(true);
     await more.click();
   }
-  expect(seen).toEqual(['Info', 'Point', 'Flip', 'Rotate', 'Reverse', 'Paint on']);
+  // hide-shown-cards: a hand card can be shown too
+  expect(seen).toEqual(['Info', 'Point', 'Show', 'Flip', 'Rotate', 'Reverse', 'Paint on']);
   // round again: back to the first page
   expect(await bar.getByRole('button').allInnerTexts()).toEqual(first);
   await expect(more).toHaveAttribute('aria-label', /page 1 of/);

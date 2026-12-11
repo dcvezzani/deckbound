@@ -8,4 +8,4 @@
 
 - [x] 2.1 Update ring e2e tests that expect it to close after an action
 - [x] 2.2 e2e (phone): Rotate twice with the ring open; lift, press and slide to another action, tap the centre; tap outside closes; Select still closes it
-- [ ] 2.3 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.3 Run `npm test` and `npx playwright test --trace off`
