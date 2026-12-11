@@ -71,6 +71,7 @@ import {
   type AreaItem,
 } from './store';
 import { PullPrivateEntry } from '../components/PrivateCards';
+import { pagesFor } from './selPages';
 import './deck.css';
 
 const LAYOUT_NAMES: Record<ZoneLayout, string> = {
@@ -376,34 +377,13 @@ export function DeckTable({ view }: { view: TableView }) {
 
       {/* the selection toolbar takes the bottom tabs' place at the same height, so nothing moves */}
       {selected.length > 0 ? (
-        <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection">
-          <b data-testid="selection-count">
-            {selected.length} selected
-            {selZoneViews.length > 1 ? ` in ${selZoneViews.length} zones` : ''}
-          </b>
-          {selected.length === 1 && (
-            <button onClick={() => st.setSheet({ kind: 'cardInfo', h: selected[0].h })}>Info</button>
-          )}
-          {/* point-out: show everyone these cards */}
-          {!view.me.spectator && (
-            <button
-              onClick={() => {
-                // the selection stays, so the same cards can be pointed at again or acted on
-                sendPoint({ cards: selected.map((c) => c.h) });
-              }}
-            >
-              Point
-            </button>
-          )}
-          {/* selection-bar-more: cards still in another player's hand or zone can be taken, not rearranged where
-              they lie, so only Paint is left and it stays on the bar */}
-          {selInOthers ? (
-            <PaintToggle />
-          ) : (
-            <SelMore handles={selected.map((c) => c.h)} oneZone={selZoneViews.length === 1} />
-          )}
-          <button onClick={() => st.clearSel()}>Clear</button>
-        </div>
+        <SelBar
+          count={selected.length}
+          zones={selZoneViews.length}
+          handles={selected.map((c) => c.h)}
+          inOthers={selInOthers}
+          spectator={view.me.spectator}
+        />
       ) : editing && area && st.zoneSel.length > 0 ? (
         <ZoneSelBar slots={area.slots} areaId={area.id} picked={st.zoneSel} />
       ) : (
@@ -1325,71 +1305,135 @@ function Counters({ view, zone }: { view: TableView; zone: ZoneView }) {
 // selection-bar-more: the selection toolbar's More menu
 // ---------------------------------------------------------------------------
 
-function PaintToggle({ menu = false }: { menu?: boolean }) {
+type BarAction = { key: string; label: string; run: () => void; pressed?: boolean };
+
+/**
+ * selection-bar-pages: the selection toolbar shows the selection's actions itself, in a fixed order; when they don't
+ * fit on one line it shows a page of them and More… (just before Clear) moves to the next page, round and round.
+ * Nothing floats over the cards, and acting keeps the page, so an action can be repeated.
+ */
+function SelBar({
+  count,
+  zones,
+  handles,
+  inOthers,
+  spectator,
+}: {
+  count: number;
+  zones: number;
+  handles: string[];
+  inOthers: boolean;
+  spectator: boolean;
+}) {
   const paint = useDeck((s) => s.paint);
-  return (
+  const actions: BarAction[] = [];
+  if (count === 1)
+    actions.push({
+      key: 'info',
+      label: 'Info',
+      run: () => useDeck.getState().setSheet({ kind: 'cardInfo', h: handles[0] }),
+    });
+  // point-out: show everyone these cards; the selection stays, so they can be pointed at again or acted on
+  if (!spectator) actions.push({ key: 'point', label: 'Point', run: () => sendPoint({ cards: handles }) });
+  // cards still in another player's hand or zone can be taken, not turned or rearranged where they lie
+  if (!inOthers) {
+    // more-menu-stays-open: the cards stay selected, following fresh handles when an action hides them from me
+    actions.push({ key: 'flip', label: 'Flip', run: () => void act({ type: 'flip', cards: handles }) });
+    actions.push({
+      key: 'rotate',
+      label: 'Rotate',
+      run: () => void act({ type: 'rotate', cards: handles, by: 2 }),
+    });
+    // reversing reorders cards within one zone
+    if (zones === 1)
+      actions.push({
+        key: 'reverse',
+        label: 'Reverse',
+        run: () => void act({ type: 'reverseCards', cards: handles }),
+      });
+  }
+  actions.push({
+    key: 'paint',
+    label: `Paint ${paint ? 'on' : 'off'}`,
+    run: () => useDeck.setState({ paint: !paint }),
+    pressed: paint,
+  });
+  const keys = actions.map((a) => a.key).join(' ');
+
+  const bar = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState<number[][]>([actions.map((_, i) => i)]);
+  const [page, setPage] = useState(0);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const m = measure.current;
+    if (!el || !m) return;
+    const fit = () => {
+      const cs = getComputedStyle(el);
+      const gap = parseFloat(cs.columnGap) || 0;
+      const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const kids = [...m.children] as HTMLElement[];
+      // the measuring row holds: the count, each action, More…, Clear
+      const w = kids.map((k) => k.getBoundingClientRect().width + gap);
+      const [countW, ...rest] = w;
+      const clearW = rest.pop()!;
+      const moreW = rest.pop()!;
+      const room = inner - countW - clearW + gap;
+      setPages(pagesFor(rest, room, moreW));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [keys, count, zones]);
+  const at = Math.min(page, pages.length - 1);
+  const shown = (pages[at] ?? []).map((i) => actions[i]).filter(Boolean);
+  // on a narrow phone only the number shows, leaving room for actions (the words stay for screen readers)
+  const countText = (
+    <>
+      {count}
+      <span className="dk-sel-words"> selected{zones > 1 ? ` in ${zones} zones` : ''}</span>
+    </>
+  );
+  const btn = (a: BarAction) => (
     <button
-      {...(menu ? { role: 'menuitemcheckbox', 'aria-checked': paint } : { 'aria-pressed': paint })}
-      title="Scrubbing paints the selection while on; while off it only looks, so you can tap a card"
-      onClick={() => useDeck.setState({ paint: !paint })}
+      key={a.key}
+      onClick={a.run}
+      {...(a.key === 'paint'
+        ? {
+            'aria-pressed': a.pressed,
+            title: 'Scrubbing paints the selection while on; while off it only looks, so you can tap a card',
+          }
+        : {})}
     >
-      Paint {paint ? 'on' : 'off'}
+      {a.label}
     </button>
   );
-}
-
-function SelMore({ handles, oneZone }: { handles: string[]; oneZone: boolean }) {
-  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!at) return;
-    const away = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setAt(null);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAt(null);
-    document.addEventListener('pointerdown', away, true);
-    window.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away, true);
-      window.removeEventListener('keydown', esc);
-    };
-  }, [at]);
-  // more-menu-stays-open: the menu stays for another go (a press outside or Escape closes it); the cards stay
-  // selected, following fresh handles when an action hides them from me
-  const run = (a: Action) => void act(a);
   return (
-    <>
-      <button
-        ref={btn}
-        aria-haspopup="menu"
-        aria-expanded={!!at}
-        onClick={() => {
-          if (at) return setAt(null);
-          const r = btn.current!.getBoundingClientRect();
-          setAt({ right: Math.max(8, window.innerWidth - r.right), bottom: window.innerHeight - r.top + 6 });
-        }}
-      >
-        More…
-      </button>
-      {at && (
-        <div className="dk-selmore" role="menu" aria-label="More actions" ref={menu} style={at}>
-          <button role="menuitem" onClick={() => run({ type: 'flip', cards: handles })}>
-            Flip
-          </button>
-          <button role="menuitem" onClick={() => run({ type: 'rotate', cards: handles, by: 2 })}>
-            Rotate
-          </button>
-          {/* reversing reorders cards within one zone */}
-          {oneZone && (
-            <button role="menuitem" onClick={() => run({ type: 'reverseCards', cards: handles })}>
-              Reverse
-            </button>
-          )}
-          <PaintToggle menu />
-        </div>
+    <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection" ref={bar}>
+      <b data-testid="selection-count">{countText}</b>
+      {shown.map(btn)}
+      {pages.length > 1 && (
+        <button
+          aria-label={`More…, page ${at + 1} of ${pages.length}`}
+          onClick={() => setPage((at + 1) % pages.length)}
+        >
+          More…
+        </button>
       )}
-    </>
+      <button onClick={() => useDeck.getState().clearSel()}>Clear</button>
+      {/* the same buttons, unseen, to measure what fits */}
+      <div className="dk-selbar-measure" aria-hidden="true" ref={measure}>
+        <b>{countText}</b>
+        {actions.map((a) => (
+          <button key={a.key} tabIndex={-1}>
+            {a.key === 'paint' ? 'Paint off' : a.label}
+          </button>
+        ))}
+        <button tabIndex={-1}>More…</button>
+        <button tabIndex={-1}>Clear</button>
+      </div>
+    </div>
   );
 }
 

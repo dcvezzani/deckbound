@@ -1756,34 +1756,42 @@ body.dk-dragging {
   background: var(--gold) !important;
   color: var(--gold-ink) !important;
 }
-/* selection-bar-more: Flip, Rotate, Reverse and Paint above the selection toolbar */
-.dk-selmore {
-  position: fixed;
-  z-index: 50;
+/* selection-bar-pages: an unseen copy of the bar's buttons, to measure what fits on one line */
+.dk-selbar {
+  position: relative;
+}
+@media (max-width: 420px) {
+  .dk-selbar .dk-sel-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dk-selbar b {
+    min-width: 28px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--gold-ink);
+    text-align: center;
+  }
+  .dk-selbar button {
+    padding: 0 9px;
+  }
+}
+.dk-selbar-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
   display: flex;
-  flex-direction: column;
-  min-width: 150px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #123d2d;
-  border: 1px solid var(--dk-line);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
-}
-.dk-selmore > button {
-  text-align: left;
-  min-height: 42px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dk-ink);
-  font-weight: 600;
-}
-.dk-selmore > button:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-.dk-selmore > button[aria-checked='true'] {
-  color: var(--gold);
+  gap: inherit;
 }
 /* full-view-actions: Select is a dial (a dotted ring says so); its ring of the card's actions */
 .dk-fv-nav .dk-dial-btn {

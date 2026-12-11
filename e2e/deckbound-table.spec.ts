@@ -15,13 +15,35 @@ const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
   return { x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 };
 };
 
-/** selection-bar-more: an action from the selection toolbar's More menu. */
-/** Chooses an item in More… (more-menu-stays-open: the menu may already be open from the last choice). */
+/** selection-bar-pages: taps More… on the selection toolbar until the named action is on the bar (at most a lap). */
+async function onBar(p: Page, name: string) {
+  const bar = p.getByRole('toolbar', { name: 'Selection' });
+  const btn = bar.getByRole('button', { name, exact: true });
+  for (let i = 0; i < 8 && !(await btn.isVisible()); i++)
+    await bar.getByRole('button', { name: 'More…' }).click();
+  await expect(btn).toBeVisible();
+  return btn;
+}
+
+/** Chooses an action on the selection toolbar, paging with More… to it if need be. */
 async function more(p: Page, name: string) {
-  const menu = p.getByRole('menu', { name: 'More actions' });
-  if (!(await menu.isVisible()))
-    await p.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'More…' }).click();
-  await menu.getByRole('menuitem', { name }).click();
+  await (await onBar(p, name)).click();
+}
+
+/** Every action the selection toolbar offers, collected over one lap of More… (ending back where it started). */
+async function barLap(p: Page) {
+  const bar = p.getByRole('toolbar', { name: 'Selection' });
+  const names = new Set<string>();
+  const more = bar.getByRole('button', { name: 'More…' });
+  const pages = (await more.count())
+    ? Number((await more.getAttribute('aria-label'))!.match(/of (\d+)/)![1])
+    : 1;
+  for (let i = 0; i < pages; i++) {
+    for (const t of await bar.getByRole('button').allInnerTexts()) names.add(t.trim());
+    if (pages > 1) await more.click();
+  }
+  for (const n of ['More…', 'Clear']) names.delete(n);
+  return [...names];
 }
 
 async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string } = {}) {
@@ -1026,11 +1048,9 @@ test("multi-zone selection: picks from several zones and another player's hand m
   await table.nth(0).click();
   const count = alex.getByTestId('selection-count');
   await expect(count).toHaveText('3 selected in 2 zones');
-  await alex.getByRole('button', { name: 'More…' }).click();
-  await expect(alex.getByRole('menuitem', { name: 'Reverse' })).toHaveCount(0);
-  await expect(alex.getByRole('menuitem', { name: 'Flip' })).toBeVisible();
-  await alex.keyboard.press('Escape');
-  await expect(alex.getByRole('menu')).toHaveCount(0);
+  const offered = await barLap(alex);
+  expect(offered).not.toContain('Reverse');
+  expect(offered).toContain('Flip');
   const h1 = await label(hand(alex).nth(1));
 
   // dragging an unselected card moves only it and keeps the picks
@@ -1866,11 +1886,11 @@ test('double tap flips; All face down; the hand stays put when selecting; Paint 
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
 
   // Paint off: a scrub only looks; the card left in focus shows whole and can be tapped
-  await alex.getByRole('button', { name: 'More…' }).click();
-  await alex.getByRole('menuitemcheckbox', { name: 'Paint on' }).click();
-  // Paint toggles and the menu stays open until a press outside it
-  await expect(alex.getByRole('menuitemcheckbox', { name: 'Paint off' })).toBeVisible();
-  await alex.keyboard.press('Escape');
+  await more(alex, 'Paint on');
+  // Paint toggles and stays on the bar
+  await expect(
+    alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Paint off' }),
+  ).toHaveAttribute('aria-pressed', 'false');
   const row = (await alex.getByTestId('row-hand').boundingBox())!;
   const y = row.y + row.height - 20;
   await alex.mouse.move(row.x + 60, y);
@@ -2661,14 +2681,12 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   for (const c of await hand(dave).all()) await c.tap();
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
   const sel = dave.getByRole('toolbar', { name: 'Selection' });
-  // more-menu-stays-open: the menu stays for a second turn; Escape closes it
+  // selection-bar-pages: Rotate stays on the bar for a second turn
   await more(dave, 'Rotate');
-  await expect(dave.getByRole('menu', { name: 'More actions' })).toBeVisible();
-  await more(dave, 'Rotate');
+  await expect(sel.getByRole('button', { name: 'Rotate' })).toBeVisible();
+  await sel.getByRole('button', { name: 'Rotate' }).click();
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
-  await dave.keyboard.press('Escape');
-  await expect(dave.getByRole('menu')).toHaveCount(0);
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
   // scrub along the hand: the loupe shows the card upside down, at full size
@@ -3103,7 +3121,7 @@ test('text zones: write a reminder that everyone sees, with a glow and a log lin
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('selection bar on a phone: the count, Point, Clear and More… fit on one line; More… holds Flip, Rotate, Reverse and Paint', async ({
+test('selection bar pages on a phone: one line; More… pages through every action and goes round; nothing covers the hand; a wide screen shows all without More…', async ({
   browser,
 }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
@@ -3111,26 +3129,54 @@ test('selection bar on a phone: the count, Point, Clear and More… fit on one l
   await deal(dave, 5, { justMe: true });
   await expect(hand(dave)).toHaveCount(5);
   await settle(dave);
-  for (const c of (await hand(dave).all()).slice(0, 3)) await c.tap();
-  await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
+  await hand(dave).nth(1).tap();
+  await expect(dave.getByTestId('selection-count')).toHaveText('1 selected');
   const bar = dave.getByRole('toolbar', { name: 'Selection' });
   const width = dave.viewportSize()!.width;
-  for (const name of ['Point', 'Clear', 'More…']) {
-    const b = (await bar.getByRole('button', { name, exact: true }).boundingBox())!;
-    expect(b.x + b.width).toBeLessThanOrEqual(width);
+  const oneLine = async () => {
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const b of await bar.getByRole('button').all()) {
+      const r = (await b.boundingBox())!;
+      expect(r.x + r.width).toBeLessThanOrEqual(width);
+    }
+  };
+  const more = bar.getByRole('button', { name: 'More…' });
+  await expect(more).toHaveAttribute('aria-label', /page 1 of \d/);
+  const pages = Number((await more.getAttribute('aria-label'))!.match(/of (\d+)/)![1]);
+  expect(pages).toBeGreaterThan(1);
+  const first = await bar.getByRole('button').allInnerTexts();
+  const seen: string[] = [];
+  for (let i = 0; i < pages; i++) {
+    await oneLine();
+    // More… sits just before Clear on every page
+    const names = (await bar.getByRole('button').allInnerTexts()).map((t) => t.trim());
+    expect(names.slice(-2)).toEqual(['More…', 'Clear']);
+    seen.push(...names.slice(0, -2));
+    // the hand is never covered: the bar is the only thing between it and the edge
+    const top = await dave.evaluate(() => {
+      const r = document.querySelector('[data-testid="row-hand"] [data-h]')!.getBoundingClientRect();
+      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!el?.closest('[data-h]');
+    });
+    expect(top).toBe(true);
+    await more.click();
   }
-  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await bar.getByRole('button', { name: 'More…' }).click();
-  const menu = dave.getByRole('menu', { name: 'More actions' });
-  for (const name of ['Flip', 'Rotate', 'Reverse'])
-    await expect(menu.getByRole('menuitem', { name })).toBeVisible();
-  const box = (await menu.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(width);
-  // a press outside closes it
-  await dave.getByRole('region', { name: 'Table' }).click({ position: { x: 5, y: 5 } });
-  await expect(menu).toHaveCount(0);
+  expect(seen).toEqual(['Info', 'Point', 'Flip', 'Rotate', 'Reverse', 'Paint on']);
+  // round again: back to the first page
+  expect(await bar.getByRole('button').allInnerTexts()).toEqual(first);
+  await expect(more).toHaveAttribute('aria-label', /page 1 of/);
   await ctx.close();
+
+  const { ctx: c2, page: wide } = await newPlayer(browser, 'Wes');
+  await createTable(wide, 'Wide bar table', { deck: 'builtin-standard-52' });
+  await deal(wide, 2, { justMe: true });
+  await expect(hand(wide)).toHaveCount(2);
+  await settle(wide);
+  await hand(wide).first().click();
+  const wbar = wide.getByRole('toolbar', { name: 'Selection' });
+  await expect(wbar.getByRole('button', { name: 'Reverse' })).toBeVisible();
+  await expect(wbar.getByRole('button', { name: 'More…' })).toHaveCount(0);
+  await c2.close();
 });
 
 test('full view actions: a tap on Select selects; a slide opens a ring of the card’s actions; dial to Flip and tap the centre; tap Rotate; tap outside closes; only what applies (phone)', async ({
@@ -3412,7 +3458,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
   await closeAll(c1, c2, c3, c4);
 });
 
-test('more menu stays open: flip a Table card face down and back with it selected throughout; a press outside closes the menu', async ({
+test('more menu stays open: flip a Table card face down and back with it selected throughout', async ({
   browser,
 }) => {
   const { ctx, page: alex } = await newPlayer(browser, 'Alex');
@@ -3429,12 +3475,9 @@ test('more menu stays open: flip a Table card face down and back with it selecte
   await more(alex, 'Flip');
   await expect(card).toHaveAttribute('aria-label', 'Face-down card');
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
-  await expect(alex.getByRole('menu', { name: 'More actions' })).toBeVisible();
-  await more(alex, 'Flip');
+  await alex.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Flip' }).click();
   await expect(card).toHaveAttribute('aria-label', / of /);
   await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
-  await alex.getByRole('heading', { name: 'Menu table' }).click();
-  await expect(alex.getByRole('menu')).toHaveCount(0);
   await ctx.close();
 });
 
