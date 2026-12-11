@@ -406,6 +406,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         >
           <PrivateCardMaker
             initial={editing.custom}
+            tableDecks={view.decks}
             onClose={() => setEditing(null)}
             onSave={(face) => savePrivateCard(face, editing.id)}
           />

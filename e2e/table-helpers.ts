@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 export async function makeDeck(
   page: Page,
   name: string,
-  cards: { name: string; count: number; metadata?: Record<string, unknown> }[],
+  cards: { name: string; count: number; metadata?: Record<string, unknown>; frontImageId?: string }[],
 ) {
   return page.evaluate(
     async ({ name, cards }) => {

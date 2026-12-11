@@ -11,7 +11,7 @@ The card maker (`PrivateCardMaker`) is used from Decks and from full view at a t
 ## Decisions
 
 - **Sources.** A deck list at the top: the table's decks (when the maker was given them) under "At this table", then "My decks" and "Built-in". Choosing a deck loads its definitions (table decks are already in the view). Cards without `frontImageId` are left out; a deck with none shows "No card images in this deck".
-- **Scrubbing.** One card at a time, large, with ‹ › buttons and a sideways swipe; a count "3 of 40".
+- **Scrubbing.** One card at a time, large, with ‹ › buttons and a slider to scrub through the deck; a count "3 of 40". No swipe: a press on the card samples its colour, so a sideways drag there would fight the magnifier.
 - **Sampling.** The full-size image is drawn once into an offscreen canvas at its natural size. A press maps the pointer to image pixels (accounting for `object-fit`) and reads a 3×3 average. While pressed, a round magnifier (about 96 px, 6× zoom, drawn from the same canvas) sits above the finger with a crosshair and a swatch of the colour; moving updates it; lifting takes the colour. A tap without moving takes the colour too.
 - **Result.** The colour becomes `block.color` (hex); if the block was off it turns on at half height. The picker closes back to the maker; the new colour shows in the preview and as a selected custom swatch.
 - **Errors.** If an image cannot be read (decode error), the card shows "Can't read this image" and pressing does nothing.

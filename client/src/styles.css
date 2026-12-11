@@ -510,3 +510,11 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--acce
 .pc-fields { flex: 1 1 200px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pc-swatch { width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(127, 127, 127, 0.5); }
 .pc-swatch.on { outline: 3px solid var(--accent, #f2c14e); outline-offset: 2px; }
+
+/* pick-colour-from-card: one card, large, pressed to take a colour through a magnifier */
+.cfc-stage { display: flex; flex-direction: column; align-items: center; margin: 10px 0 6px; }
+.cfc-img { width: 100%; max-width: 280px; aspect-ratio: 2.5 / 3.5; object-fit: contain; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.cfc-lens { position: fixed; width: 96px; height: 96px; border-radius: 50%; overflow: hidden; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none; z-index: 200; background: #000; }
+.cfc-lens canvas { display: block; }
+.cfc-cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; }
+.cfc-chip { position: absolute; left: 50%; bottom: 6px; width: 22px; height: 12px; margin-left: -11px; border-radius: 4px; border: 1px solid #fff; }

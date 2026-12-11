@@ -4,11 +4,13 @@ import {
   normalizeCustomText,
   type CardDef,
   type CustomFace as CustomFaceDef,
+  type TableDeckView,
 } from '@vct/shared';
 import { api } from '../lib/api';
 import { getSocket, useApp } from '../store/app';
 import { CustomFace } from './Card';
 import { Sheet } from './ui';
+import { ColourFromCard } from './ColourFromCard';
 
 /** private-cards: the owner's private deck as the server returns it. */
 export interface PrivateDeck {
@@ -30,13 +32,17 @@ export function savePrivateCard(custom: CustomFaceDef, cardId?: string): Promise
 /** The card maker: optional text (size, ink) above an optional colour block (size, colour), with a live preview. */
 export function PrivateCardMaker({
   initial,
+  tableDecks,
   onSave,
   onClose,
 }: {
   initial?: CustomFaceDef;
+  /** pick-colour-from-card: the table's decks, offered first when picking a colour from a card */
+  tableDecks?: TableDeckView[];
   onSave: (face: CustomFaceDef) => Promise<unknown>;
   onClose: () => void;
 }) {
+  const [picking, setPicking] = useState(false);
   const [text, setText] = useState(initial?.text ?? '');
   const [textSize, setTextSize] = useState<'full' | 'half'>(
     initial?.textSize ?? (initial?.block ? 'half' : 'full'),
@@ -83,100 +89,125 @@ export function PrivateCardMaker({
     </div>
   );
   return (
-    <Sheet title={initial ? 'Edit card' : 'New card'} label="Card maker" onClose={onClose}>
-      <div className="pc-maker">
-        <div
-          className="card face pc-preview"
-          role="img"
-          aria-label="Preview"
-          style={{ ['--card-w' as any]: '120px' }}
-        >
-          {empty ? (
-            <div className="pc-empty muted small-text">Add text or a colour</div>
-          ) : (
-            <CustomFace face={face} />
-          )}
-        </div>
-        <div className="pc-fields">
-          <label>
-            Text
-            <textarea
-              aria-label="Card text"
-              rows={3}
-              maxLength={120}
-              value={text}
-              placeholder="Yes, No, Wait…"
-              onKeyDown={(e) => {
-                // private-card-line-breaks: no fifth line
-                if (e.key === 'Enter' && text.split('\n').length >= CUSTOM_MAX_LINES) e.preventDefault();
-              }}
-              onChange={(e) => {
-                const lines = e.target.value.split('\n');
-                setText(lines.slice(0, CUSTOM_MAX_LINES).join('\n'));
-                setHint(lines.length > CUSTOM_MAX_LINES ? `At most ${CUSTOM_MAX_LINES} lines` : '');
-              }}
-            />
-          </label>
-          {seg('Text size', textSize, setTextSize, [
-            ['full', 'Full'],
-            ['half', 'Half'],
-          ])}
-          {seg('Text colour', ink, setInk, [
-            ['black', 'Black'],
-            ['white', 'White'],
-          ])}
-          <label className="row" style={{ gap: 6 }}>
-            <input
-              type="checkbox"
-              checked={hasBlock}
-              onChange={(e) => (setHasBlock(e.target.checked), setHint(''))}
-              style={{ width: 'auto' }}
-            />
-            Colour block
-          </label>
-          {hasBlock && (
-            <>
-              <div className="row wrap" role="radiogroup" aria-label="Block colour" style={{ gap: 4 }}>
-                {SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    role="radio"
-                    aria-checked={color === c}
-                    aria-label={c}
-                    className={`pc-swatch${color === c ? ' on' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => setColor(c)}
+    <>
+      <Sheet title={initial ? 'Edit card' : 'New card'} label="Card maker" onClose={onClose}>
+        <div className="pc-maker">
+          <div
+            className="card face pc-preview"
+            role="img"
+            aria-label="Preview"
+            style={{ ['--card-w' as any]: '120px' }}
+          >
+            {empty ? (
+              <div className="pc-empty muted small-text">Add text or a colour</div>
+            ) : (
+              <CustomFace face={face} />
+            )}
+          </div>
+          <div className="pc-fields">
+            <label>
+              Text
+              <textarea
+                aria-label="Card text"
+                rows={3}
+                maxLength={120}
+                value={text}
+                placeholder="Yes, No, Wait…"
+                onKeyDown={(e) => {
+                  // private-card-line-breaks: no fifth line
+                  if (e.key === 'Enter' && text.split('\n').length >= CUSTOM_MAX_LINES) e.preventDefault();
+                }}
+                onChange={(e) => {
+                  const lines = e.target.value.split('\n');
+                  setText(lines.slice(0, CUSTOM_MAX_LINES).join('\n'));
+                  setHint(lines.length > CUSTOM_MAX_LINES ? `At most ${CUSTOM_MAX_LINES} lines` : '');
+                }}
+              />
+            </label>
+            {seg('Text size', textSize, setTextSize, [
+              ['full', 'Full'],
+              ['half', 'Half'],
+            ])}
+            {seg('Text colour', ink, setInk, [
+              ['black', 'Black'],
+              ['white', 'White'],
+            ])}
+            <label className="row" style={{ gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={hasBlock}
+                onChange={(e) => (setHasBlock(e.target.checked), setHint(''))}
+                style={{ width: 'auto' }}
+              />
+              Colour block
+            </label>
+            <button
+              type="button"
+              className="small"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setPicking(true)}
+            >
+              Pick from a card
+            </button>
+            {hasBlock && (
+              <>
+                <div className="row wrap" role="radiogroup" aria-label="Block colour" style={{ gap: 4 }}>
+                  {SWATCHES.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={color === c}
+                      aria-label={c}
+                      className={`pc-swatch${color === c ? ' on' : ''}`}
+                      style={{ background: c }}
+                      onClick={() => setColor(c)}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label="Other colour"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    style={{ width: 36, padding: 0 }}
                   />
-                ))}
-                <input
-                  type="color"
-                  aria-label="Other colour"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  style={{ width: 36, padding: 0 }}
-                />
-              </div>
-              {seg('Block size', blockSize, setBlockSize, [
-                ['full', 'Full'],
-                ['half', 'Half'],
-              ])}
-            </>
-          )}
+                </div>
+                {seg('Block size', blockSize, setBlockSize, [
+                  ['full', 'Full'],
+                  ['half', 'Half'],
+                ])}
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      {hint && (
-        <p className="error small-text" role="alert">
-          {hint}
-        </p>
+        {hint && (
+          <p className="error small-text" role="alert">
+            {hint}
+          </p>
+        )}
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy} onClick={save}>
+            Save
+          </button>
+        </div>
+      </Sheet>
+      {picking && (
+        <ColourFromCard
+          tableDecks={tableDecks}
+          onClose={() => setPicking(false)}
+          onPick={(c) => {
+            setColor(c);
+            if (!hasBlock) {
+              setHasBlock(true);
+              setBlockSize('half');
+            }
+            setHint('');
+            setPicking(false);
+          }}
+        />
       )}
-      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy} onClick={save}>
-          Save
-        </button>
-      </div>
-    </Sheet>
+    </>
   );
 }
 

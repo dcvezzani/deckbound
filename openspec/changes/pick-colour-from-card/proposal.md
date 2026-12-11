@@ -5,7 +5,7 @@ A player making a private card often wants its colour to match a card in their g
 ## What Changes
 
 - **Pick from a card:** the card maker gets a "Pick from a card" button beside the colour swatches. It opens a picker over the maker.
-- **Choose a card:** the picker lists decks (the current table's decks first when the maker was opened at a table, then the player's own decks and the built-in decks); the player scrubs through a deck's cards with a swipe or the arrows, as in full view. Only cards with an image are shown.
+- **Choose a card:** the picker lists decks (the current table's decks first when the maker was opened at a table, then the player's own decks and the built-in decks); the player scrubs through a deck's cards with a slider or the ‹ › arrows. Only cards with an image are shown.
 - **Take a colour:** pressing on the card shows a magnifier with the exact spot and its colour; lifting the finger sets the colour block to that colour (turning the block on if it was off) and returns to the maker.
 
 ## Capabilities
