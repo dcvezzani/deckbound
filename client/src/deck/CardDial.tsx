@@ -1,13 +1,25 @@
 /**
  * full-view-actions: full view's Select button. A tap selects; a press and slide opens a ring of the card's
  * actions, dialled by the finger's direction from its centre. Released, the ring stays: tap an action, the centre
- * (the focused action) or outside (close).
+ * (the focused action) or outside (close). dial-stays-open: acting leaves it open (bar Select, Edit card and Clone
+ * card), and a press inside it that slides dials it again.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DIAL_LABELS, angleToIndex, ringCentre, sizeAt, slotAt, type DialAction } from './dial';
+import {
+  DIAL_LABELS,
+  angleToIndex,
+  closesRing,
+  insideRing,
+  ringCentre,
+  sizeAt,
+  slotAt,
+  type DialAction,
+} from './dial';
 
 const OPEN_PX = 10;
 const DEAD_PX = 24;
+/** dial-stays-open: a press inside the open ring that moves this far dials instead of tapping */
+const SLIDE_PX = 8;
 
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -29,6 +41,8 @@ interface Ring {
   moved?: boolean;
   r: number;
   focus: number;
+  /** dial-stays-open: the focused action, so the focus stays on it when the card's actions change */
+  key?: DialAction;
   down: boolean;
 }
 
@@ -49,6 +63,9 @@ export function SelectDial({
   const ringRef = useRef<Ring | null>(null);
   ringRef.current = ring;
   const close = () => setRing(null);
+  // dial-stays-open: a press inside the open ring (a tap until it slides), and whether to swallow the click after a dial
+  const press = useRef<{ x: number; y: number; dialling: boolean } | null>(null);
+  const swallow = useRef(false);
   useEffect(() => {
     if (!ring) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
@@ -67,20 +84,34 @@ export function SelectDial({
     const next = { ...r, moved: true };
     if (Math.hypot(dx, dy) >= DEAD_PX) {
       const f = angleToIndex(dx, dy, actions.length);
-      if (f !== r.focus) tick();
+      if (f !== focusOf(r)) tick();
       next.focus = f;
+      next.key = actions[f];
     }
-    if (next.focus !== r.focus || !r.moved) {
+    if (next.focus !== r.focus || next.key !== r.key || !r.moved) {
       ringRef.current = next;
       setRing(next);
     }
   };
   const act = (a: DialAction) => {
-    close();
+    // dial-stays-open: the ring stays for another go, focused on what was done
+    if (closesRing(a)) close();
+    else if (ringRef.current) {
+      const i = actions.indexOf(a);
+      const next = { ...ringRef.current, key: a, focus: i < 0 ? ringRef.current.focus : i };
+      ringRef.current = next;
+      setRing(next);
+    }
     onAct(a);
   };
+  /** the focused slot: the focused action's, wherever it now sits (a flip can add or remove Peek) */
+  function focusOf(r: Ring) {
+    const i = r.key ? actions.indexOf(r.key) : -1;
+    return i >= 0 ? i : Math.min(r.focus, actions.length - 1);
+  }
   const reduced = reducedMotion();
   const n = actions.length;
+  const focus = ring ? focusOf(ring) : 0;
 
   return (
     <>
@@ -141,10 +172,45 @@ export function SelectDial({
           data-testid="card-dial"
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (e.target === e.currentTarget) close();
+            swallow.current = false;
+            // dial-stays-open: inside the ring a press taps or, once it slides, dials; outside it closes the ring
+            if (!insideRing({ x: e.clientX, y: e.clientY }, ring)) return close();
+            press.current = { x: e.clientX, y: e.clientY, dialling: false };
           }}
-          onPointerUp={(e) => e.stopPropagation()}
-          onPointerMove={(e) => e.stopPropagation()}
+          onPointerMove={(e) => {
+            e.stopPropagation();
+            const p = press.current;
+            if (!p) return;
+            if (!p.dialling) {
+              if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < SLIDE_PX) return;
+              p.dialling = true;
+              // the whole slide is this layer's, wherever the finger goes
+              (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+              const r = { ...ringRef.current!, moved: true, down: true };
+              ringRef.current = r;
+              setRing(r);
+            }
+            dial(e.clientX, e.clientY);
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            const p = press.current;
+            press.current = null;
+            if (p?.dialling) {
+              // lifting keeps the focus; the click that follows a slide is not a tap
+              swallow.current = true;
+              if (ringRef.current) setRing({ ...ringRef.current, down: false });
+            }
+          }}
+          onPointerCancel={() => {
+            press.current = null;
+          }}
+          onClickCapture={(e) => {
+            if (!swallow.current) return;
+            swallow.current = false;
+            e.stopPropagation();
+            e.preventDefault();
+          }}
         >
           <div
             className="dk-dial"
@@ -154,13 +220,13 @@ export function SelectDial({
           >
             {actions.map((a, i) => {
               const p = slotAt(i, n, ring.r);
-              const k = reduced ? 1 : sizeAt(i, ring.focus, n);
+              const k = reduced ? 1 : sizeAt(i, focus, n);
               return (
                 <button
                   key={a}
                   role="menuitem"
-                  className={`dk-dial-item${i === ring.focus ? ' focus' : ''}`}
-                  data-focus={i === ring.focus || undefined}
+                  className={`dk-dial-item${i === focus ? ' focus' : ''}`}
+                  data-focus={i === focus || undefined}
                   style={{ transform: `translate(calc(-50% + ${p.x}px), calc(-50% + ${p.y}px)) scale(${k})` }}
                   onClick={() => act(a)}
                 >
@@ -170,11 +236,11 @@ export function SelectDial({
             })}
             <button
               className="dk-dial-centre"
-              aria-label={`Do ${DIAL_LABELS[actions[ring.focus]]}`}
+              aria-label={`Do ${DIAL_LABELS[actions[focus]]}`}
               data-testid="dial-centre"
-              onClick={() => act(actions[ring.focus])}
+              onClick={() => act(actions[focus])}
             >
-              {DIAL_LABELS[actions[ring.focus]]}
+              {DIAL_LABELS[actions[focus]]}
             </button>
           </div>
         </div>

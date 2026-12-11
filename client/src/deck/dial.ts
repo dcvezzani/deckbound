@@ -75,3 +75,16 @@ export function ringCentre(
     y: Math.min(Math.max(button.y - r - lift, pad), screen.h - pad),
   };
 }
+
+/** dial-stays-open: the actions that hand over to something else (the selection, the card maker) close the ring. */
+export function closesRing(a: DialAction): boolean {
+  return a === 'select' || a === 'edit' || a === 'clone';
+}
+
+/** dial-stays-open: a press within the ring's disc (its buttons at their largest included) dials or taps it. */
+export function insideRing(
+  p: { x: number; y: number },
+  ring: { cx: number; cy: number; r: number },
+): boolean {
+  return Math.hypot(p.x - ring.cx, p.y - ring.cy) <= ring.r + 56;
+}

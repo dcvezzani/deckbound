@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angleToIndex, dialActions, ringCentre, sizeAt, slotAt } from './dial';
+import { angleToIndex, closesRing, dialActions, insideRing, ringCentre, sizeAt, slotAt } from './dial';
 
 const me = { seatId: 's1', spectator: false } as never;
 describe('full-view-actions: the dial', () => {
@@ -66,5 +66,17 @@ describe('full-view-actions: the dial', () => {
   it('raises the ring above the button and keeps it on screen', () => {
     expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 516 });
     expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(136);
+  });
+  it('dial-stays-open: only Select, Edit card and Clone card close the ring', () => {
+    expect(['select', 'edit', 'clone'].every((a) => closesRing(a as never))).toBe(true);
+    expect(['flip', 'rotate', 'point', 'show', 'hide', 'peek'].some((a) => closesRing(a as never))).toBe(
+      false,
+    );
+  });
+  it('dial-stays-open: a press inside the disc, buttons included', () => {
+    const ring = { cx: 200, cy: 300, r: 96 };
+    expect(insideRing({ x: 200, y: 300 }, ring)).toBe(true);
+    expect(insideRing({ x: 200 + 96 + 50, y: 300 }, ring)).toBe(true);
+    expect(insideRing({ x: 200, y: 300 + 96 + 60 }, ring)).toBe(false);
   });
 });

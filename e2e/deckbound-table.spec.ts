@@ -3179,7 +3179,7 @@ test('selection bar pages on a phone: one line; More… pages through every acti
   await c2.close();
 });
 
-test('full view actions: a tap on Select selects; a slide opens a ring of the card’s actions; dial to Flip and tap the centre; tap Rotate; tap outside closes; only what applies (phone)', async ({
+test('full view actions: a tap on Select selects; a slide opens a ring of the card’s actions; dial to Flip and tap the centre; it stays open; tap Rotate twice; dial again; tap outside closes; Select closes; only what applies (phone)', async ({
   browser,
 }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
@@ -3247,23 +3247,49 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
   await dave.mouse.up();
   await expect(dave.getByTestId('card-dial')).toBeVisible();
   await dave.getByTestId('dial-centre').click();
-  await expect(ring).toHaveCount(0);
   await expect(table.first()).toHaveAttribute('aria-label', 'Face-down card');
   await expect(fv).toBeVisible();
+  // dial-stays-open: the ring stays, still on Flip, though face down the card now offers Peek too
+  await expect(ring.getByRole('menuitem')).toHaveText(['Select', 'Flip', 'Rotate', 'Point', 'Peek']);
+  await expect(ring.getByRole('menuitem', { name: 'Flip' })).toHaveAttribute('data-focus', 'true');
 
-  // tap an action directly
-  await open();
-  await dave.mouse.up();
+  // tap an action directly, twice
   await ring.getByRole('menuitem', { name: 'Rotate' }).click();
   await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
+  await ring.getByRole('menuitem', { name: 'Rotate' }).click();
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(dave.getByTestId('card-dial')).toBeVisible();
+
+  // dial again: press on the centre and slide round to Point; lifting keeps the focus and does nothing
+  const c = await center(dave, dave.getByTestId('dial-centre'));
+  const pt = await at('Point');
+  await dave.mouse.move(c.x, c.y);
+  await dave.mouse.down();
+  await dave.mouse.move(pt.x, pt.y, { steps: 8 });
+  await expect(ring.getByRole('menuitem', { name: 'Point' })).toHaveAttribute('data-focus', 'true');
+  await dave.mouse.up();
+  await expect(dave.getByTestId('dial-centre')).toHaveText('Point');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  // and by touch: slide from the centre to Rotate and lift
+  const c2 = await center(dave, dave.getByTestId('dial-centre'));
+  const rt = await at('Rotate');
+  await touchPath(dave, line(c2, rt, 10));
+  await expect(ring.getByRole('menuitem', { name: 'Rotate' })).toHaveAttribute('data-focus', 'true');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(dave.getByTestId('card-dial')).toBeVisible();
 
   // tap outside: closes, nothing changes
-  await open();
-  await dave.mouse.up();
   await dave.mouse.click(8, 8);
   await expect(ring).toHaveCount(0);
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
   await expect(fv).toBeVisible();
+
+  // Select still closes the ring
+  await open();
+  await dave.mouse.up();
+  await ring.getByRole('menuitem', { name: 'Select' }).click();
+  await expect(ring).toHaveCount(0);
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
   await ctx.close();
 });
 
@@ -3711,11 +3737,15 @@ test('hide shown cards: Show from the ring then Hide in its place; Show and Hide
   await expect(menu.getByRole('menuitem', { name: 'Hide' })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: 'Show' }).click();
   await expect(samSees.first()).not.toHaveAttribute('aria-label', 'Face-down card');
-  await dave.keyboard.press('Escape');
+  // dial-stays-open: the ring stays after acting; a tap outside closes it
+  await dave.mouse.click(8, 8);
+  await expect(dave.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
   menu = await ring();
   await expect(menu.getByRole('menuitem', { name: 'Show' })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: 'Hide' }).click();
   await expect(samSees.first()).toHaveAttribute('aria-label', 'Face-down card');
+  await dave.mouse.click(8, 8);
+  await expect(dave.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
   const fv = dave.getByRole('dialog', { name: 'Card full view' });
   if (await fv.isVisible()) await dave.getByRole('button', { name: 'Close full view' }).click();
   await expect(fv).toHaveCount(0);
