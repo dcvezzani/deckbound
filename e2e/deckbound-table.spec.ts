@@ -3323,3 +3323,28 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await expect(tab).toHaveCount(0);
   await closeAll(c1, c2, c3);
 });
+
+test('private card line breaks: a two-line card shows on two lines and is named on one; no fifth line', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await dave.goto('/decks');
+  const section = dave.getByRole('region', { name: 'My private cards' });
+  await section.getByRole('button', { name: 'New card' }).click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  const box = maker.getByLabel('Card text');
+  await box.fill('a\nb\nc\nd');
+  await box.press('End');
+  await box.press('Enter');
+  await box.type('e');
+  await expect(box).toHaveValue('a\nb\nc\nde');
+  await box.fill('No\ntouchie');
+  await expect(maker.getByRole('img', { name: 'Preview' }).getByTestId('cf-text')).toHaveJSProperty(
+    'innerText',
+    'No\ntouchie',
+  );
+  await maker.getByRole('button', { name: 'Save' }).click();
+  const card = section.getByTestId('private-card').getByRole('img', { name: 'No touchie' });
+  await expect(card.getByTestId('cf-text')).toHaveJSProperty('innerText', 'No\ntouchie');
+  await ctx.close();
+});

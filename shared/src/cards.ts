@@ -30,10 +30,38 @@ export type Ability = z.infer<typeof AbilitySchema>;
 /** Image ids are content hashes (sha256 hex). */
 export const ImageIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
+/** private-card-line-breaks: a made card has at most this many lines of text. */
+export const CUSTOM_MAX_LINES = 4;
+
+/**
+ * private-card-line-breaks: one kind of line break, no trailing spaces, no blank lines at the ends and
+ * never two blank lines in a row.
+ */
+export function normalizeCustomText(text: string): string {
+  const lines = text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim());
+  const out: string[] = [];
+  for (const l of lines) if (l || (out.length && out[out.length - 1])) out.push(l);
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.join('\n');
+}
+
 /** private-cards: a made card's face: optional text over an optional colour block, each full or half height. */
 export const CustomFaceSchema = z
   .object({
-    text: z.string().trim().max(120).optional(),
+    text: z
+      .string()
+      .max(600)
+      .transform(normalizeCustomText)
+      .pipe(
+        z
+          .string()
+          .max(120)
+          .refine((t) => t.split('\n').length <= CUSTOM_MAX_LINES, `At most ${CUSTOM_MAX_LINES} lines`),
+      )
+      .optional(),
     textSize: z.enum(['full', 'half']).default('half'),
     ink: z.enum(['black', 'white']).default('black'),
     block: z

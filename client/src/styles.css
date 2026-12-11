@@ -181,7 +181,7 @@ label { display: block; font-size: 14px; color: var(--ink-2); margin: 10px 0 4px
 .cf-block { position: absolute; left: 0; right: 0; bottom: 0; }
 .cf-block.full { top: 0; }
 .cf-block.half { top: 50%; }
-.cf-text { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4%; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; overflow: hidden; }
+.cf-text { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4%; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; overflow: hidden; white-space: pre-line; }
 .cf-text.full { bottom: 0; }
 .cf-text.half { bottom: 50%; }
 .cf-text.black { color: #111; }

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { CardDef, CustomFace as CustomFaceDef } from '@vct/shared';
+import {
+  CUSTOM_MAX_LINES,
+  normalizeCustomText,
+  type CardDef,
+  type CustomFace as CustomFaceDef,
+} from '@vct/shared';
 import { api } from '../lib/api';
 import { useApp } from '../store/app';
 import { CustomFace } from './Card';
@@ -43,7 +48,7 @@ export function PrivateCardMaker({
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
   const face: CustomFaceDef = {
-    text: text.trim() || undefined,
+    text: normalizeCustomText(text) || undefined,
     textSize,
     ink,
     ...(hasBlock ? { block: { color, size: blockSize } } : {}),
@@ -97,11 +102,19 @@ export function PrivateCardMaker({
             Text
             <textarea
               aria-label="Card text"
-              rows={2}
+              rows={3}
               maxLength={120}
               value={text}
               placeholder="Yes, No, Wait…"
-              onChange={(e) => (setText(e.target.value), setHint(''))}
+              onKeyDown={(e) => {
+                // private-card-line-breaks: no fifth line
+                if (e.key === 'Enter' && text.split('\n').length >= CUSTOM_MAX_LINES) e.preventDefault();
+              }}
+              onChange={(e) => {
+                const lines = e.target.value.split('\n');
+                setText(lines.slice(0, CUSTOM_MAX_LINES).join('\n'));
+                setHint(lines.length > CUSTOM_MAX_LINES ? `At most ${CUSTOM_MAX_LINES} lines` : '');
+              }}
             />
           </label>
           {seg('Text size', textSize, setTextSize, [

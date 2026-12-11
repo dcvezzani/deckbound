@@ -12,7 +12,7 @@
 
 - **Drawing.** `.cf-text` gets `white-space: pre-line` (line breaks kept, runs of spaces collapsed, long lines still wrap); the flex box stays centred, and the text inside is centred line by line.
 - **Normalising.** The schema's text transform turns `\r\n` and `\r` into `\n`, trims each line's trailing spaces, drops blank lines at the start and end, and keeps at most one blank line in a row. More than 4 lines (after that) is refused with "At most 4 lines". The 120-character limit counts the normalised text.
-- **Fitting.** `customTextSize(text, half)` uses `L` = the longest line's length and `n` = the number of lines: the width bound is the existing table keyed on `L`; the height bound is about `75 / n` (`60 / n` for half height) in `cqw`; the smaller wins. For one line this matches today's sizes.
+- **Fitting.** `customTextSize(text, half)` uses `L` = the longest line's length and `n` = the number of lines: the width bound is the larger of the existing (wrapping) table keyed on `L` and `150 / L` capped at 30; the height bound is `100 / n` (`50 / n` for half height) in `cqw`; the smaller wins. For one line this matches today's sizes.
 - **Maker.** The text box shows 3 rows and refuses a fifth line as it is typed (Enter does nothing past 4 lines); pasted text is cut to 4 lines with a hint.
 
 ## Risks / Trade-offs

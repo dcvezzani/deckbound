@@ -52,9 +52,13 @@ export function TextFace({ def }: { def: Pick<CardDef, 'name' | 'metadata'> }) {
 
 /** private-cards: a text size that fits the box (a fraction of the card's width, by the text's length). */
 export function customTextSize(text: string, half: boolean): number {
-  const n = text.length;
-  const k = n <= 3 ? 30 : n <= 6 ? 22 : n <= 12 ? 16 : n <= 24 ? 12 : n <= 50 ? 9.5 : 7.5;
-  return half ? k * 0.8 : k;
+  // private-card-line-breaks: fitted by the longest line (its width) and the number of lines (their height)
+  const lines = text.split('\n');
+  const n = Math.max(...lines.map((l) => l.length), 1);
+  const wrapped = n <= 3 ? 30 : n <= 6 ? 22 : n <= 12 ? 16 : n <= 24 ? 12 : n <= 50 ? 9.5 : 7.5;
+  const wide = Math.max(wrapped, Math.min(30, 150 / n));
+  const tall = (half ? 50 : 100) / lines.length;
+  return Math.min(half ? wide * 0.8 : wide, tall);
 }
 
 /** private-cards: a made card: optional text over an optional colour block, inside a black border with white padding. */
