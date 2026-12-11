@@ -9,7 +9,7 @@ import { canSelect, focusCard, toggleCard } from './gestures';
 import { SelectDial } from './CardDial';
 import { dialActions, type DialAction } from './dial';
 import { sendPoint } from './points';
-import { useTable } from '../store/table';
+import { followHandle, useTable } from '../store/table';
 import { PrivateCardMaker, savePrivateCard } from '../components/PrivateCards';
 import {
   detailsScrolls,
@@ -105,11 +105,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const [mode, setModeState] = useState<'card' | 'details'>(readFullViewMode);
   /** private-cards: the owner editing the shown card */
   const [editing, setEditing] = useState<CardDef | null>(null);
-  const [cur, setCur] = useState(h);
+  const [shown, setCur] = useState(h);
+  // more-menu-stays-open: a card I flip face down gets a fresh handle, and I am told it: follow the card
+  const cur = followHandle(shown);
   const press = useRef<FvPress | null>(null);
   const momentum = useRef(0);
-  /** after an action from the ring: the card's place, to follow it if it gets a fresh handle (flipped face down) */
-  const keepPlace = useRef<{ zone: string; i: number; until: number } | null>(null);
   const m = cardInfoModel(view, cur);
   const cards = m?.zone.cards ?? [];
   const i = m ? cards.findIndex((c) => c.h === cur) : -1;
@@ -197,14 +197,8 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     if (zoneId) focusCard(zoneId, cur);
   }, [zoneId, cur]);
   // the card left its zone (or the zone went away): close
-  // — unless the player just acted on it from the ring and it only got a fresh handle: stay on its place
   useEffect(() => {
-    if (m) return;
-    const f = keepPlace.current;
-    keepPlace.current = null;
-    const there = f && Date.now() < f.until ? view.zones.find((z) => z.id === f.zone)?.cards[f.i] : undefined;
-    if (there) setCur(there.h);
-    else onClose();
+    if (!m) onClose();
   }, [m, onClose]);
   if (!m) return null;
   const deckOf = view.decks.find((d) => d.id === m.card.deck);
@@ -213,7 +207,6 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const doAction = (a: DialAction) => {
     const cards = [m.card.h];
     const send = useTable.getState().send;
-    keepPlace.current = { zone: m.zone.id, i, until: Date.now() + 3000 };
     if (a === 'select') toggle();
     else if (a === 'flip') void send({ type: 'flip', cards });
     else if (a === 'rotate') void send({ type: 'rotate', cards, by: 2 });

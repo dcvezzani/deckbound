@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { parseSlot, type TableView, type ZoneView } from '@vct/shared';
+import { onRenamed } from '../store/table';
 
 /** Sheets owned by the Deckbound table screen (deck, setup and settings sheets still use the shared `useUI` store). */
 export type DeckSheet =
@@ -53,6 +54,11 @@ export function toggleSel(sel: Sel, zone: string, h: string): Sel {
   return selHas(sel, h)
     ? { items: sel.items.filter((i) => i.h !== h) }
     : { items: [...sel.items, { zone, h }] };
+}
+/** more-menu-stays-open: picks whose cards got fresh handles keep being picked. */
+export function renameSel(sel: Sel, renamed: Record<string, string>): Sel {
+  if (!sel.items.some((i) => renamed[i.h])) return sel;
+  return { items: sel.items.map((i) => (renamed[i.h] ? { ...i, h: renamed[i.h] } : i)) };
 }
 /** Only the picks still in their zone. */
 export function pruneSel(sel: Sel, cardsIn: (zone: string) => string[] | undefined): Sel {
@@ -316,3 +322,6 @@ export function zoneTitle(view: TableView, z: ZoneView | undefined, forMe = true
     return mine && forMe ? `your ${z.name}` : `${seatName(view, z.seatId)}'s ${z.name}`;
   return z.name;
 }
+
+// more-menu-stays-open: the selection follows cards I flipped, rotated or reversed out of my sight
+onRenamed((renamed) => useDeck.setState((s) => ({ sel: renameSel(s.sel, renamed) })));

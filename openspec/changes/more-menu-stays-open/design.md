@@ -12,7 +12,7 @@ Each viewer's projection gives cards opaque handles. `refreshHandles` gives a ca
 
 - **Who learns the new handles.** Only the player whose action renamed the cards, and only for `flip`, `rotate` and `reverseCards` (the toolbar and ring actions). These are deterministic: the actor already knows where each card went, so telling them its new handle reveals nothing. Never for `shuffle`, `cut`, `deal`, `gather` or moves of hidden cards, where it would reveal an order.
 - **Wire.** `TablePatch.renamed?: Record<string, string>` (old handle to new), in the acting player's own patch. The session passes `{ type, actor }` of the applied action to `patch`, which adds the map when `actor` is the recipient and the type is one of the three.
-- **Client.** On a patch with `renamed`, the deck store replaces old handles in the selection (and the selection's zone memory) before the zones update renders. Full view's `cur` is replaced the same way; the `keepPlace` fallback is removed.
+- **Client.** On a patch with `renamed`, the deck store replaces old handles in the selection (and the selection's zone memory) before the zones update renders. Full view resolves its card through `followHandle` (a small old-to-new map the table store keeps) while rendering, since its own state update would land a render after the table's; the `keepPlace` fallback is removed.
 - **The menu.** `SelMore` keeps itself open after Flip, Rotate and Reverse; it closes on a press outside (capture phase), on Escape, when the selection clears, or when More… is replaced (the selection now includes another player's hand). Flip no longer calls `clearSel()`.
 - **Reverse.** Stays offered only when the selection is in one zone; after reversing, the cards stay selected in their new order.
 

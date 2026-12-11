@@ -189,6 +189,8 @@ export interface TablePatch {
   meta?: Partial<Omit<TableView, 'zones' | 'log' | 'version'>>;
   log?: LogView[];
   anims?: AnimView[];
+  /** more-menu-stays-open: old handle to new, for cards the viewer just flipped, rotated or reversed out of their sight */
+  renamed?: Record<string, string>;
 }
 
 export interface PlayerPublic {

@@ -1355,10 +1355,9 @@ function SelMore({ handles, oneZone }: { handles: string[]; oneZone: boolean }) 
       window.removeEventListener('keydown', esc);
     };
   }, [at]);
-  const run = (a: Action) => {
-    void act(a);
-    setAt(null);
-  };
+  // more-menu-stays-open: the menu stays for another go (a press outside or Escape closes it); the cards stay
+  // selected, following fresh handles when an action hides them from me
+  const run = (a: Action) => void act(a);
   return (
     <>
       <button
@@ -1375,13 +1374,7 @@ function SelMore({ handles, oneZone }: { handles: string[]; oneZone: boolean }) 
       </button>
       {at && (
         <div className="dk-selmore" role="menu" aria-label="More actions" ref={menu} style={at}>
-          <button
-            role="menuitem"
-            onClick={() => {
-              run({ type: 'flip', cards: handles });
-              useDeck.getState().clearSel(); // (as Flip always has)
-            }}
-          >
+          <button role="menuitem" onClick={() => run({ type: 'flip', cards: handles })}>
             Flip
           </button>
           <button role="menuitem" onClick={() => run({ type: 'rotate', cards: handles, by: 2 })}>

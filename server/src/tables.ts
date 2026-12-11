@@ -31,6 +31,12 @@ interface RecordedCtx {
   connected: string[];
 }
 
+/**
+ * more-menu-stays-open: actions after which the actor is told the fresh handles of the cards they hid.
+ * Deterministic card actions only: never shuffles, cuts, deals or moves, where that would reveal an order.
+ */
+const RENAME_TOLD = new Set(['flip', 'rotate', 'reverseCards']);
+
 /** Card references inside wire actions that must be translated from handles to instance ids. */
 function mapCardRefs(a: Action, f: (h: string) => string): Action {
   const b: any = { ...a };
@@ -338,7 +344,8 @@ export class TableSession {
     const res = this.engine.dispatch(action, actor, ctx);
     this.version += 1;
     this.persist(action, actor, { now: ctx.now, draws: rng!.draws, connected: [...ctx.connected] });
-    this.broadcast(res);
+    // more-menu-stays-open: the player who flipped, rotated or reversed cards learns their fresh handles
+    this.broadcast(res, actor !== null && RENAME_TOLD.has(action.type) ? actor : null);
     this.armRequestTimers();
     if (actor !== null || action.type === 'seatJoin') this.touchActivity(ctx.now);
     if (action.type === 'setMode') this.onModeChanged();
@@ -431,14 +438,14 @@ export class TableSession {
     }
   }
 
-  private broadcast(res: ReduceResult) {
+  private broadcast(res: ReduceResult, renameTo: string | null = null) {
     const x = this.extras();
     for (const [pid, v] of this.viewers) {
       if (!this.isParticipant(pid)) {
         this.viewers.delete(pid);
         continue;
       }
-      const patch = v.patch(this.state, x, res.touched, res.anims);
+      const patch = v.patch(this.state, x, res.touched, res.anims, pid === renameTo);
       if (patch) this.app.hub.send(pid, { t: 'table.patch', tableId: this.id, patch });
     }
   }

@@ -40,6 +40,26 @@ interface TableState {
   reset(): void;
 }
 
+// more-menu-stays-open: cards I flipped, rotated or reversed out of my sight got fresh handles; who holds handles follows
+const renameListeners = new Set<(renamed: Record<string, string>) => void>();
+export function onRenamed(f: (renamed: Record<string, string>) => void): () => void {
+  renameListeners.add(f);
+  return () => {
+    renameListeners.delete(f);
+  };
+}
+
+const renamedTo = new Map<string, string>();
+/** more-menu-stays-open: the card's current handle, following any fresh handles I was told about. */
+export function followHandle(h: string): string {
+  for (let i = 0; i < 20 && renamedTo.has(h); i++) h = renamedTo.get(h)!;
+  return h;
+}
+function noteRenamed(renamed: Record<string, string>) {
+  for (const [from, to] of Object.entries(renamed)) renamedTo.set(from, to);
+  while (renamedTo.size > 500) renamedTo.delete(renamedTo.keys().next().value!);
+}
+
 export function applyPatch(t: TableView, p: TablePatch): TableView {
   const n: TableView = { ...t, version: p.version };
   if (p.zones) {
@@ -143,6 +163,10 @@ export const useTable = create<TableState>((set, get) => ({
           return;
         }
         const server = applyPatch(st.server, m.patch);
+        if (m.patch.renamed) {
+          noteRenamed(m.patch.renamed);
+          for (const f of renameListeners) f(m.patch.renamed);
+        }
         const anims = m.patch.anims?.length ? { id: ++animId, list: m.patch.anims } : st.anims;
         // turn notification
         const me = server.me.seatId;

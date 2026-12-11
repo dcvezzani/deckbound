@@ -252,7 +252,14 @@ export class Viewer {
   }
 
   /** Incremental patch after a change. Returns null if nothing visible changed for this viewer. */
-  patch(s: TableState, x: ProjectionExtras, touched: ReadonlySet<string>, anims: Anim[]): TablePatch | null {
+  patch(
+    s: TableState,
+    x: ProjectionExtras,
+    touched: ReadonlySet<string>,
+    anims: Anim[],
+    /** more-menu-stays-open: this viewer made the change and may follow the cards it hid from them */
+    tellRenamed = false,
+  ): TablePatch | null {
     const loc = locate(s);
     const renamed = this.refreshHandles(s, touched, loc);
     const out: TablePatch = { version: x.version };
@@ -287,7 +294,14 @@ export class Viewer {
     if (newLog.length) out.log = newLog;
     const av = this.anims(anims, renamed);
     if (av.length) out.anims = av;
-    if (!out.zones && !out.zoneOrder && !out.meta && !out.log && !out.anims) return null;
+    if (tellRenamed && renamed.size) {
+      out.renamed = {};
+      for (const [inst, old] of renamed) {
+        const now = this.i2h.get(inst);
+        if (now) out.renamed[old] = now;
+      }
+    }
+    if (!out.zones && !out.zoneOrder && !out.meta && !out.log && !out.anims && !out.renamed) return null;
     return out;
   }
 

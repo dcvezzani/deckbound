@@ -16,9 +16,12 @@ const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
 };
 
 /** selection-bar-more: an action from the selection toolbar's More menu. */
+/** Chooses an item in More… (more-menu-stays-open: the menu may already be open from the last choice). */
 async function more(p: Page, name: string) {
-  await p.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'More…' }).click();
-  await p.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name }).click();
+  const menu = p.getByRole('menu', { name: 'More actions' });
+  if (!(await menu.isVisible()))
+    await p.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'More…' }).click();
+  await menu.getByRole('menuitem', { name }).click();
 }
 
 async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string } = {}) {
@@ -2658,10 +2661,14 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   for (const c of await hand(dave).all()) await c.tap();
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
   const sel = dave.getByRole('toolbar', { name: 'Selection' });
+  // more-menu-stays-open: the menu stays for a second turn; Escape closes it
   await more(dave, 'Rotate');
-  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await expect(dave.getByRole('menu', { name: 'More actions' })).toBeVisible();
   await more(dave, 'Rotate');
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
+  await dave.keyboard.press('Escape');
+  await expect(dave.getByRole('menu')).toHaveCount(0);
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
   // scrub along the hand: the loupe shows the card upside down, at full size
@@ -3253,15 +3260,18 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await createTable(alex, 'Private table', { deck: 'builtin-standard-52' });
   await joinTable(dave, 'Private table');
   await joinTable(sam, 'Private table');
-  await expect(sam.getByRole('button', { name: 'Private cards' })).toHaveCount(0);
+  await expect(sam.getByRole('button', { name: 'Private cards', exact: true })).toHaveCount(0);
   await dave.getByRole('button', { name: 'Info', exact: true }).click();
   await dave.getByRole('button', { name: 'Decks & card reference' }).click();
-  await dave.getByRole('button', { name: 'Pull in my private cards' }).click();
+  // (the Decks sheet's button; "+ Private cards" in the Areas row does the same)
+  await dave.getByRole('dialog').getByRole('button', { name: 'Pull in my private cards' }).click();
   await expect(dave.getByRole('button', { name: 'Pull in my private cards' })).toHaveCount(0);
   await dave.keyboard.press('Escape');
 
   // Sam: the "Private cards" area with Dave's pile; Sam draws one and plays it on the Table
-  const tab = sam.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Private cards' });
+  const tab = sam
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Private cards', exact: true });
   await tab.click();
   await expect(sam.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('3');
   await sam.getByTestId("pile-Dave's cards").click();
@@ -3380,7 +3390,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
 
   // one tap: Sam's card arrives and Sam sees the area
   await entry(sam).click();
-  await expect(areas(sam).getByRole('button', { name: 'Private cards' })).toHaveAttribute(
+  await expect(areas(sam).getByRole('button', { name: 'Private cards', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -3393,11 +3403,37 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
   await maker.getByLabel('Card text').fill('Wait');
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toHaveCount(0);
-  await expect(areas(dave).getByRole('button', { name: 'Private cards' })).toHaveAttribute(
+  await expect(areas(dave).getByRole('button', { name: 'Private cards', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(dave.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('1');
   await expect(entry(dave)).toHaveCount(0);
   await closeAll(c1, c2, c3, c4);
+});
+
+test('more menu stays open: flip a Table card face down and back with it selected throughout; a press outside closes the menu', async ({
+  browser,
+}) => {
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex');
+  await createTable(alex, 'Menu table', { deck: 'builtin-standard-52' });
+  await deal(alex, 1, { justMe: true });
+  await expect(hand(alex)).toHaveCount(1);
+  await settle(alex);
+  await drag(alex, hand(alex).first(), await center(alex, alex.getByRole('region', { name: 'Table' })));
+  const card = alex.getByTestId('row-Table').locator('[data-h]');
+  await expect(card).toHaveAttribute('aria-label', / of /);
+  await settle(alex);
+  await card.click();
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await more(alex, 'Flip');
+  await expect(card).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await expect(alex.getByRole('menu', { name: 'More actions' })).toBeVisible();
+  await more(alex, 'Flip');
+  await expect(card).toHaveAttribute('aria-label', / of /);
+  await expect(alex.getByTestId('selection-count')).toHaveText('1 selected');
+  await alex.getByRole('heading', { name: 'Menu table' }).click();
+  await expect(alex.getByRole('menu')).toHaveCount(0);
+  await ctx.close();
 });

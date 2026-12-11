@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_SEL, pruneSel, selHas, selHs, selIn, selZones, toggleSel } from './store';
+import { NO_SEL, pruneSel, renameSel, selHas, selHs, selIn, selZones, toggleSel } from './store';
 
 describe('multi-zone-selection: the selection model', () => {
   it('adds across zones, keeps picking order, and toggles a card out', () => {
@@ -19,5 +19,13 @@ describe('multi-zone-selection: the selection model', () => {
     expect(pruneSel(s, (z) => cards[z])).toBe(s);
     cards.table = [];
     expect(selHs(pruneSel(s, (z) => cards[z]))).toEqual(['h1']);
+  });
+});
+
+describe('more-menu-stays-open: renameSel', () => {
+  it('picks follow fresh handles and keep their zone and order', () => {
+    const sel = { items: [{ zone: 't', h: 'a' }, { zone: 'h', h: 'b' }] };
+    expect(renameSel(sel, { a: 'a2' })).toEqual({ items: [{ zone: 't', h: 'a2' }, { zone: 'h', h: 'b' }] });
+    expect(renameSel(sel, { z: 'z2' })).toBe(sel);
   });
 });
