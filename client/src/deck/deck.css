@@ -211,6 +211,22 @@
   background: rgba(255, 255, 255, 0.14);
   color: var(--dk-ink) !important;
 }
+/* move-area-tabs: the edited area's arrows, either side of its tab */
+.dk-tabmove {
+  flex: none;
+  min-width: 32px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--dk-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dk-ink);
+  font-size: 20px;
+  line-height: 1;
+}
+.dk-tabmove:disabled {
+  opacity: 0.35;
+}
 .dk-tab small {
   color: var(--gold);
 }

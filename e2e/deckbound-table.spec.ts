@@ -3979,3 +3979,54 @@ test('no stuck zoom on a phone: every field in the card maker, Pick from a card,
   expect(await small()).toEqual([]);
   await ctx.close();
 });
+
+test('move area tabs on a phone: while editing Bank, its arrows move it left and right for everyone; disabled at the ends; gone after Done and for others', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Tab table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Tab table');
+  const done = () => dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  for (const name of ['Bank', 'Vault']) {
+    await dave.getByRole('button', { name: 'Map', exact: true }).click();
+    await dave.getByRole('button', { name: '+ New area' }).click();
+    await dave.locator('#dk-an').fill(name);
+    await dave.getByRole('button', { name: 'Add area' }).click();
+    await expect(dave.getByText(`You're editing ${name}`)).toBeVisible();
+    await done();
+  }
+  const tabs = (p: Page) =>
+    p
+      .getByRole('navigation', { name: 'Areas' })
+      .locator('.dk-tab[aria-pressed]:not(:text-is("Edit")):not(:text-is("Done"))');
+  await expect(tabs(sam)).toHaveText(['Main', 'Bank', 'Vault']);
+  const left = dave.getByRole('button', { name: 'Move Bank left' });
+  const right = dave.getByRole('button', { name: 'Move Bank right' });
+  await expect(left).toHaveCount(0);
+
+  await dave
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Bank', exact: true })
+    .click();
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(dave.getByText("You're editing Bank")).toBeVisible();
+  await left.click();
+  // (Sam's Bank tab names its editor)
+  await expect(tabs(sam)).toHaveText([/^Bank/, 'Main', 'Vault']);
+  await expect(tabs(dave)).toHaveText(['Bank', 'Main', 'Vault']);
+  await expect(left).toBeDisabled();
+  await right.click();
+  await right.click();
+  await expect(tabs(sam)).toHaveText(['Main', 'Vault', /^Bank/]);
+  await expect(right).toBeDisabled();
+  await expect(left).toBeEnabled();
+  // only the editor has them
+  await expect(sam.getByRole('button', { name: /^Move Bank/ })).toHaveCount(0);
+  // the sheet's button says it moves too
+  await expect(dave.getByRole('button', { name: 'Rename, move or remove area' })).toBeVisible();
+  await done();
+  await expect(left).toHaveCount(0);
+  await expect(right).toHaveCount(0);
+  await closeAll(c1, c2);
+});

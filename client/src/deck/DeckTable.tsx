@@ -112,6 +112,14 @@ export function DeckTable({ view }: { view: TableView }) {
   }, [wantPrivate, privateArea]);
   useEffect(() => useHand.getState().load(view.id), [view.id]);
   const editing = !!area && view.areaLocks[area.id] === view.me.playerId;
+  // move-area-tabs: after a move, the edited tab stays in view so its arrows keep working
+  const areaAt = area ? view.areas.indexOf(area) : -1;
+  useEffect(() => {
+    if (!editing || !area) return;
+    document
+      .querySelector(`.dk-tabs [data-area="${CSS.escape(area.id)}"]`)
+      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [editing, area?.id, areaAt]);
   const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => resetDeckUI(), []);
@@ -246,9 +254,23 @@ export function DeckTable({ view }: { view: TableView }) {
           // drag-tab-targets: while dragging, the tabs are targets and the rest of the row scrolls the board up
           {...(st.drag ? { 'data-t': 'edge:up' } : {})}
         >
-          {view.areas.map((a) => {
+          {view.areas.map((a, i) => {
             const holder = view.areaLocks[a.id];
-            return (
+            // move-area-tabs: the area I'm editing moves one place left or right from its arrows
+            const moving = editing && a.id === area?.id && view.areas.length > 1;
+            const arrow = (dir: -1 | 1) => (
+              <button
+                key={`${a.id}${dir}`}
+                className="dk-tabmove"
+                aria-label={`Move ${a.name} ${dir < 0 ? 'left' : 'right'}`}
+                disabled={dir < 0 ? i === 0 : i === view.areas.length - 1}
+                onClick={() => void act({ type: 'areaMove', area: a.id, index: i + dir })}
+              >
+                {dir < 0 ? '‹' : '›'}
+              </button>
+            );
+            return [
+              moving && arrow(-1),
               <button
                 key={a.id}
                 data-area={a.id}
@@ -259,8 +281,9 @@ export function DeckTable({ view }: { view: TableView }) {
               >
                 {a.name}
                 {holder && holder !== view.me.playerId && <small> · {playerLabel(view, holder)}</small>}
-              </button>
-            );
+              </button>,
+              moving && arrow(1),
+            ];
           })}
           {pullable && (
             <PullPrivateEntry table={view} className="dk-tab dk-tab-add" onPulled={() => goPrivate()} />
@@ -357,7 +380,7 @@ export function DeckTable({ view }: { view: TableView }) {
             <button onClick={() => st.setSheet({ kind: 'addExisting' })}>
               + Show zones from other areas
             </button>
-            <button onClick={() => st.setSheet({ kind: 'renameArea' })}>Rename or remove area</button>
+            <button onClick={() => st.setSheet({ kind: 'renameArea' })}>Rename, move or remove area</button>
           </div>
         )}
         {view.decks.length === 0 && view.me.isHost && (
