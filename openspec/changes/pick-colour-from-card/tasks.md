@@ -8,4 +8,4 @@
 ## 2. Tests
 
 - [x] 2.1 e2e: open the picker in Decks, choose a deck with images, press and lift on a card, and the block takes that colour
-- [ ] 2.2 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.2 Run `npm test` and `npx playwright test --trace off`
