@@ -74,6 +74,8 @@ type Press =
       kind: 'og';
       /** pressed on a header (scrubs whichever way it starts); elsewhere a vertical start scrolls the board instead */
       head: boolean;
+      /** point-out-columns: the column whose header was pressed */
+      hz: string | null;
       cols: HTMLElement[];
       lefts: number[];
       /** where the cards start (below the header strip) */
@@ -209,6 +211,7 @@ export function installGestures(hooks: GestureHooks): () => void {
       press = {
         kind: 'og',
         head: !!t.closest('.dk-ohead'),
+        hz: t.closest<HTMLElement>('.dk-ohead')?.dataset.zh ?? null,
         cols,
         lefts: cols.map((c) => c.getBoundingClientRect().left),
         cardsTop: cols[0]?.getBoundingClientRect().top ?? head?.getBoundingClientRect().bottom ?? 0,
@@ -322,7 +325,10 @@ export function installGestures(hooks: GestureHooks): () => void {
       return;
     }
     if (p.kind === 'og') {
-      if (!p.started) return;
+      if (!p.started) {
+        if (!cancel && p.hz) ogHeadTap(p.hz);
+        return;
+      }
       useDeck.setState({ loupe: null, ogPick: null, ogFront: null });
       if (cancel || !p.zone) {
         clearFisheye();
@@ -527,6 +533,31 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
     if ((p.paint === 'add' && !has) || (p.paint === 'erase' && has))
       useDeck.setState({ sel: toggleSel(st.sel, p.zone, h) });
   }
+}
+
+/** When an overlapped column's header menu last closed (a tap on that header closes it rather than reopening it). */
+let ogMenuClosed = { zone: '', at: 0 };
+export function closeOgMenu() {
+  const z = useDeck.getState().ogMenu;
+  if (z) ogMenuClosed = { zone: z, at: Date.now() };
+  useDeck.setState({ ogMenu: null });
+}
+
+/**
+ * point-out-columns: a tap on an overlapped column's header brings that column to the front; a tap on the front
+ * column's header opens its menu (Point out), as a tap on any other zone's header does. Spectators only bring it up.
+ */
+function ogHeadTap(zone: string) {
+  const st = useDeck.getState();
+  const inFront = st.ogFront === zone || (!st.ogFront && st.focus?.zone === zone);
+  if (!inFront) {
+    clearFisheye();
+    useDeck.setState({ ogFront: zone, focus: null, ogMenu: null });
+    return;
+  }
+  if (view()?.me.spectator) return;
+  if (ogMenuClosed.zone === zone && Date.now() - ogMenuClosed.at < 400) return;
+  useDeck.setState({ ogMenu: zone });
 }
 
 const ogCol = (p: Extract<Press, { kind: 'og' }>, zone: string) => p.cols.find((c) => c.dataset.z === zone);

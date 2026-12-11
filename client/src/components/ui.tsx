@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useApp } from '../store/app';
+import { resetZoom } from '../lib/zoom';
 
 export function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -13,6 +14,8 @@ export function Sheet({ title, onClose, children, label }: { title: string; onCl
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
+  // no-stuck-zoom: closing a sheet ends any zoom a field left behind
+  useEffect(() => () => void resetZoom(), []);
   return (
     <div className="overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" ref={ref} role="dialog" aria-label={label ?? title}>

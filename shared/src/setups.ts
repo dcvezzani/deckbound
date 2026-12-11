@@ -46,6 +46,8 @@ export const SetupZoneSchema = z.object({
   face: z.enum(['up', 'down']).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   perSeat: z.boolean().optional(),
+  /** setup-private-cards: the per-seat pile that holds each player's private cards (pulled in on apply). */
+  private: z.boolean().optional(),
   /** Slot this zone's cards come from (defaults to the first slot). */
   slot: key.optional(),
   down: SetupCountSchema.default(0),
@@ -60,7 +62,12 @@ export const SetupAreaZoneSchema = z.object({
   copies: z.union([z.literal('all'), z.number().int().min(0).max(11)]).optional(),
   as: z.literal('zones').optional(),
 });
-export const SetupAreaSchema = z.object({ name: label, zones: z.array(SetupAreaZoneSchema).max(60) });
+export const SetupAreaSchema = z.object({
+  name: label,
+  zones: z.array(SetupAreaZoneSchema).max(60),
+  /** setup-private-cards: the "Private" area, holding the players' private piles. */
+  private: z.boolean().optional(),
+});
 export type SetupAreaZone = z.infer<typeof SetupAreaZoneSchema>;
 
 export const SetupContentSchema = z.object({
@@ -113,6 +120,8 @@ export interface PlanZone {
   text?: string;
   /** One copy per seat (per-player zone); deals target `{ zone, seat }`. */
   perPlayer?: boolean;
+  /** setup-private-cards: each player's private cards go here. */
+  private?: boolean;
 }
 export type PlanTarget = { zone: string } | { zone: string; seat: number } | { hand: number };
 export interface PlanDeal {
@@ -131,7 +140,7 @@ export interface Plan {
   fixed?: { slot: string; defId: string; copyNo: number; to: PlanTarget; faceUp: boolean }[];
   counters: { label: string; value: number; zone?: string }[];
   /** Areas in tab order, each listing the zones it shows; missing = one area with every zone. */
-  areas?: { name: string; zones: SetupAreaZone[] }[];
+  areas?: { name: string; zones: SetupAreaZone[]; private?: boolean }[];
   /** collapsible-hands: the table's default hand view (missing = open). */
   handView?: 'open' | 'collapsed' | 'auto';
   /** draw-count: the table's default draw count. */
@@ -184,6 +193,14 @@ export function checkSetup(c: SetupContent): string | null {
     if (z.text && z.layout !== 'text') return `Only text zones have text ("${z.name}")`;
   }
   for (const z of c.zones) if (z.slot && !slots.has(z.slot)) return `Zone "${z.name}" uses a missing deck slot`;
+  // setup-private-cards: one per-seat pile, dealt nothing, holds private cards
+  const priv = c.zones.filter((z) => z.private);
+  if (priv.length > 1) return 'Only one zone can hold private cards';
+  for (const z of priv) {
+    if (!z.perSeat || z.layout !== 'pile') return `"${z.name}" must be a per-seat pile to hold private cards`;
+    if (z.down !== 0 || z.up !== 0) return `"${z.name}" holds private cards and cannot be dealt cards`;
+    if (Object.values(c.homes).includes(z.key)) return `"${z.name}" holds private cards and cannot be a deck's home`;
+  }
   if (c.hands?.slot && !slots.has(c.hands.slot)) return 'Hands use a missing deck slot';
   // setup-areas: every area zone exists; copies and Show as only for per-seat zones; no zone twice alike in one area
   for (const a of c.areas ?? []) {
@@ -225,7 +242,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   for (const z of c.zones) {
     const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}) };
     if (z.perSeat) {
-      zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true });
+      zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true, ...(z.private ? { private: true } : {}) });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
     } else {
       zones.push({ key: z.key, name: z.name, ...base });
@@ -346,10 +363,17 @@ export function blankSetup(name: string): SetupContent {
  * "{name} …" counters. With `fixed`, the exact arrangement and deck versions are recorded too.
  */
 export function recordSetup(state: TableState, opts: { name: string; fixed?: boolean }): SetupContent {
+  // setup-private-cards: private decks are no slots; their automatic piles are no zones (one per-seat pile stands for them)
+  const privateDecks = Object.values(state.decks).filter((d) => d.private);
+  const privateIds = new Set(privateDecks.map((d) => d.id));
+  const autoPiles = new Set(privateDecks.map((d) => d.homeZoneId).filter((id) => state.zones[id]?.kind === 'shared'));
+  const privateGroup = state.settings.privateGroup;
+  /** A zone's cards, without private cards. */
+  const own = (ids: string[]) => ids.filter((c) => !privateIds.has(state.cards[c]?.deckId ?? ''));
   // shared zones and each per-player group once (its first copy stands for the group)
-  const sharedZones = boardSlots(state.zoneOrder.map((id) => state.zones[id]).filter(Boolean));
+  const sharedZones = boardSlots(state.zoneOrder.map((id) => state.zones[id]).filter((z) => z && !autoPiles.has(z.id)));
   const keyOf = new Map(sharedZones.map((z, i) => [z.id, `z${i + 1}`]));
-  const decks = Object.values(state.decks);
+  const decks = Object.values(state.decks).filter((d) => !d.private);
   const slotOf = new Map(decks.map((d, i) => [d.id, `s${i + 1}`]));
   const slots = decks.map((d) => ({ id: slotOf.get(d.id)!, label: d.name.slice(0, 40), defaultDeckId: d.sourceDeckId ?? null }));
   const homes: Record<string, string> = {};
@@ -374,8 +398,10 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
     const isHome = homeKeys.has(key);
     // per-player: the deal of the copies (all equal), else of the first copy
     const sample = z.kind === 'player' ? copiesFor(z)[0] ?? z : z;
-    const down = isHome ? 0 : sample.cards.filter((c) => !state.cards[c].faceUp).length;
-    const up = isHome ? 0 : sample.cards.length - down;
+    const isPrivate = z.kind === 'player' && !!privateGroup && z.group === privateGroup;
+    const dealt = isHome || isPrivate ? [] : own(sample.cards);
+    const down = dealt.filter((c) => !state.cards[c].faceUp).length;
+    const up = dealt.length - down;
     const slot = majoritySlot(z.kind === 'player' ? copiesFor(z).flatMap((c) => c.cards) : z.cards);
     return {
       key,
@@ -390,12 +416,19 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.layout === 'text' && sample.text ? { text: sample.text } : {}),
       color: z.color,
       ...(z.kind === 'player' ? { perSeat: true } : {}),
+      ...(isPrivate ? { private: true } : {}),
       ...(slot && slot !== firstSlot ? { slot } : {}),
       down,
       up,
     };
   });
-  const handCards = order.map((x) => state.zones[`hand:${x.id}`]?.cards ?? []);
+  // the per-seat private pile, when private cards are out in automatic piles
+  let privateKey = zones.find((z) => z.private)?.key;
+  if (!privateKey && privateDecks.length) {
+    privateKey = `z${zones.length + 1}`;
+    zones.push({ key: privateKey, name: 'Private cards', layout: 'pile', perSeat: true, private: true, down: 0, up: 0 });
+  }
+  const handCards = order.map((x) => own(state.zones[`hand:${x.id}`]?.cards ?? []));
   const sizes = new Set(handCards.map((h) => h.length));
   const all = handCards.flat();
   const hands =
@@ -417,6 +450,11 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
   const areas: NonNullable<SetupContent['areas']> = (state.areas ?? []).map((a) => {
     const zs: SetupAreaZone[] = [];
     for (const sl of a.slots) {
+      // an automatic private pile: every player's private pile
+      if (autoPiles.has(sl) && privateKey) {
+        if (!zs.some((x) => x.key === privateKey && x.copies === 'all')) zs.push({ key: privateKey, copies: 'all' });
+        continue;
+      }
       const i = sl.indexOf(':');
       const g = i < 0 ? sl : sl.slice(0, i);
       const k = keyOfGroup.get(g);
@@ -432,8 +470,13 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       if (a.asZones?.includes(sl)) az.as = 'zones';
       if (!zs.some((x) => x.key === az.key && x.copies === az.copies)) zs.push(az);
     }
-    return { name: a.name.slice(0, 40), zones: zs };
+    return a.private ? { name: 'Private', zones: zs, private: true } : { name: a.name.slice(0, 40), zones: zs };
   });
+  // a private pile no area shows goes in a Private area
+  if (privateKey && !areas.some((a) => a.zones.some((z) => z.key === privateKey))) {
+    if (!areas.length) areas.push({ name: 'Main', zones: zones.filter((z) => !z.private).map((z) => ({ key: z.key })) });
+    areas.push({ name: 'Private', zones: [{ key: privateKey, copies: 'all' }], private: true });
+  }
   const n = Math.max(1, order.length);
   const content: SetupContent = { name: opts.name.slice(0, 40), players: { min: n, max: n }, slots, homes, zones, ...(hands ? { hands } : {}), counters, ...(state.settings.handView && state.settings.handView !== 'open' ? { handView: state.settings.handView } : {}), ...(state.settings.drawCount && state.settings.drawCount > 1 ? { drawCount: state.settings.drawCount } : {}), ...(state.settings.turnRule ? { turnRule: state.settings.turnRule } : {}), ...(areas.length ? { areas } : {}) };
   if (opts.fixed) {
@@ -448,8 +491,8 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       zones: Object.fromEntries(
         sharedZones.flatMap((z) =>
           z.kind === 'player'
-            ? copiesFor(z).map((c, i) => [`${keyOf.get(z.id)!}#${i}`, c.cards.map(card)])
-            : [[keyOf.get(z.id)!, z.cards.map(card)]],
+            ? copiesFor(z).map((c, i) => [`${keyOf.get(z.id)!}#${i}`, own(c.cards).map(card)])
+            : [[keyOf.get(z.id)!, own(z.cards).map(card)]],
         ),
       ),
       hands: handCards.map((h) => h.map(card)),

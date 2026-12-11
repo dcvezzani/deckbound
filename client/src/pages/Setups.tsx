@@ -460,6 +460,29 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
           <option value="strict">Strict: only the active player changes the table</option>
         </select>
 
+        {/* setup-private-cards: a per-seat pile for each player's private cards, in a Private area */}
+        <label className="row" style={{ margin: '12px 0 0' }}>
+          <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={content.zones.some((z) => z.private)} disabled={disabled} onChange={(e) =>
+              update((c) => {
+                if (e.target.checked) {
+                  c.areas ??= [{ name: 'Main', zones: c.zones.map((z) => ({ key: z.key })) }];
+                  const key = nextKey('z', c.zones.map((x) => x.key));
+                  c.zones.push({ key, name: 'Private cards', layout: 'pile', perSeat: true, private: true, down: 0, up: 0 });
+                  if (c.areas.length < 12) c.areas.push({ name: 'Private', zones: [{ key, copies: 'all' }], private: true });
+                  else c.areas[0].zones.push({ key, copies: 'all' });
+                } else {
+                  const keys = new Set(c.zones.filter((z) => z.private).map((z) => z.key));
+                  c.zones = c.zones.filter((z) => !z.private);
+                  for (const a of c.areas ?? []) a.zones = a.zones.filter((x) => !keys.has(x.key));
+                  if (c.areas) c.areas = c.areas.filter((a) => !a.private);
+                  if (c.areas && !c.areas.length) delete c.areas;
+                }
+              })
+            } />
+          Include players' private cards
+        </label>
+        <p className="small-text muted" style={{ marginTop: 4 }}>Each player's private cards go to their own pile when the setup is applied, or when they join.</p>
+
         <h3>Decks</h3>
         <ul className="list" aria-label="Deck slots">
           {content.slots.map((s, i) => (
@@ -517,7 +540,8 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
           {content.zones.map((z, i) => (
             <li key={z.key} className="setup-row zone-edit">
               <input aria-label={`Zone ${i + 1} name`} value={z.name} maxLength={40} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].name = e.target.value || ' '))} />
-              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled} onChange={(e) =>
+              {z.private && <span className="small-text muted">Holds each player's private cards</span>}
+              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled || z.private} onChange={(e) =>
                   update((c) => {
                     const zz = c.zones[i];
                     zz.layout = e.target.value as SetupZone['layout'];
@@ -568,7 +592,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 New row
               </label>
               <label className="row small-text" style={{ margin: 0 }}>
-                <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.perSeat} disabled={disabled} onChange={(e) =>
+                <input type="checkbox" style={{ width: 18, minHeight: 18 }} checked={!!z.perSeat} disabled={disabled || z.private} onChange={(e) =>
                     update((c) => {
                       c.zones[i].perSeat = e.target.checked || undefined;
                       // a shared zone has no copies or Show as; one entry per area remains

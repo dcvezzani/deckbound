@@ -197,12 +197,14 @@ export class Hub {
             if (!msg.seatId && !Tables.seatAvailable(s.state))
               throw new ActionError('TABLE_FULL', s.state.settings.spectatorsAllowed ? 'All seats are taken: you can watch instead' : 'All seats are taken');
             s.apply({ type: 'seatJoin', player: p, seatId: msg.seatId }, null);
+            app.decks.pullPrivateInto(s, me.id);
           }
           app.playerTables.set(me.id, s.id);
         } else if (msg.seatId && !s.isSeated(me.id) && !msg.spectate) {
           // a spectator taking a seat
           if (s.state.settings.locked) throw new ActionError('LOCKED', 'The table is locked');
           s.apply({ type: 'seatJoin', player: p, seatId: msg.seatId }, null);
+          app.decks.pullPrivateInto(s, me.id);
         }
         // otherwise: already at the table (e.g. reconnecting): just resend the snapshot
         s.attach(me.id);

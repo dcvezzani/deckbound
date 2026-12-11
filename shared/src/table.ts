@@ -114,7 +114,7 @@ export interface Area {
   id: string;
   name: string;
   slots: string[];
-  /** private-cards: the "Private cards" area made by pulling private cards in */
+  /** private-cards: the "Private" area made by pulling private cards in (or a setup's) */
   private?: boolean;
   /** per-area-zone-views: the per-player slots this area draws as ordinary zones (the rest show by player). */
   asZones?: string[];
@@ -192,6 +192,8 @@ export interface TableSettings {
   drawCount?: number;
   /** out-of-turn-play: in turn-based mode, only the active player changes shared zones (missing = relaxed). */
   turnRule?: 'strict';
+  /** setup-private-cards: the per-player pile group a setup made for players' private cards (missing = none). */
+  privateGroup?: string;
 }
 
 export interface TableState {
@@ -436,7 +438,7 @@ export type SystemAction =
   | { type: 'seatLeave'; playerId: string; reason: 'left' | 'kicked' | 'expired' }
   | { type: 'loadDeck'; deck: z.infer<typeof TableDeckSchema>; zone?: string }
   | { type: 'reloadDeck'; deckId: string; deck: z.infer<typeof TableDeckSchema> }
-  /** private-cards: a seated player brings their private deck: the "Private cards" area and their own pile */
+  /** private-cards: a seated player brings their private deck: into the setup's pile for them, else the "Private" area and their own pile */
   | { type: 'pullPrivate'; deck: z.infer<typeof TableDeckSchema> }
   /** private-cards: the owner changed their private deck: definitions in place, new cards home, deleted ones gone */
   | { type: 'deckDefs'; deck: string; defs: CardDef[]; versionId: string }

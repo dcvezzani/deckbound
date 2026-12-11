@@ -41,6 +41,7 @@ import {
   lensMove,
   refreshFocus,
   turnCarried,
+  closeOgMenu,
 } from './gestures';
 import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
@@ -991,6 +992,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
   const focus = useDeck((s) => s.focus?.zone ?? null);
   const front = useDeck((s) => s.ogFront);
   const pick = useDeck((s) => s.ogPick);
+  const ogMenu = useDeck((s) => s.ogMenu);
   const hover = useDeck((s) => s.drag?.hover ?? null);
   const cardW = typeof window !== 'undefined' && window.innerWidth >= 900 ? 80 : 64;
   // even strips, as a spread at rest: the layout never changes for a scrub
@@ -1020,7 +1022,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
           return (
             <Fragment key={`${it.slot}#${i}`}>
               <div
-                className={`dk-ohead${pick === z.id ? ' pick' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+                className={`dk-ohead${pick === z.id ? ' pick' : ''}${ogMenu === z.id && up ? ' menu' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
                 style={{ left: lay.left[i], width: strip(i) }}
                 // (its own attribute: zone lookups by data-z find the column itself)
                 data-zh={z.id}
@@ -1029,6 +1031,9 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
               >
                 <b>{title}</b>
                 <span>{z.cards.length}</span>
+                {ogMenu === z.id && up && !view.me.spectator && (
+                  <ZoneMenu zone={z.id} onClose={closeOgMenu} />
+                )}
               </div>
               <section
                 className={`dk-zone k-column dk-ocol${up ? ' front' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}

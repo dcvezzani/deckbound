@@ -169,6 +169,9 @@ export class App {
   removeGuest(s: TableSession | undefined, guestId: string) {
     const owner = this.players.get(guestId)?.guestOf;
     if (s && s.isParticipant(guestId)) {
+      // setup-private-cards: a guest's private cards go with them
+      for (const d of Object.values(s.state.decks))
+        if (d.private && d.ownerId === guestId) s.apply({ type: 'unloadDeck', deck: d.id }, null);
       s.apply({ type: 'seatLeave', playerId: guestId, reason: 'kicked' }, null);
       s.detachViewer(guestId);
     }
@@ -243,6 +246,7 @@ export class App {
       if (!Tables.seatAvailable(s.state)) throw new HttpError(409, 'TABLE_FULL', 'All seats are taken');
       const { token, player } = this.players.createGuest(body.name, body.color, me.id, s.id);
       s.apply({ type: 'seatJoin', player: { playerId: player.id, name: player.name, color: player.color }, guest: true }, null);
+      this.decks.pullPrivateInto(s, player.id);
       this.playerTables.set(player.id, s.id);
       s.onDisconnected(player.id); // not connected yet: shown as on a shared phone
       this.lobbyChanged();

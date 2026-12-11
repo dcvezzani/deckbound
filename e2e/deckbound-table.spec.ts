@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { newPlayer, createTable, joinTable, PHONE, closeAll } from './helpers';
-import { line, makeDeck, settle, touchPath } from './table-helpers';
+import { dropPrivateCards, line, makeDeck, settle, touchPath } from './table-helpers';
 
 const hand = (p: Page) => p.getByTestId('row-hand').locator('[data-h]');
 const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
@@ -2991,6 +2991,56 @@ test('move animations: another player’s play flies in from their chip with the
   await Promise.all([c1.close(), c2.close()]);
 });
 
+test('point out overlapped columns on a phone: a tap on a header brings the column to the front, a second tap opens Point out and Sam sees it pulse; a slide along the headers still scrubs', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Point columns', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Point columns');
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Add zone' }).click();
+  await dave.locator('#dk-zl').selectOption('column');
+  await dave.getByText('Overlap with neighbouring columns').click();
+  for (const n of ['P1', 'P2', 'P3', 'P4', 'P5']) {
+    await dave.locator('#dk-zn').fill(n);
+    await dave.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dave.getByTestId('zone-added')).toHaveText(`Added ${n}`);
+  }
+  await dave.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await dave.getByTestId('overlap-group').scrollIntoViewIfNeeded();
+  await settle(dave);
+  const head = dave.getByTestId('ohead-P3');
+  const tap = async () => {
+    const b = (await head.boundingBox())!;
+    await touchPath(dave, [{ x: b.x + 8, y: b.y + b.height / 2 }]);
+  };
+  const p3 = dave.getByRole('region', { name: 'P3', exact: true });
+
+  // first tap: P3 comes to the front, no menu yet
+  await tap();
+  await expect(p3).toHaveClass(/\bfront\b/);
+  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toHaveCount(0);
+  // second tap: the menu; Point out pulses P3 for Sam
+  await tap();
+  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toBeVisible();
+  await dave.getByRole('menuitem', { name: 'Point out' }).click();
+  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', 'P3');
+  await expect(sam.getByTestId('point-tag')).toHaveText('Dave');
+
+  // a slide along the headers still scrubs: it picks columns and opens no menu
+  const a = (await dave.getByTestId('ohead-P1').boundingBox())!;
+  const e = (await dave.getByTestId('ohead-P5').boundingBox())!;
+  const y = a.y + a.height / 2;
+  const cdp = await touchPath(dave, line({ x: a.x + 6, y }, { x: e.x + 6, y }, 10), { release: false });
+  await expect(dave.getByTestId('ohead-P5')).toHaveClass(/\bpick\b/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toHaveCount(0);
+  await closeAll(c1, c2);
+});
+
 test('point out: a selected card pulses for everyone with my name; Point out on a pile and a zone header; a card in another area pulses its tab; my hand card pulses for whoever views my side and my chip for the rest', async ({
   browser,
 }) => {
@@ -3302,9 +3352,15 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   const { ctx: c3, page: sam } = await newPlayer(browser, 'Sam');
   for (const p of [alex, dave]) p.on('dialog', (d) => d.accept());
 
-  // Decks: an empty section; a card needs text or a colour
+  // Decks: a new deck starts with a card showing off the maker: two lines of white text over a blue half block
   await dave.goto('/decks');
   const section = dave.getByRole('region', { name: 'My private cards' });
+  const starter = section.getByTestId('private-card').getByRole('img', { name: 'Make it yours' });
+  await expect(starter.getByTestId('cf-text')).toHaveJSProperty('innerText', 'Make it\nyours');
+  await expect(starter.getByTestId('cf-text')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(starter.getByTestId('cf-block')).toHaveCSS('background-color', 'rgb(46, 111, 209)');
+  // it deletes like any card, leaving the section empty; a card needs text or a colour
+  await section.getByRole('button', { name: 'Delete Make it yours' }).click();
   await expect(section.getByText('No private cards yet.')).toBeVisible();
   await section.getByRole('button', { name: 'New card' }).click();
   const maker = dave.getByRole('dialog', { name: 'Card maker' });
@@ -3333,7 +3389,7 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await createTable(alex, 'Private table', { deck: 'builtin-standard-52' });
   await joinTable(dave, 'Private table');
   await joinTable(sam, 'Private table');
-  await expect(sam.getByRole('button', { name: 'Private cards', exact: true })).toHaveCount(0);
+  await expect(sam.getByRole('button', { name: 'Private', exact: true })).toHaveCount(0);
   await dave.getByRole('button', { name: 'Info', exact: true }).click();
   await dave.getByRole('button', { name: 'Decks & card reference' }).click();
   // (the Decks sheet's button; "+ Private cards" in the Areas row does the same)
@@ -3341,10 +3397,10 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await expect(dave.getByRole('button', { name: 'Pull in my private cards' })).toHaveCount(0);
   await dave.keyboard.press('Escape');
 
-  // Sam: the "Private cards" area with Dave's pile; Sam draws one and plays it on the Table
+  // Sam: the "Private" area with Dave's pile; Sam draws one and plays it on the Table
   const tab = sam
     .getByRole('navigation', { name: 'Areas' })
-    .getByRole('button', { name: 'Private cards', exact: true });
+    .getByRole('button', { name: 'Private', exact: true });
   await tab.click();
   await expect(sam.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('3');
   await sam.getByTestId("pile-Dave's cards").click();
@@ -3397,6 +3453,9 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await expect(
     sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Clone card' }),
   ).toHaveCount(0);
+  await expect(
+    sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Delete card' }),
+  ).toHaveCount(0);
   await sam.keyboard.press('Escape');
   await sam.keyboard.press('Escape');
 
@@ -3442,8 +3501,11 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
   const { ctx: c2, page: dave } = await newPlayer(browser, 'Dave');
   const { ctx: c3, page: sam } = await newPlayer(browser, 'Sam');
   const { ctx: c4, page: kim } = await newPlayer(browser, 'Kim');
-  // Sam has a card already
+  // Sam has a card already (and no starter card); Dave has none
   await sam.goto('/decks');
+  await dropPrivateCards(sam);
+  await dropPrivateCards(dave);
+  await sam.reload();
   await sam
     .getByRole('region', { name: 'My private cards' })
     .getByRole('button', { name: 'New card' })
@@ -3466,7 +3528,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
 
   // one tap: Sam's card arrives and Sam sees the area
   await entry(sam).click();
-  await expect(areas(sam).getByRole('button', { name: 'Private cards', exact: true })).toHaveAttribute(
+  await expect(areas(sam).getByRole('button', { name: 'Private', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -3479,7 +3541,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
   await maker.getByLabel('Card text').fill('Wait');
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toHaveCount(0);
-  await expect(areas(dave).getByRole('button', { name: 'Private cards', exact: true })).toHaveAttribute(
+  await expect(areas(dave).getByRole('button', { name: 'Private', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -3561,6 +3623,8 @@ test('clone a private card at the table: Clone card in full view opens the maker
 }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave');
   await dave.goto('/decks');
+  await dropPrivateCards(dave);
+  await dave.reload();
   const section = dave.getByRole('region', { name: 'My private cards' });
   await section.getByRole('button', { name: 'New card' }).click();
   const maker = dave.getByRole('dialog', { name: 'Card maker' });
@@ -3626,6 +3690,93 @@ test('clone a private card at the table: Clone card in full view opens the maker
   await ctx.close();
 });
 
+test('delete a private card at the table: Delete card in full view asks first, naming the table; cancelling keeps it; confirming removes it from the table and my private cards, and full view moves on', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave');
+  await dave.goto('/decks');
+  await dropPrivateCards(dave);
+  await dave.reload();
+  const section = dave.getByRole('region', { name: 'My private cards' });
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  for (const text of ['One', 'Two']) {
+    await section.getByRole('button', { name: 'New card' }).click();
+    await maker.getByLabel('Card text').fill(text);
+    await maker.getByRole('button', { name: 'Save' }).click();
+    await expect(maker).toHaveCount(0);
+  }
+  await expect(section.getByTestId('private-card')).toHaveCount(2);
+
+  await dave.goto('/');
+  await createTable(dave, 'Delete table', { deck: 'builtin-standard-52' });
+  await dave
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Pull in my private cards' })
+    .click();
+  const pile = dave.getByTestId("pile-Dave's cards");
+  await expect(pile.locator('.dk-ct')).toHaveText('2');
+  for (const n of [1, 2]) {
+    await settle(dave);
+    await drag(
+      dave,
+      pile.locator('[data-h]').first(),
+      await center(dave, dave.getByRole('region', { name: 'Your hand' })),
+    );
+    await expect(hand(dave)).toHaveCount(n);
+  }
+  await settle(dave);
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  const first = (await hand(dave).first().getByTestId('cf-text').textContent())!;
+  const other = first === 'One' ? 'Two' : 'One';
+  const ring = async () => {
+    if (!(await fv.isVisible())) await hand(dave).first().click({ button: 'right' });
+    await expect(fv).toBeVisible();
+    const b = (await fv.locator('.dk-dial-btn').boundingBox())!;
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await dave.mouse.down();
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+    await dave.mouse.up();
+    return dave.getByRole('menu', { name: 'Card actions' });
+  };
+  const myCards = () =>
+    dave.evaluate(async () => {
+      const r = await fetch('/api/private-deck', {
+        headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` },
+      });
+      return ((await r.json()).cards as { name: string }[]).map((c) => c.name);
+    });
+  let asked = '';
+
+  // cancelling keeps the card
+  dave.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await (await ring()).getByRole('menuitem', { name: 'Delete card' }).click();
+  await expect
+    .poll(() => asked)
+    .toBe(`Delete "${first}" from your private cards? It leaves every table it's on: Delete table.`);
+  await expect(dave.getByRole('menu', { name: 'Card actions' })).toHaveCount(0);
+  expect(await myCards()).toEqual(['One', 'Two']);
+  await expect(hand(dave)).toHaveCount(2);
+
+  // confirming: gone from my hand and my private cards; full view shows the other card
+  dave.once('dialog', (d) => void d.accept());
+  await (await ring()).getByRole('menuitem', { name: 'Delete card' }).click();
+  await expect(hand(dave)).toHaveCount(1);
+  await expect.poll(myCards).toEqual([other]);
+  await expect(fv).toBeVisible();
+  await expect(fv.getByTestId('cf-text').first()).toHaveText(other);
+
+  // the last one: full view closes
+  dave.once('dialog', (d) => void d.accept());
+  await (await ring()).getByRole('menuitem', { name: 'Delete card' }).click();
+  await expect(hand(dave)).toHaveCount(0);
+  await expect(fv).toHaveCount(0);
+  expect(await myCards()).toEqual([]);
+  await ctx.close();
+});
+
 /** pick-colour-from-card: uploads a card image that is red on top and blue below; returns its id. */
 async function uploadHalves(p: Page) {
   return p.evaluate(async () => {
@@ -3680,6 +3831,7 @@ test('pick colour from the table: On the table lists the Table and my hand but n
   await settle(dave);
 
   // no private cards yet: + Private cards opens the maker at the table
+  await dropPrivateCards(dave);
   await dave
     .getByRole('navigation', { name: 'Areas' })
     .getByRole('button', { name: 'Pull in my private cards' })
@@ -3771,4 +3923,59 @@ test('hide shown cards: Show from the ring then Hide in its place; Show and Hide
   await expect(bar.getByRole('button', { name: 'Show', exact: true })).toHaveCount(0);
   await expect(bar.getByRole('button', { name: 'Hide', exact: true })).toHaveCount(0);
   await closeAll(c1, c2);
+});
+
+test('no stuck zoom on a phone: every field in the card maker, Pick from a card, the Deal sheet and Table settings is at least 16px, so focusing one never zooms', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  /** The visible text fields, selects and textareas in the topmost dialog smaller than 16px. */
+  const small = () =>
+    dave.evaluate(() => {
+      const dialogs = [...document.querySelectorAll('[role="dialog"]')];
+      const top = dialogs[dialogs.length - 1] ?? document.body;
+      return [...top.querySelectorAll<HTMLElement>('input, select, textarea')]
+        .filter(
+          (el) =>
+            !['range', 'checkbox', 'radio', 'color', 'file', 'hidden'].includes(
+              (el as HTMLInputElement).type,
+            ),
+        )
+        .filter((el) => el.offsetParent !== null)
+        .map(
+          (el) =>
+            [
+              el.getAttribute('aria-label') ?? el.id ?? el.tagName,
+              parseFloat(getComputedStyle(el).fontSize),
+            ] as const,
+        )
+        .filter(([, px]) => px < 16);
+    });
+  await createTable(dave, 'Zoom table', { deck: 'builtin-standard-52' });
+  await dave.getByTestId('pile-Standard 52').click();
+  await dave.getByRole('button', { name: 'Deal…' }).click();
+  await expect(dave.locator('#dk-deal')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await dave.keyboard.press('Escape');
+  await dave.getByRole('button', { name: 'Table settings' }).click();
+  await expect(dave.getByRole('dialog')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await dave.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await dave
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Pull in my private cards' })
+    .click();
+  // (a new player's deck holds the starter card: the entry pulls it in; the maker opens from Decks)
+  await dave.goto('/decks');
+  await dave
+    .getByRole('region', { name: 'My private cards' })
+    .getByRole('button', { name: 'New card' })
+    .click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  await expect(maker.getByLabel('Card text')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await maker.getByRole('button', { name: 'Pick from a card' }).click();
+  await expect(dave.getByRole('dialog', { name: 'Pick from a card' })).toBeVisible();
+  expect(await small()).toEqual([]);
+  await ctx.close();
 });

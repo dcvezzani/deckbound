@@ -350,6 +350,8 @@ export class Setups {
     if (!res.ok) throw new ActionError(res.code, res.message);
     for (const td of records) this.app.tables.recordDeck(s.id, td);
     s.apply({ type: 'applySetup', setup: { id: r.id, versionId: r.current_version_id, name: content.name, slots: used }, decks, plan: res.plan }, hostId);
+    // setup-private-cards: each seated player's private cards go to their pile
+    this.app.decks.pullPrivateAll(s);
   }
 
   async routes(http: FastifyInstance) {

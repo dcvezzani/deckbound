@@ -288,6 +288,11 @@
   border-left: 1px solid var(--dk-line);
   touch-action: none;
 }
+/* point-out-columns: the header's menu hangs below it, over the columns */
+.dk-ohead.menu {
+  overflow: visible;
+  z-index: 101;
+}
 .dk-ohead:first-child {
   border-left: none;
   border-radius: 8px 0 0 8px;

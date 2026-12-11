@@ -48,8 +48,8 @@ describe('full-view-actions: the dial', () => {
       ),
     ).toEqual([]);
     expect(
-      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).slice(-2),
-    ).toEqual(['edit', 'clone']);
+      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).slice(-3),
+    ).toEqual(['edit', 'clone', 'delete']);
   });
   it('turns a direction into a slot, clockwise from the top', () => {
     expect(angleToIndex(0, -50, 4)).toBe(0);
@@ -67,8 +67,8 @@ describe('full-view-actions: the dial', () => {
     expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 516 });
     expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(136);
   });
-  it('dial-stays-open: only Select, Edit card and Clone card close the ring', () => {
-    expect(['select', 'edit', 'clone'].every((a) => closesRing(a as never))).toBe(true);
+  it('dial-stays-open: only Select, Edit card, Clone card and Delete card close the ring', () => {
+    expect(['select', 'edit', 'clone', 'delete'].every((a) => closesRing(a as never))).toBe(true);
     expect(['flip', 'rotate', 'point', 'show', 'hide', 'peek'].some((a) => closesRing(a as never))).toBe(
       false,
     );

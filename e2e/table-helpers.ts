@@ -125,3 +125,13 @@ export async function lastLog(page: Page) {
 export async function expectToast(page: Page, text: string | RegExp) {
   await expect(page.locator('.toast').filter({ hasText: text })).toBeVisible();
 }
+
+/** private-starter-card: deletes every private card the player has (a new deck starts with the starter card). */
+export async function dropPrivateCards(page: Page) {
+  await page.evaluate(async () => {
+    const headers = { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` };
+    const deck = await (await fetch('/api/private-deck', { headers })).json();
+    for (const c of deck.cards as { id: string }[])
+      await fetch(`/api/private-deck/cards/${c.id}?confirm=1`, { method: 'DELETE', headers });
+  });
+}

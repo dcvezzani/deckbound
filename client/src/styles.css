@@ -518,3 +518,11 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--acce
 .cfc-lens canvas { display: block; }
 .cfc-cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; }
 .cfc-chip { position: absolute; left: 50%; bottom: 6px; width: 22px; height: 12px; margin-left: -11px; border-radius: 4px; border: 1px solid #fff; }
+/* no-stuck-zoom: iOS zooms in on a focused field under 16px and never zooms back; on phones, fields are at least 16px (important: it outranks deck.css and component rules) */
+@media (max-width: 700px) {
+  input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}

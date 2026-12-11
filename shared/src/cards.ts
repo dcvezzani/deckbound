@@ -76,6 +76,9 @@ export function customName(f: Pick<CustomFace, 'text'>): string {
   return (f.text || 'Colour card').replace(/\s+/g, ' ').slice(0, 100);
 }
 
+/** private-starter-card: the card a new private deck starts with, showing off the card maker. */
+export const STARTER_PRIVATE_CARD: CustomFace = { text: 'Make it\nyours', textSize: 'half', ink: 'white', block: { size: 'half', color: '#2e6fd1' } };
+
 export const CardDefSchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().min(1).max(100),

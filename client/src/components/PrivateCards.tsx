@@ -29,6 +29,24 @@ export function savePrivateCard(custom: CustomFaceDef, cardId?: string): Promise
     : api('POST', '/api/private-deck/cards', { custom });
 }
 
+/**
+ * delete-private-card-at-table: deletes a private card, asking first when it is out on tables (naming them).
+ * Resolves to the updated deck, or null when the player cancelled.
+ */
+export async function deletePrivateCard(
+  c: Pick<CardDef, 'id' | 'name'>,
+  /** called once the player has confirmed, just before the card goes */
+  onConfirmed?: () => void,
+): Promise<PrivateDeck | null> {
+  const r = await api('DELETE', `/api/private-deck/cards/${c.id}`);
+  if (!r.confirm) return r;
+  const where = (r.tables as string[]).join(', ');
+  if (!confirm(`Delete "${c.name}" from your private cards? It leaves every table it's on: ${where}.`))
+    return null;
+  onConfirmed?.();
+  return api('DELETE', `/api/private-deck/cards/${c.id}?confirm=1`);
+}
+
 /** The card maker: optional text (size, ink) above an optional colour block (size, colour), with a live preview. */
 export function PrivateCardMaker({
   initial,
@@ -231,12 +249,10 @@ export function MyPrivateCards() {
       (e) => toast(e.message, 'error'),
     );
   const remove = async (c: CardDef) => {
-    const r = await api('DELETE', `/api/private-deck/cards/${c.id}`);
-    if (r.confirm) {
-      const where = r.tables.join(', ');
-      if (!confirm(`"${c.name}" is out on ${where}. Delete it from your deck and from the table?`)) return;
-      await run(api('DELETE', `/api/private-deck/cards/${c.id}?confirm=1`));
-    } else setDeck(r);
+    await deletePrivateCard(c).then(
+      (d) => d && setDeck(d),
+      (e) => toast(e.message, 'error'),
+    );
   };
   const n = deck?.cards.length ?? 0;
   return (

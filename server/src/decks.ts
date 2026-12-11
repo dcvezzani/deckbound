@@ -5,6 +5,7 @@ import {
   CardDefSchema,
   CustomFaceSchema,
   customName,
+  STARTER_PRIVATE_CARD,
   DeckContentSchema,
   totalInstances,
   type CardDef,
@@ -465,12 +466,13 @@ export class Decks {
 
   // ------------------------------------------------------------------ private cards
 
-  /** The player's private deck, made empty on first use. */
+  /** The player's private deck, made on first use with the starter card. */
   privateFor(playerId: string): DeckRow {
     const r = this.db.prepare("SELECT * FROM decks WHERE owner_id = ? AND kind = 'private'").get(playerId) as DeckRow | undefined;
     if (r) return r;
     const name = `${this.ownerName(playerId) ?? 'My'}'s cards`.slice(0, 100);
-    const id = this.create(playerId, { name, propertyTemplate: [], cards: [] });
+    const starter = this.privateDef(newCardId(), { custom: STARTER_PRIVATE_CARD });
+    const id = this.create(playerId, { name, propertyTemplate: [], cards: [starter] });
     this.db.prepare("UPDATE decks SET kind = 'private' WHERE id = ?").run(id);
     this.db.prepare('DELETE FROM decks_fts WHERE deck_id = ?').run(id);
     return this.row(id)!;
@@ -558,6 +560,28 @@ export class Decks {
     const td = this.tableDeck(d.id, playerId, undefined, tdId);
     s.apply({ type: 'pullPrivate', deck: td }, playerId);
     this.app.tables.recordDeck(s.id, s.state.decks[tdId]);
+  }
+
+  /**
+   * setup-private-cards: at a table whose setup has a pile for private cards, brings a seated player's private deck
+   * into their pile (no one asked, so nothing is said when there is nothing to bring: no cards, or already here).
+   */
+  pullPrivateInto(s: TableSession, playerId: string) {
+    const st = s.state;
+    if (!st.settings.privateGroup || !st.seats.some((x) => x.playerId === playerId)) return;
+    if (Object.values(st.decks).some((d) => d.private && d.ownerId === playerId)) return;
+    const d = this.privateFor(playerId);
+    if (!this.versionContent(d.current_version_id).cards.length) return;
+    let tdId = `tp_${playerId}`.slice(0, 60);
+    while (st.decks[tdId]) tdId += 'x';
+    const td = this.tableDeck(d.id, playerId, undefined, tdId);
+    s.apply({ type: 'pullPrivate', deck: td }, null);
+    this.app.tables.recordDeck(s.id, s.state.decks[tdId]);
+  }
+
+  /** setup-private-cards: every seated player's private deck, in seat order (after applying a setup). */
+  pullPrivateAll(s: TableSession) {
+    for (const seat of s.state.seats) if (seat.playerId) this.pullPrivateInto(s, seat.playerId);
   }
 
   // ------------------------------------------------------------------ tables

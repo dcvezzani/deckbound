@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { newPlayer, createTable, PHONE } from './helpers';
-import { settle } from './table-helpers';
+import { newPlayer, createTable, joinTable, PHONE } from './helpers';
+import { dropPrivateCards, settle } from './table-helpers';
 
 // setup-sharing e2e
 const call = (page: Page, method: string, url: string, body?: unknown) =>
@@ -254,7 +254,9 @@ test('setup-areas: add an area in the editor, apply it, save the table back as a
     await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await settle(page);
-    const tabs = page.getByRole('navigation', { name: 'Areas' }).locator('.dk-tab[aria-pressed]:not(:text-is("Edit"))');
+    const tabs = page
+      .getByRole('navigation', { name: 'Areas' })
+      .locator('.dk-tab[aria-pressed]:not(:text-is("Edit"))');
     await expect(tabs).toHaveText(['Main', 'Public']);
     await expect.poll(() => zoneOrder(page)).toEqual(['Stock']);
     await tabs.nth(1).click();
@@ -273,4 +275,64 @@ test('setup-areas: add an area in the editor, apply it, save the table back as a
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await apply();
   await ctx.close();
+});
+
+test("setup-private-cards: the editor's switch adds a private pile and a Private area; applied, each player's pile fills, and later joiners' and a guest's too; saved back, it keeps the pile and makes no private slot", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const { ctx: c2, page: dave } = await newPlayer(browser, 'Dave');
+  const id = await setupWithDeck(alex, 'Private play', 'builtin-standard-52');
+  const name = `Private ${Date.now() % 100000}`;
+  await createTable(alex, name);
+  // Dave: Yes and No (no starter card); Alex keeps the starter card a new deck has
+  await dropPrivateCards(dave);
+  for (const text of ['Yes', 'No']) await call(dave, 'POST', '/api/private-deck/cards', { custom: { text } });
+  await joinTable(dave, name);
+
+  await alex.goto(`/setups/${id}`);
+  await alex.getByLabel("Include players' private cards").check();
+  await expect(alex.getByLabel('Zones').getByText("Holds each player's private cards")).toBeVisible();
+  await expect(alex.getByLabel('Area 2 name')).toHaveValue('Private');
+  await alex.getByRole('button', { name: 'Save', exact: true }).click();
+  await alex.getByRole('button', { name: 'Use at my table' }).click();
+  alex.once('dialog', (d) => d.accept());
+  await alex.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(alex.getByRole('dialog')).toHaveCount(0);
+  await settle(alex);
+  const tabs = alex
+    .getByRole('navigation', { name: 'Areas' })
+    .locator('.dk-tab[aria-pressed]:not(:text-is("Edit"))');
+  await expect(tabs).toHaveText(['Main', 'Private']);
+  await tabs.nth(1).click();
+  const counts = () =>
+    alex
+      .getByTestId('pile-Private cards')
+      .evaluateAll((els) => els.map((e) => e.querySelector('.dk-ct')?.textContent ?? '0').sort());
+  await expect.poll(counts).toEqual(['1', '2']);
+
+  // Kim joins later with a new deck: her pile fills with the starter card
+  const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim');
+  await joinTable(kim, name);
+  await expect.poll(counts).toEqual(['1', '1', '2']);
+  // a guest on Alex's phone too
+  await alex.getByRole('button', { name: 'Table settings' }).click();
+  await alex.getByLabel('Name of a player on this phone').fill('Gus');
+  await alex.getByRole('button', { name: 'Add player on this phone' }).click();
+  await expect(alex.getByTestId('phone-guest-Gus')).toBeVisible();
+  await alex.keyboard.press('Escape');
+  await expect.poll(counts).toEqual(['1', '1', '1', '2']);
+
+  // saved back as a setup: the switch is on, and no deck slot is anyone's private cards
+  await alex.getByRole('button', { name: 'Table settings' }).click();
+  await alex.getByRole('button', { name: 'Save table as setup…' }).click();
+  await alex.locator('#setup-name').fill('Recorded private');
+  await alex.getByRole('button', { name: 'Record and review' }).click();
+  await expect(alex.getByLabel("Include players' private cards")).toBeChecked();
+  const values = await alex
+    .locator('input')
+    .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  expect(values.filter((v) => v.endsWith("'s cards"))).toEqual([]);
+  await Promise.all([c1, c2, c3].map((c) => c.close()));
 });

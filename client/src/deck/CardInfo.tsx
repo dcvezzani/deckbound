@@ -10,7 +10,8 @@ import { SelectDial } from './CardDial';
 import { dialActions, type DialAction } from './dial';
 import { sendPoint } from './points';
 import { followHandle, useTable } from '../store/table';
-import { PrivateCardMaker, savePrivateCard } from '../components/PrivateCards';
+import { useApp } from '../store/app';
+import { PrivateCardMaker, deletePrivateCard, savePrivateCard } from '../components/PrivateCards';
 import {
   detailsScrolls,
   jogIndex,
@@ -219,6 +220,20 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else if ((a === 'edit' || a === 'clone') && m.def) {
       setCloning(a === 'clone');
       setEditing(m.def);
+    } else if (a === 'delete' && m.def) void removeCard(m.def);
+  };
+  // delete-private-card-at-table: once deleted, full view moves to the next card in the zone, or closes
+  const removeCard = async (def: CardDef) => {
+    try {
+      // step on before the card leaves, so the table's update never finds full view on a missing card
+      await deletePrivateCard(def, () => {
+        const { cards: cs, i: at } = live.current;
+        const next = cs[at + 1] ?? cs[at - 1];
+        if (next) setCur(next.h);
+        else onClose();
+      });
+    } catch (e) {
+      useApp.getState().toast((e as Error).message, 'error');
     }
   };
   const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 176) * 2.5) / 3.5));
