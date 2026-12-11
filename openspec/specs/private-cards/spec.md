@@ -11,7 +11,7 @@ Each player SHALL have at most one private deck, tied to their player identity a
 
 #### Scenario: First visit
 - **WHEN** Dave opens Decks for the first time
-- **THEN** they see an empty "My private cards" section with a New card button
+- **THEN** they see a "My private cards" section holding the starter card, with a New card button
 
 #### Scenario: Kept across sessions
 - **WHEN** Dave makes two private cards, leaves and comes back later under the same player
@@ -47,11 +47,11 @@ A private card SHALL show, in its lower-right corner where cards show their copy
 - **THEN** that card's lower-right corner reads "Dave 2/3"
 
 ### Requirement: Pulling private cards onto a table
-A seated player SHALL be able to pull their private deck onto the table they are at, only when they choose to. The first time a player does so at a table, the table SHALL gain a shared area named "Private cards"; each player's cards SHALL arrive in their own pile in it, named after them ("Dave's cards"), which is the deck's home. A player SHALL NOT pull in their private deck twice at one table.
+A seated player SHALL be able to pull their private deck onto the table they are at, only when they choose to or when a setup that includes players' private cards is applied. The first time private cards are pulled in at a table without such a setup, the table SHALL gain a shared area named "Private"; each player's cards SHALL arrive in their own pile in it, named after them ("Dave's cards"), which is the deck's home. A player SHALL NOT pull in their private deck twice at one table.
 
 #### Scenario: Dave pulls their cards in
 - **WHEN** Dave chooses Pull in my private cards
-- **THEN** the table gains the "Private cards" area with a pile "Dave's cards" holding their cards, and the log reads "Dave pulled in private cards (3 cards)"
+- **THEN** the table gains the "Private" area with a pile "Dave's cards" holding their cards, and the log reads "Dave pulled in private cards (3 cards)"
 
 #### Scenario: Not by default
 - **WHEN** Dave joins a table
@@ -72,7 +72,7 @@ On a table, private cards SHALL behave like any other card for every player: the
 - **THEN** it moves like any card and shows Sam's who-played badge to the others
 
 ### Requirement: Only the owner edits private cards
-Only the owner SHALL be able to edit or clone a private card, in the Decks area or from the card's full view at a table.
+Only the owner SHALL be able to edit, clone or delete a private card, in the Decks area or from the card's full view at a table.
 
 #### Scenario: Owner edits from full view
 - **WHEN** Dave opens full view on their private card at a table
@@ -80,7 +80,7 @@ Only the owner SHALL be able to edit or clone a private card, in the Decks area 
 
 #### Scenario: Others cannot edit
 - **WHEN** Sam opens full view on Dave's private card
-- **THEN** there is no Edit card and no Clone card
+- **THEN** there is no Edit card, no Clone card and no Delete card
 
 ### Requirement: Removing private cards from a table
 The owner SHALL be able to remove their private cards from a table, and the host SHALL be able to remove any player's. Removing SHALL take every card of that private deck off the table and leave the deck itself unchanged. A player's private cards SHALL stay on the table when they leave it.
@@ -151,3 +151,43 @@ When the card maker is opened at a table, Pick from a card SHALL list, before th
 #### Scenario: Hidden cards stay hidden
 - **WHEN** the Draw pile is face down and Sam holds cards in his hand
 - **THEN** Dave's list offers neither Draw nor Sam's hand
+
+### Requirement: Private cards go to the setup's pile
+When the table's applied setup includes players' private cards, a player's private cards SHALL arrive in their own copy of the setup's private pile, which SHALL be the deck's home, whether pulled in by applying the setup or later with "+ Private cards"; no other pile or area SHALL be made for them.
+
+#### Scenario: Making cards later
+- **WHEN** Jo, a guest at such a table, makes a new private card
+- **THEN** the card arrives in Jo's private pile in the Private area
+
+### Requirement: Private cards and changing seats
+A player SHALL NOT have their private cards pulled in twice at one table: returning to their seat SHALL find their cards where they were. When a different player takes a seat whose private pile still holds a departed player's private cards, those cards SHALL leave the table first. A guest's private cards SHALL leave the table when the guest is removed.
+
+#### Scenario: Back to my seat
+- **WHEN** Kim leaves and rejoins her seat at a table whose setup includes private cards
+- **THEN** Kim's pile holds her private cards once, as before she left
+
+#### Scenario: Someone else takes the seat
+- **WHEN** Kim has left and Lee takes Kim's seat
+- **THEN** Kim's private cards leave the table and Lee's pile holds Lee's private cards
+
+### Requirement: A starter card
+A newly created private deck, for any player including a guest on a shared phone, SHALL hold one starter card that shows the card maker's features: text on two lines, a half-size colour block and white text. It SHALL behave as any private card. A private deck that already exists SHALL NOT gain one.
+
+#### Scenario: Starter card
+- **WHEN** Dave opens My private cards for the first time
+- **THEN** it holds one card reading "Make it" and "yours" on two lines in white over a half-size colour block, which Dave can edit, clone or delete
+
+#### Scenario: Existing decks untouched
+- **WHEN** Sam, who already has three private cards, opens My private cards
+- **THEN** Sam still has exactly those three cards
+
+### Requirement: Delete a private card from the table
+From full view at a table, the owner SHALL be able to delete their private card with Delete card. They SHALL be asked first, naming every table the card is on. Once confirmed, the card SHALL be removed from their private deck and from every table, and full view SHALL move to the next card in the zone, or close when none is left.
+
+#### Scenario: Delete from full view
+- **WHEN** Dave chooses Delete card on their "No touchie" card, which is out on Test 2 and Xxx, and confirms
+- **THEN** the card is gone from their private deck and from both tables, and full view shows the next card in the zone
+
+#### Scenario: Cancel the delete
+- **WHEN** Dave chooses Delete card and cancels
+- **THEN** the card stays in their deck and on every table
