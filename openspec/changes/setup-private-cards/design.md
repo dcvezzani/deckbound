@@ -1,21 +1,23 @@
 ## Context
 
-`recordSetup` (shared/src/setups.ts) turns every loaded deck into a slot, private decks included, so a saved table gets a "Dave's cards" slot with Dave's private deck as its default, which nobody else can load. `pullPrivate` (reducer) makes a "Private cards" area if missing and a pile "<name>'s cards" in it as the deck's home; later new cards (`deckDefs`) land in that home. Setups already carry per-seat zones (kind `player`, a `group` shared by the copies) and areas.
+`recordSetup` (shared/src/setups.ts) turns every loaded deck into a slot, private decks included, so a saved table gets a "Dave's cards" slot with Dave's private deck as its default, which nobody else can load. `pullPrivate` (reducer) makes a "Private cards" area (marked `private`) if missing and a shared pile "<name>'s cards" in it as the deck's home; later new cards (`deckDefs`) land in that home. Setups already carry per-seat zones (a `group` shared by the seats' copies) and areas, including areas that show zones from other areas with copies ('all', a seat position, or the viewed player's).
 
 ## Goals / Non-Goals
 
-**Goals:** a setup decides where private cards land; saving a table no longer makes broken slots.
+**Goals:** a setup lays out players' private cards and fills them on apply; saving a table no longer makes broken slots.
 
-**Non-Goals:** pulling anyone's cards in automatically (on apply or on join); private cards in fixed deals.
+**Non-Goals:** pulling in cards automatically when a player sits down later; private cards in fixed deals; choosing a zone other than a pile for them.
 
 ## Decisions
 
-- **Content.** `SetupContent.privateHome?: key` names a setup zone. The editor offers the setup's zones (per-seat and shared, not text or counter zones) plus "Their own pile (Private cards area)" (unset).
-- **Recording.** `recordSetup` leaves out decks with `private`, and zones that are a private deck's automatic home (the "<name>'s cards" piles in the private area). If a private deck's cards (most of them) sit in another zone, that zone's key (its group's, for a per-player zone) becomes `privateHome`. An area left with no zones after this is dropped.
-- **On the table.** Applying a setup sets `settings.privateHome` to the table zone id, or for a per-seat zone to its group (e.g. `g3`); applying another setup replaces it. `pullPrivate` looks it up: a group gives the actor's copy (`${group}:${seatId}`); a zone id gives that zone. If found, it becomes the deck's `homeZoneId` and the cards go to its end, with no area or pile made; if missing (zone removed since), it falls back to today's pile.
-- **Removing.** Removing a player's private cards (host action) takes the cards away and leaves the setup's zone in place; only an automatic pile is removed with them, as today.
+- **Content.** One per-seat pile zone in the setup carries `private: true` (named "Private cards", drawn per player like other per-player zones), and the area holding it carries `private: true` and is named "Private". The editor's "Include players' private cards" switch adds both (or removes them); other areas reference the pile through the existing area zone picker.
+- **Applying.** `applySetup` builds zones and areas as today and records the private zone's group in `settings.privateGroup`, marking the area `private`. The server then, for each seated player with private cards, builds their table deck (`tableDeck`, as `pullPrivate` does) and applies `pullPrivate` on their behalf (actor `null`, owner the player), in seat order, after the setup. A player without cards is skipped, leaving their pile empty. Applying a setup without private cards clears `privateGroup`.
+- **Pulling later.** `pullPrivate` checks `settings.privateGroup`: when the actor's copy `${group}:${seatId}` exists, it becomes the deck's `homeZoneId` and receives the cards; no area or pile is made. Otherwise it falls back to today's pile, in an area named "Private".
+- **Recording.** `recordSetup` leaves out private decks as slots. If any are loaded, it adds one per-seat private pile zone and a private area named "Private" (taking the private area's place in tab order); every other area that shows some player's private pile records the per-seat zone with copies 'all' (or the viewed player's, when it showed only the viewer's). The automatic shared piles are not recorded as zones.
+- **Removing.** Removing a player's private cards (host action) takes the cards away and leaves the setup's per-player pile in place; only an automatic pile is removed with them, as today.
+- **The rename.** The area made by `pullPrivate` is named "Private"; existing tables keep their area's name. The "+ Private cards" button keeps its label.
 
 ## Risks / Trade-offs
 
-- **A spectator who later sits** has a copy of the per-seat zone once seated, so pulling works as for anyone.
+- **Applying pulls in cards for people who didn't ask** → it is the host's setup choice, the cards are still marked as private cards, and the host can remove them as today.
 - **Old setups with a private-deck slot** → they still apply with that slot (its default deck can't be used by others, as today); re-saving or editing removes it.

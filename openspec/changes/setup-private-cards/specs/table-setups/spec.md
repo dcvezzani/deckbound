@@ -1,12 +1,19 @@
 ## ADDED Requirements
 
-### Requirement: Setups say where private cards go
-A setup SHALL be able to name one of its zones, per-player or shared, as where players' private cards go, chosen in the setup editor ("Private cards go to"); by default they go to each player's own pile in the "Private cards" area. Applying a setup SHALL NOT pull in anyone's private cards. Saving a table SHALL NOT record private decks as deck slots or their automatic piles as zones, and SHALL record the zone holding pulled-in private cards as where they go.
+### Requirement: Setups include players' private cards
+A setup SHALL be able to include players' private cards: a per-player pile in an area named Private, switched on in the setup editor with "Include players' private cards". Other areas SHALL be able to show the pile with Show zones from other areas, like any per-player zone. Applying such a setup SHALL pull in each seated player's private cards into their own pile; a player without private cards SHALL get an empty pile.
 
-#### Scenario: Save a table with private cards in a per-player zone
-- **WHEN** the host saves a table where Dave's private cards sit in his copy of a per-player zone "Private cards"
-- **THEN** the draft has no "Dave's cards" deck slot, and "Private cards go to" names the per-player zone "Private cards"
+#### Scenario: Apply with private cards
+- **WHEN** the host applies a setup that includes players' private cards to a table where Dave and Sam have private cards
+- **THEN** the Private area shows Dave's pile holding Dave's private cards and Sam's holding Sam's, without either tapping "+ Private cards"
 
-#### Scenario: Nothing pulled in by applying
-- **WHEN** the host applies a setup that names a zone for private cards
-- **THEN** that zone is empty for everyone until a player pulls in their private cards
+#### Scenario: Shown in another area
+- **WHEN** the setup's Main area also shows every player's private pile
+- **THEN** after applying, Main shows Dave's and Sam's private piles too
+
+### Requirement: Saving a table with private cards
+Saving a table as a setup SHALL NOT record private decks as deck slots. When private cards are pulled in, the setup SHALL include players' private cards, with the Private area and any other area that shows the private piles.
+
+#### Scenario: No broken slot
+- **WHEN** the host saves a table where Dave's private cards are pulled in
+- **THEN** the draft has no "Dave's cards" deck slot, and "Include players' private cards" is on
