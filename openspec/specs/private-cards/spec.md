@@ -92,3 +92,40 @@ The owner SHALL be able to remove their private cards from a table, and the host
 #### Scenario: Cards stay when the owner leaves
 - **WHEN** Dave leaves the table with their "Yes" card on the Table zone
 - **THEN** the card stays where it is
+
+### Requirement: Private card text keeps line breaks
+A private card's text SHALL keep the line breaks the player types, up to 4 lines, wherever the card is drawn (on the table, in the maker's preview, in full view and in Decks). It SHALL be sized to fit by its longest line and its number of lines. Where the text names the card (the log, the screen-reader label), a line break SHALL read as a space.
+
+#### Scenario: Two lines
+- **WHEN** Dave types "No", a line break and "touchie" and saves
+- **THEN** the card, its preview and its full view show "No" above "touchie", larger than "No touchie" would be on one line, and the log names the card "No touchie"
+
+#### Scenario: Too many lines
+- **WHEN** Dave tries to type a fifth line
+- **THEN** the maker keeps the text to 4 lines
+
+### Requirement: Pull private cards in from the Areas row
+While a seated player's private cards are not on the table, the Areas row SHALL show "+ Private cards" after the area tabs. Tapping it SHALL pull their private cards in and switch to the "Private cards" area, after which the entry SHALL go away. When the player has no private cards yet, tapping it SHALL open the card maker at the table, and saving the first card SHALL pull it in.
+
+#### Scenario: One tap
+- **WHEN** Dave, who has three private cards, taps "+ Private cards"
+- **THEN** their cards arrive in the "Private cards" area, Dave sees that area, and "+ Private cards" is gone
+
+#### Scenario: No cards yet
+- **WHEN** Sam, who has no private cards, taps "+ Private cards", makes a "Wait" card and saves
+- **THEN** the "Wait" card arrives in Sam's pile in the "Private cards" area
+
+#### Scenario: Spectators
+- **WHEN** Kim watches the table
+- **THEN** there is no "+ Private cards"
+
+### Requirement: Pick a colour from a card
+The card maker SHALL offer "Pick from a card", which lets the player choose a deck, scrub through its cards that have images, and press on a card to take a colour for the colour block, with a magnifier showing the exact spot while pressing. The decks SHALL be the current table's decks first (when the maker is opened at a table), then the player's own decks and the built-in decks. Taking a colour SHALL set the colour block to it, turning the block on if it was off.
+
+#### Scenario: Match a card's colour
+- **WHEN** Dave opens Pick from a card, chooses a deck, scrubs to a card and lifts their finger on its red border
+- **THEN** the maker's colour block turns that red and the preview shows it
+
+#### Scenario: At a table
+- **WHEN** Dave edits a private card from full view at a table
+- **THEN** Pick from a card lists the table's decks first
