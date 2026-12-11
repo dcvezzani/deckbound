@@ -17,7 +17,7 @@ A seated player SHALL be able to pull their private deck onto the table they are
 When the table's applied setup includes players' private cards, a player's private cards SHALL arrive in their own copy of the setup's private pile, which SHALL be the deck's home, whether pulled in by applying the setup or later with "+ Private cards"; no other pile or area SHALL be made for them.
 
 #### Scenario: Making cards later
-- **WHEN** Jo, a guest without private cards, makes a card with "+ Private cards" at such a table
+- **WHEN** Jo, a guest at such a table, makes a new private card
 - **THEN** the card arrives in Jo's private pile in the Private area
 
 ### Requirement: Private cards and changing seats
