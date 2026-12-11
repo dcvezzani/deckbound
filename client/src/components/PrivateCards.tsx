@@ -32,11 +32,14 @@ export function savePrivateCard(custom: CustomFaceDef, cardId?: string): Promise
 /** The card maker: optional text (size, ink) above an optional colour block (size, colour), with a live preview. */
 export function PrivateCardMaker({
   initial,
+  title,
   tableDecks,
   onSave,
   onClose,
 }: {
   initial?: CustomFaceDef;
+  /** clone-private-card-at-table: "Clone card" when the maker starts from a copy */
+  title?: string;
   /** pick-colour-from-card: the table's decks, offered first when picking a colour from a card */
   tableDecks?: TableDeckView[];
   onSave: (face: CustomFaceDef) => Promise<unknown>;
@@ -90,7 +93,7 @@ export function PrivateCardMaker({
   );
   return (
     <>
-      <Sheet title={initial ? 'Edit card' : 'New card'} label="Card maker" onClose={onClose}>
+      <Sheet title={title ?? (initial ? 'Edit card' : 'New card')} label="Card maker" onClose={onClose}>
         <div className="pc-maker">
           <div
             className="card face pc-preview"

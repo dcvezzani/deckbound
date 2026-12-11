@@ -17,4 +17,4 @@ Full view's ring (dial.ts, CardInfo.tsx) offers Edit card on the viewer's own pr
 
 ## Risks / Trade-offs
 
-- **The ring grows to seven on a private card in hand** (Select, Flip, Rotate, Point, Show, Peek is rare for one's own card, Edit, Clone) → the ring handles up to eight; the unit test covers the order.
+- **The ring grows by one on the owner's private cards** (up to Select, Flip, Rotate, Point, Show, Edit card, Clone card on a face-down card in hand) → the ring's geometry takes any number of slots; the unit test covers the order.

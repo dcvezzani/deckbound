@@ -3367,6 +3367,9 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await expect(
     sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Edit card' }),
   ).toHaveCount(0);
+  await expect(
+    sam.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Clone card' }),
+  ).toHaveCount(0);
   await sam.keyboard.press('Escape');
   await sam.keyboard.press('Escape');
 
@@ -3541,5 +3544,75 @@ test('pick colour from card: choose a deck, scrub to the card with an image, pre
   expect(r).toBeGreaterThan(220);
   expect(g).toBeLessThan(40);
   expect(bl).toBeLessThan(40);
+  await ctx.close();
+});
+
+test('clone a private card at the table: Clone card in full view opens the maker with a copy; closing makes nothing; saving adds a new card to my pile and my private cards', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave');
+  await dave.goto('/decks');
+  const section = dave.getByRole('region', { name: 'My private cards' });
+  await section.getByRole('button', { name: 'New card' }).click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  await maker.getByLabel('Card text').fill('No touchie');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(section.getByTestId('private-card')).toHaveCount(1);
+
+  await dave.goto('/');
+  await createTable(dave, 'Clone table', { deck: 'builtin-standard-52' });
+  await dave
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Pull in my private cards' })
+    .click();
+  const pile = dave.getByTestId("pile-Dave's cards");
+  await expect(pile.locator('.dk-ct')).toHaveText('1');
+  // take it into my hand, where I see its face, then open full view on it
+  await settle(dave);
+  await drag(
+    dave,
+    pile.locator('[data-h]').first(),
+    await center(dave, dave.getByRole('region', { name: 'Your hand' })),
+  );
+  const inHand = hand(dave);
+  await expect(inHand).toHaveCount(1);
+  await expect(inHand.getByTestId('cf-text')).toHaveText('No touchie');
+  await settle(dave);
+  const ring = async () => {
+    const fv = dave.getByRole('dialog', { name: 'Card full view' });
+    // full view stays open after the maker closes
+    if (!(await fv.isVisible())) await inHand.first().click({ button: 'right' });
+    await expect(fv).toBeVisible();
+    const b = (await fv.locator('.dk-dial-btn').boundingBox())!;
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await dave.mouse.down();
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+    await dave.mouse.up();
+    return dave.getByRole('menu', { name: 'Card actions' });
+  };
+  const myCards = () =>
+    dave.evaluate(async () => {
+      const r = await fetch('/api/private-deck', {
+        headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` },
+      });
+      return ((await r.json()).cards as { name: string }[]).map((c) => c.name);
+    });
+
+  // closing the maker makes nothing
+  await (await ring()).getByRole('menuitem', { name: 'Clone card' }).click();
+  await expect(maker.getByRole('heading', { name: 'Clone card' })).toBeVisible();
+  await expect(maker.getByLabel('Card text')).toHaveValue('No touchie');
+  await maker.getByRole('button', { name: /close/i }).click();
+  await expect(maker).toHaveCount(0);
+  expect(await myCards()).toEqual(['No touchie']);
+
+  // a variant: saved as a new card, the original unchanged, the copy in my pile
+  await (await ring()).getByRole('menuitem', { name: 'Clone card' }).click();
+  await maker.getByLabel('Card text').fill('Yes touchie');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect(pile.locator('.dk-ct')).toHaveText('1');
+  await expect(inHand.getByTestId('cf-text')).toHaveText('No touchie');
+  expect(await myCards()).toEqual(['No touchie', 'Yes touchie']);
   await ctx.close();
 });

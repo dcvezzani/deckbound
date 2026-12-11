@@ -105,6 +105,8 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const [mode, setModeState] = useState<'card' | 'details'>(readFullViewMode);
   /** private-cards: the owner editing the shown card */
   const [editing, setEditing] = useState<CardDef | null>(null);
+  /** clone-private-card-at-table: the maker makes a new card from the shown one's design */
+  const [cloning, setCloning] = useState(false);
   const [shown, setCur] = useState(h);
   // more-menu-stays-open: a card I flip face down gets a fresh handle, and I am told it: follow the card
   const cur = followHandle(shown);
@@ -213,7 +215,10 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else if (a === 'point') sendPoint({ cards });
     else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
     else if (a === 'peek') void send({ type: 'peek', cards });
-    else if (a === 'edit' && m.def) setEditing(m.def);
+    else if ((a === 'edit' || a === 'clone') && m.def) {
+      setCloning(a === 'clone');
+      setEditing(m.def);
+    }
   };
   const w = Math.max(120, Math.min(window.innerWidth - 32, ((window.innerHeight - 176) * 2.5) / 3.5));
   const title = m.def ? m.def.name : 'Face-down card';
@@ -406,9 +411,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         >
           <PrivateCardMaker
             initial={editing.custom}
+            title={cloning ? 'Clone card' : undefined}
             tableDecks={view.decks}
             onClose={() => setEditing(null)}
-            onSave={(face) => savePrivateCard(face, editing.id)}
+            // a clone is saved as a new card (no id); nothing is made until Save
+            onSave={(face) => savePrivateCard(face, cloning ? undefined : editing.id)}
           />
         </div>
       )}

@@ -39,8 +39,8 @@ describe('full-view-actions: the dial', () => {
       ),
     ).toEqual([]);
     expect(
-      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).at(-1),
-    ).toBe('edit');
+      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).slice(-2),
+    ).toEqual(['edit', 'clone']);
   });
   it('turns a direction into a slot, clockwise from the top', () => {
     expect(angleToIndex(0, -50, 4)).toBe(0);

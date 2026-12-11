@@ -3,7 +3,7 @@
  */
 import type { CardView, TableView, ZoneView } from '@vct/shared';
 
-export type DialAction = 'select' | 'flip' | 'rotate' | 'point' | 'show' | 'peek' | 'edit';
+export type DialAction = 'select' | 'flip' | 'rotate' | 'point' | 'show' | 'peek' | 'edit' | 'clone';
 
 export const DIAL_LABELS: Record<DialAction, string> = {
   select: 'Select',
@@ -13,6 +13,7 @@ export const DIAL_LABELS: Record<DialAction, string> = {
   show: 'Show',
   peek: 'Peek',
   edit: 'Edit card',
+  clone: 'Clone card',
 };
 
 /** The card's actions, in the ring's fixed order (Select at the top, then clockwise); only those that apply. */
@@ -31,7 +32,8 @@ export function dialActions(
   if (seated) out.push('point');
   if (seated && zone.kind === 'hand' && zone.seatId === me && !card.faceUp) out.push('show');
   if (seated && !card.known) out.push('peek');
-  if (opts.canEdit) out.push('edit');
+  // clone-private-card-at-table: the owner makes a variant from here
+  if (opts.canEdit) out.push('edit', 'clone');
   return out;
 }
 
