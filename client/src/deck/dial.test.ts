@@ -20,6 +20,15 @@ describe('full-view-actions: the dial', () => {
         { canSelect: true },
       ),
     ).toContain('show');
+    // hide-shown-cards: once shown, Hide in Show's place
+    const shown = dialActions(
+      { me },
+      { known: true, faceUp: false, shownTo: ['*'] },
+      { kind: 'hand', seatId: 's1' },
+      { canSelect: true },
+    );
+    expect(shown).toContain('hide');
+    expect(shown).not.toContain('show');
     // a back in another player's hand: no Flip or Rotate, Peek is not for hands I cannot see either way
     const back = dialActions(
       { me },

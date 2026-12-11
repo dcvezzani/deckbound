@@ -382,6 +382,15 @@ export function DeckTable({ view }: { view: TableView }) {
           zones={selZoneViews.length}
           handles={selected.map((c) => c.h)}
           inOthers={selInOthers}
+          // hide-shown-cards: Show and Hide when every selected card is in my hand
+          mine={
+            !!view.me.seatId && selZoneViews.every((z) => z.kind === 'hand' && z.seatId === view.me.seatId)
+              ? {
+                  anyHidden: selected.some((c) => !c.shownTo?.includes('*')),
+                  anyShown: selected.some((c) => !!c.shownTo?.length),
+                }
+              : null
+          }
           spectator={view.me.spectator}
         />
       ) : editing && area && st.zoneSel.length > 0 ? (
@@ -1317,12 +1326,14 @@ function SelBar({
   zones,
   handles,
   inOthers,
+  mine,
   spectator,
 }: {
   count: number;
   zones: number;
   handles: string[];
   inOthers: boolean;
+  mine: { anyHidden: boolean; anyShown: boolean } | null;
   spectator: boolean;
 }) {
   const paint = useDeck((s) => s.paint);
@@ -1335,6 +1346,15 @@ function SelBar({
     });
   // point-out: show everyone these cards; the selection stays, so they can be pointed at again or acted on
   if (!spectator) actions.push({ key: 'point', label: 'Point', run: () => sendPoint({ cards: handles }) });
+  // hide-shown-cards: show my hand cards to everyone, or stop showing them
+  if (mine?.anyHidden)
+    actions.push({
+      key: 'show',
+      label: 'Show',
+      run: () => void act({ type: 'show', cards: handles, to: 'all' }),
+    });
+  if (mine?.anyShown)
+    actions.push({ key: 'hide', label: 'Hide', run: () => void act({ type: 'unshow', cards: handles }) });
   // cards still in another player's hand or zone can be taken, not turned or rearranged where they lie
   if (!inOthers) {
     // more-menu-stays-open: the cards stay selected, following fresh handles when an action hides them from me

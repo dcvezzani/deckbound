@@ -3676,3 +3676,68 @@ test('pick colour from the table: On the table lists the Table and my hand but n
   expect(bl).toBeLessThan(40);
   await ctx.close();
 });
+
+test('hide shown cards: Show from the ring then Hide in its place; Show and Hide for two hand cards on the bar; none for a Table card', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam');
+  await createTable(dave, 'Hide table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Hide table');
+  await deal(dave, 3, { justMe: true });
+  await expect(hand(dave)).toHaveCount(3);
+  await settle(dave);
+  await drag(dave, hand(dave).nth(2), await center(dave, dave.getByRole('region', { name: 'Table' })));
+  await expect(hand(dave)).toHaveCount(2);
+  await settle(dave);
+  await sam.getByTestId('seat-Dave').click();
+  const samSees = sam.getByTestId('row-other-hand').locator('[data-h]');
+  await expect(samSees).toHaveCount(2);
+  await expect(samSees.first()).toHaveAttribute('aria-label', 'Face-down card');
+
+  // the ring: Show, then Hide where Show was
+  const ring = async () => {
+    const fv = dave.getByRole('dialog', { name: 'Card full view' });
+    if (!(await fv.isVisible())) await hand(dave).first().click({ button: 'right' });
+    await expect(fv).toBeVisible();
+    const b = (await fv.locator('.dk-dial-btn').boundingBox())!;
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await dave.mouse.down();
+    await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+    await dave.mouse.up();
+    return dave.getByRole('menu', { name: 'Card actions' });
+  };
+  let menu = await ring();
+  await expect(menu.getByRole('menuitem', { name: 'Hide' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'Show' }).click();
+  await expect(samSees.first()).not.toHaveAttribute('aria-label', 'Face-down card');
+  await dave.keyboard.press('Escape');
+  menu = await ring();
+  await expect(menu.getByRole('menuitem', { name: 'Show' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'Hide' }).click();
+  await expect(samSees.first()).toHaveAttribute('aria-label', 'Face-down card');
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  if (await fv.isVisible()) await dave.getByRole('button', { name: 'Close full view' }).click();
+  await expect(fv).toHaveCount(0);
+
+  // the bar: both hand cards at once, still selected afterwards
+  for (const c of await hand(dave).all()) await c.click();
+  await expect(dave.getByTestId('selection-count')).toHaveText('2 selected');
+  const bar = dave.getByRole('toolbar', { name: 'Selection' });
+  await expect(bar.getByRole('button', { name: 'Hide', exact: true })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(samSees.nth(0)).not.toHaveAttribute('aria-label', 'Face-down card');
+  await expect(samSees.nth(1)).not.toHaveAttribute('aria-label', 'Face-down card');
+  await expect(bar.getByRole('button', { name: 'Show', exact: true })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(samSees.nth(0)).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(samSees.nth(1)).toHaveAttribute('aria-label', 'Face-down card');
+  await expect(dave.getByTestId('selection-count')).toHaveText('2 selected');
+
+  // a Table card with them: neither
+  await dave.getByTestId('row-Table').locator('[data-h]').first().click();
+  await expect(dave.getByTestId('selection-count')).toHaveText('3 selected in 2 zones');
+  await expect(bar.getByRole('button', { name: 'Show', exact: true })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Hide', exact: true })).toHaveCount(0);
+  await closeAll(c1, c2);
+});

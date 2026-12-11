@@ -3,7 +3,7 @@
  */
 import type { CardView, TableView, ZoneView } from '@vct/shared';
 
-export type DialAction = 'select' | 'flip' | 'rotate' | 'point' | 'show' | 'peek' | 'edit' | 'clone';
+export type DialAction = 'select' | 'flip' | 'rotate' | 'point' | 'show' | 'hide' | 'peek' | 'edit' | 'clone';
 
 export const DIAL_LABELS: Record<DialAction, string> = {
   select: 'Select',
@@ -11,6 +11,7 @@ export const DIAL_LABELS: Record<DialAction, string> = {
   rotate: 'Rotate',
   point: 'Point',
   show: 'Show',
+  hide: 'Hide',
   peek: 'Peek',
   edit: 'Edit card',
   clone: 'Clone card',
@@ -19,7 +20,7 @@ export const DIAL_LABELS: Record<DialAction, string> = {
 /** The card's actions, in the ring's fixed order (Select at the top, then clockwise); only those that apply. */
 export function dialActions(
   view: Pick<TableView, 'me'>,
-  card: Pick<CardView, 'known' | 'faceUp'>,
+  card: Pick<CardView, 'known' | 'faceUp' | 'shownTo'>,
   zone: Pick<ZoneView, 'kind' | 'seatId'>,
   opts: { canSelect: boolean; canEdit?: boolean },
 ): DialAction[] {
@@ -30,7 +31,9 @@ export function dialActions(
   if (opts.canSelect) out.push('select');
   if (seated && !others) out.push('flip', 'rotate');
   if (seated) out.push('point');
-  if (seated && zone.kind === 'hand' && zone.seatId === me && !card.faceUp) out.push('show');
+  // hide-shown-cards: a card I'm showing offers Hide in Show's place
+  if (seated && zone.kind === 'hand' && zone.seatId === me && !card.faceUp)
+    out.push(card.shownTo?.length ? 'hide' : 'show');
   if (seated && !card.known) out.push('peek');
   // clone-private-card-at-table: the owner makes a variant from here
   if (opts.canEdit) out.push('edit', 'clone');

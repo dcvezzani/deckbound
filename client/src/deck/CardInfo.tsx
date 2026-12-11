@@ -214,6 +214,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else if (a === 'rotate') void send({ type: 'rotate', cards, by: 2 });
     else if (a === 'point') sendPoint({ cards });
     else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
+    else if (a === 'hide') void send({ type: 'unshow', cards });
     else if (a === 'peek') void send({ type: 'peek', cards });
     else if ((a === 'edit' || a === 'clone') && m.def) {
       setCloning(a === 'clone');
