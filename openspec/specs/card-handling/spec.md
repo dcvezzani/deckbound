@@ -99,14 +99,18 @@ Releasing dragged cards back on the zone they came from (outside a free zone), o
 - **THEN** nothing moves
 
 ### Requirement: Reaching other areas while dragging
-While dragging, the top-left and top-right corners of the table (over the area tabs) SHALL show Area map targets. Holding there SHALL open the area map full-screen; holding over an area in the map SHALL show that area, where the drag continues and can open and drop on its zones as usual.
+While dragging, the area tabs SHALL be targets: holding over an area tab SHALL show that area, where the drag continues and can open and drop on its zones as usual, and holding over the Map tab SHALL open the area map full-screen, where holding over an area SHALL show that area in the same way. The hovered tab SHALL be highlighted. Holding over the tab of the area already shown SHALL do nothing. After the drop the player SHALL stay in the area they reached.
 
 #### Scenario: Move a card to another area
-- **WHEN** a player drags a card from Main, holds in a top corner, holds over Characters in the map and releases over Heroes
+- **WHEN** a player drags a card from Main, holds over the Characters tab and releases over Heroes
+- **THEN** the card is in Heroes in the Characters area, and the player sees Characters
+
+#### Scenario: Through the map
+- **WHEN** a player drags a card, holds over the Map tab, holds over Characters in the map and releases over Heroes
 - **THEN** the card is in Heroes in the Characters area
 
 ### Requirement: Scrolling while dragging
-While dragging, holding near the top edge of the table (between the corners) or its bottom edge SHALL scroll a long area up or down.
+While dragging, holding near the top edge of the table (outside the area tabs and any Area map corner) or its bottom edge SHALL scroll a long area up or down.
 
 #### Scenario: Reach a zone below the screen
 - **WHEN** a player drags a card and holds it near the bottom edge
@@ -302,15 +306,19 @@ A column, spread or hand SHALL use In place or Lens dropping: its Drop spot sett
 - **THEN** the column rises above its neighbours while its caret shows, and the hand opens and shows its caret along the row
 
 ### Requirement: Drag edges cover the header
-While dragging, the top edge that scrolls the board up SHALL cover the header's top line and, when shown, the area tabs, with Area map corners at the left and right ends of each; the player chips SHALL stay drop targets. The top edge, the corners and the bottom edge SHALL be shown whether or not the players and areas are folded away.
+While dragging, the top edge that scrolls the board up SHALL cover the header's top line and, when shown, the tab row outside the tabs; the player chips SHALL stay drop targets. No Area map corners SHALL show while the area tabs are shown. With the players and areas folded away, one Area map corner SHALL show at the right end of the header line. The top edge and the bottom edge SHALL be shown whether or not the players and areas are folded away.
 
 #### Scenario: Reach a zone above with the header folded
 - **WHEN** a player with the players and areas folded away drags a card from P2 and holds it over the middle of the table's title row
 - **THEN** the board scrolls up until the finger moves away, and the card can be dropped on S1
 
 #### Scenario: Area map with the header folded
-- **WHEN** a player with the players and areas folded away drags a card and holds it at the left end of the header
+- **WHEN** a player with the players and areas folded away drags a card and holds it at the right end of the header
 - **THEN** the area map opens
+
+#### Scenario: No corners over the controls
+- **WHEN** a player with the players and areas shown drags a card
+- **THEN** no Area map labels cover the back button, the settings button or the tabs
 
 #### Scenario: Scroll down with the header folded
 - **WHEN** a player with the players and areas folded away drags a card and holds it near the bottom edge of a long area
