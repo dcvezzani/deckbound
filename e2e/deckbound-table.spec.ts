@@ -3348,3 +3348,56 @@ test('private card line breaks: a two-line card shows on two lines and is named 
   await expect(card.getByTestId('cf-text')).toHaveJSProperty('innerText', 'No\ntouchie');
   await ctx.close();
 });
+
+test('private cards entry: "+ Private cards" in the Areas row pulls them in and shows their area; with none yet it opens the maker; not for spectators', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex');
+  const { ctx: c2, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c3, page: sam } = await newPlayer(browser, 'Sam');
+  const { ctx: c4, page: kim } = await newPlayer(browser, 'Kim');
+  // Sam has a card already
+  await sam.goto('/decks');
+  await sam
+    .getByRole('region', { name: 'My private cards' })
+    .getByRole('button', { name: 'New card' })
+    .click();
+  await sam.getByRole('dialog', { name: 'Card maker' }).getByLabel('Card text').fill('Yes');
+  await sam.getByRole('dialog', { name: 'Card maker' }).getByRole('button', { name: 'Save' }).click();
+  await expect(sam.getByRole('region', { name: 'My private cards' }).getByTestId('private-card')).toHaveCount(
+    1,
+  );
+
+  await createTable(alex, 'Entry table', { deck: 'builtin-standard-52' });
+  await joinTable(dave, 'Entry table');
+  await joinTable(sam, 'Entry table');
+  await joinTable(kim, 'Entry table', { spectate: true });
+  const areas = (p: Page) => p.getByRole('navigation', { name: 'Areas' });
+  const entry = (p: Page) => areas(p).getByRole('button', { name: 'Pull in my private cards' });
+  await expect(entry(dave)).toBeVisible();
+  await expect(areas(kim)).toBeVisible();
+  await expect(entry(kim)).toHaveCount(0);
+
+  // one tap: Sam's card arrives and Sam sees the area
+  await entry(sam).click();
+  await expect(areas(sam).getByRole('button', { name: 'Private cards' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(sam.getByTestId("pile-Sam's cards").locator('.dk-ct')).toHaveText('1');
+  await expect(entry(sam)).toHaveCount(0);
+
+  // none yet: Dave makes "Wait" from the entry and it arrives in his pile
+  await entry(dave).click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  await maker.getByLabel('Card text').fill('Wait');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect(areas(dave).getByRole('button', { name: 'Private cards' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(dave.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('1');
+  await expect(entry(dave)).toHaveCount(0);
+  await closeAll(c1, c2, c3, c4);
+});

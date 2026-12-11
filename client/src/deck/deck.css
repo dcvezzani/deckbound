@@ -1860,3 +1860,8 @@ body.dk-dragging {
   color: var(--dk-ink, #eef5ef);
   outline: 3px solid #f2c14e;
 }
+/* private-cards-entry: "+ Private cards" is an action, not an area */
+.dk-tab.dk-tab-add {
+  font-weight: 500;
+  border: 1px dashed var(--dk-line);
+}

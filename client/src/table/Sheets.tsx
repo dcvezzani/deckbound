@@ -6,6 +6,7 @@ import { PLAYER_COLORS, Sheet } from '../components/ui';
 import { addPhoneGuest, phonePeople, phoneTable, removePhoneGuest } from '../lib/guests';
 import { getTabToken } from '../lib/identity';
 import { CardFace, findDef } from '../components/Card';
+import { pullPrivate } from '../components/PrivateCards';
 import { useTable } from '../store/table';
 import { getSocket, useApp } from '../store/app';
 import { api, imageUrl } from '../lib/api';
@@ -711,10 +712,7 @@ export function DecksSheet({ view, onClose }: { view: TableView; onClose: () => 
   const deck = view.decks.find((d) => d.id === open);
   // private-cards: a seated player brings their private deck when they choose to
   const minePulled = view.decks.some((d) => d.private && d.ownerId === view.me.playerId);
-  const pull = () =>
-    getSocket()
-      ?.request({ t: 'table.pullPrivate', tableId: view.id })
-      .then(() => toast('Your private cards are on the table'), (e) => toast(e.message, 'error'));
+  const pull = () => pullPrivate(view.id).then(() => toast('Your private cards are on the table'), (e) => toast(e.message, 'error'));
   return (
     <Sheet title="Decks at this table" onClose={onClose}>
       {!view.me.spectator && !minePulled && (

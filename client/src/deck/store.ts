@@ -63,6 +63,8 @@ export function pruneSel(sel: Sel, cardsIn: (zone: string) => string[] | undefin
 interface DeckUI {
   /** The area shown; null = the table's first area. */
   area: string | null;
+  /** private-cards-entry: my private cards were just pulled in: show their area once it arrives */
+  goPrivate: boolean;
   /** The seat whose side of the table is shown; null = my own. */
   viewSeat: string | null;
   sel: Sel;
@@ -110,6 +112,7 @@ let toastId = 0;
 
 export const useDeck = create<DeckUI>((set, get) => ({
   area: null,
+  goPrivate: false,
   viewSeat: null,
   sel: NO_SEL,
   zoneSel: [],
@@ -141,6 +144,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
 export function resetDeckUI() {
   useDeck.setState({
     area: null,
+    goPrivate: false,
     viewSeat: null,
     sel: NO_SEL,
     zoneSel: [],

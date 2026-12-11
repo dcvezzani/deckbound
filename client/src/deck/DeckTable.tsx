@@ -70,6 +70,7 @@ import {
   zoneRuns,
   type AreaItem,
 } from './store';
+import { PullPrivateEntry } from '../components/PrivateCards';
 import './deck.css';
 
 const LAYOUT_NAMES: Record<ZoneLayout, string> = {
@@ -99,6 +100,14 @@ export function DeckTable({ view }: { view: TableView }) {
   const myHand = handOf(view, view.me.seatId);
   // collapsible-hands: the player chips and area tabs can be folded away (remembered per table on this device)
   const headerHidden = useHand((h) => (h.table === view.id ? h.headerHidden : readHeaderHidden(view.id)));
+  // private-cards-entry: "+ Private cards" while mine are not here; once pulled in, show their area when it arrives
+  const pullable = !view.me.spectator && !view.decks.some((d) => d.private && d.ownerId === view.me.playerId);
+  const goPrivate = () => useDeck.setState({ goPrivate: true });
+  const privateArea = view.areas.find((a) => a.private)?.id;
+  const wantPrivate = useDeck((s) => s.goPrivate);
+  useEffect(() => {
+    if (wantPrivate && privateArea) useDeck.setState({ area: privateArea, goPrivate: false });
+  }, [wantPrivate, privateArea]);
   useEffect(() => useHand.getState().load(view.id), [view.id]);
   const editing = !!area && view.areaLocks[area.id] === view.me.playerId;
   const boardRef = useRef<HTMLDivElement>(null);
@@ -251,6 +260,9 @@ export function DeckTable({ view }: { view: TableView }) {
               </button>
             );
           })}
+          {pullable && (
+            <PullPrivateEntry tableId={view.id} className="dk-tab dk-tab-add" onPulled={() => goPrivate()} />
+          )}
           <button
             className={`dk-tab end${st.drag?.hover === 'corner' ? ' hot' : ''}`}
             {...(st.drag ? { 'data-t': 'corner' } : {})}
@@ -1631,6 +1643,15 @@ function AreaMap({ view, seat }: { view: TableView; seat: string | null }) {
             </div>
           </button>
         ))}
+        {map === 'tap' &&
+          !view.me.spectator &&
+          !view.decks.some((d) => d.private && d.ownerId === view.me.playerId) && (
+            <PullPrivateEntry
+              tableId={view.id}
+              className="dk-mapa add"
+              onPulled={() => useDeck.setState({ map: null, goPrivate: true })}
+            />
+          )}
         {map === 'tap' && !view.me.spectator && (
           <button
             className="dk-mapa add"

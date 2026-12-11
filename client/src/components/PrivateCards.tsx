@@ -6,7 +6,7 @@ import {
   type CustomFace as CustomFaceDef,
 } from '@vct/shared';
 import { api } from '../lib/api';
-import { useApp } from '../store/app';
+import { getSocket, useApp } from '../store/app';
 import { CustomFace } from './Card';
 import { Sheet } from './ui';
 
@@ -258,5 +258,59 @@ export function MyPrivateCards() {
         />
       )}
     </section>
+  );
+}
+
+/** private-cards: asks the server to bring my private cards to this table. */
+export function pullPrivate(tableId: string): Promise<unknown> {
+  const s = getSocket();
+  if (!s) return Promise.reject(Object.assign(new Error('Not connected'), { code: 'OFFLINE' }));
+  return s.request({ t: 'table.pullPrivate', tableId });
+}
+
+/**
+ * private-cards-entry: "+ Private cards" in the Areas row (or the area map). One tap pulls my cards in;
+ * with none yet it opens the card maker, and saving the first card pulls it in. `onPulled` follows the cards.
+ */
+export function PullPrivateEntry({
+  tableId,
+  className,
+  onPulled,
+}: {
+  tableId: string;
+  className: string;
+  onPulled: () => void;
+}) {
+  const toast = useApp((s) => s.toast);
+  const [making, setMaking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pull = async () => {
+    setBusy(true);
+    try {
+      await pullPrivate(tableId);
+      onPulled();
+    } catch (e: any) {
+      if (e.code === 'NO_CARDS') setMaking(true);
+      else toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button className={className} aria-label="Pull in my private cards" disabled={busy} onClick={pull}>
+        + Private cards
+      </button>
+      {making && (
+        <PrivateCardMaker
+          onClose={() => setMaking(false)}
+          onSave={async (face) => {
+            await savePrivateCard(face);
+            await pullPrivate(tableId);
+            onPulled();
+          }}
+        />
+      )}
+    </>
   );
 }
