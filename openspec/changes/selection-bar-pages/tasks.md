@@ -8,4 +8,4 @@
 
 - [x] 2.1 Update the e2e `more()` helper and tests using `menuitem` to tap More… until the action shows
 - [x] 2.2 e2e on a phone: Rotate twice from its page; More… goes round back to page 1; no element covers the hand; on a wide screen there is no More…
-- [ ] 2.3 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.3 Run `npm test` and `npx playwright test --trace off`

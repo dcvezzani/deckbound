@@ -7,4 +7,4 @@
 ## 2. Tests
 
 - [x] 2.1 e2e: a card with an image face up on the Table; Dave picks its colour via On the table › Table; the face-down Draw pile isn't listed
-- [ ] 2.2 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.2 Run `npm test` and `npx playwright test --trace off`

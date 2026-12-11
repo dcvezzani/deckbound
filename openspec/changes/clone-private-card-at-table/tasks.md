@@ -7,4 +7,4 @@
 ## 2. Tests
 
 - [x] 2.1 e2e: Dave clones "No touchie" from full view as "Yes touchie" and both are in his pile and in Decks; a cancelled clone makes nothing; Sam sees no Clone card on Dave's card
-- [ ] 2.2 Run `npm test` and `npx playwright test --trace off`
+- [x] 2.2 Run `npm test` and `npx playwright test --trace off`
