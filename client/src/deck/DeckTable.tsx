@@ -262,7 +262,7 @@ export function DeckTable({ view }: { view: TableView }) {
             );
           })}
           {pullable && (
-            <PullPrivateEntry tableId={view.id} className="dk-tab dk-tab-add" onPulled={() => goPrivate()} />
+            <PullPrivateEntry table={view} className="dk-tab dk-tab-add" onPulled={() => goPrivate()} />
           )}
           <button
             className={`dk-tab end${st.drag?.hover === 'corner' ? ' hot' : ''}`}
@@ -1684,7 +1684,7 @@ function AreaMap({ view, seat }: { view: TableView; seat: string | null }) {
           !view.me.spectator &&
           !view.decks.some((d) => d.private && d.ownerId === view.me.playerId) && (
             <PullPrivateEntry
-              tableId={view.id}
+              table={view}
               className="dk-mapa add"
               onPulled={() => useDeck.setState({ map: null, goPrivate: true })}
             />

@@ -46,8 +46,8 @@ async function barLap(p: Page) {
   return [...names];
 }
 
-async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string } = {}) {
-  await p.getByTestId('pile-Standard 52').click();
+async function deal(p: Page, n: number, opts: { justMe?: boolean; only?: string; pile?: string } = {}) {
+  await p.getByTestId(`pile-${opts.pile ?? 'Standard 52'}`).click();
   await p.getByRole('button', { name: 'Deal…' }).click();
   await p.locator('#dk-deal').fill(String(n));
   if (opts.justMe) await p.getByRole('button', { name: 'Just me' }).click();
@@ -3490,25 +3490,7 @@ test('pick colour from card: choose a deck, scrub to the card with an image, pre
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
   await dave.goto('/decks');
   // an image that is red on top and blue below, uploaded as a card face
-  const imageId = await dave.evaluate(async () => {
-    const c = document.createElement('canvas');
-    c.width = 250;
-    c.height = 350;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#ff0000';
-    g.fillRect(0, 0, 250, 175);
-    g.fillStyle = '#0000ff';
-    g.fillRect(0, 175, 250, 175);
-    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'));
-    const fd = new FormData();
-    fd.append('file', blob, 'halves.png');
-    const res = await fetch('/api/images', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` },
-      body: fd,
-    });
-    return (await res.json()).id as string;
-  });
+  const imageId = await uploadHalves(dave);
   await makeDeck(dave, 'Halves', [
     { name: 'Plain', count: 1 },
     { name: 'Halves', count: 1, frontImageId: imageId },
@@ -3614,5 +3596,83 @@ test('clone a private card at the table: Clone card in full view opens the maker
   await expect(pile.locator('.dk-ct')).toHaveText('1');
   await expect(inHand.getByTestId('cf-text')).toHaveText('No touchie');
   expect(await myCards()).toEqual(['No touchie', 'Yes touchie']);
+  await ctx.close();
+});
+
+/** pick-colour-from-card: uploads a card image that is red on top and blue below; returns its id. */
+async function uploadHalves(p: Page) {
+  return p.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 250;
+    c.height = 350;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#ff0000';
+    g.fillRect(0, 0, 250, 175);
+    g.fillStyle = '#0000ff';
+    g.fillRect(0, 175, 250, 175);
+    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'));
+    const fd = new FormData();
+    fd.append('file', blob, 'halves.png');
+    const res = await fetch('/api/images', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${sessionStorage.getItem('vct.token')}` },
+      body: fd,
+    });
+    return (await res.json()).id as string;
+  });
+}
+
+/** pick-colour-from-card: presses and lifts on the top (red) half of the picker's card; the picker closes. */
+async function sampleRed(p: Page) {
+  const picker = p.getByRole('dialog', { name: 'Pick from a card' });
+  const img = picker.locator('.cfc-img');
+  await expect(img).toBeVisible();
+  await expect
+    .poll(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth))
+    .toBeGreaterThan(0);
+  const b = (await img.boundingBox())!;
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 4);
+  await p.mouse.down();
+  await expect(p.getByTestId('sampled')).toBeVisible();
+  await p.mouse.up();
+  await expect(picker).toHaveCount(0);
+}
+
+test('pick colour from the table: On the table lists the Table and my hand but not the face-down pile; a card on the Table gives its red', async ({
+  browser,
+}) => {
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave');
+  const imageId = await uploadHalves(dave);
+  const deckId = await makeDeck(dave, 'Halves', [{ name: 'Halves', count: 4, frontImageId: imageId }]);
+  await createTable(dave, 'Sample table', { deck: deckId });
+  await deal(dave, 2, { justMe: true, pile: 'Halves' });
+  await expect(hand(dave)).toHaveCount(2);
+  await settle(dave);
+  await drag(dave, hand(dave).first(), await center(dave, dave.getByRole('region', { name: 'Table' })));
+  await expect(dave.getByTestId('row-Table').locator('[data-h]')).toHaveCount(1);
+  await settle(dave);
+
+  // no private cards yet: + Private cards opens the maker at the table
+  await dave
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('button', { name: 'Pull in my private cards' })
+    .click();
+  const maker = dave.getByRole('dialog', { name: 'Card maker' });
+  await maker.getByRole('button', { name: 'Pick from a card' }).click();
+  const picker = dave.getByRole('dialog', { name: 'Pick from a card' });
+  const onTable = picker.locator('optgroup[label="On the table"] option');
+  await expect(onTable).toHaveText(['Table', 'Hand · you']);
+  await expect(picker.locator('optgroup[label="At this table"] option')).toHaveText(['Halves']);
+  await picker.getByLabel('Deck').selectOption({ label: 'Table' });
+  await expect(picker.getByText('Halves · 1 of 1')).toBeVisible();
+  await sampleRed(dave);
+  const block = maker.getByRole('img', { name: 'Preview' }).getByTestId('cf-block');
+  await expect(block).toHaveCount(1);
+  const [r, g, bl] = (await block.evaluate((e) => getComputedStyle(e).backgroundColor))
+    .match(/\d+/g)!
+    .map(Number);
+  expect(r).toBeGreaterThan(220);
+  expect(g).toBeLessThan(40);
+  expect(bl).toBeLessThan(40);
   await ctx.close();
 });

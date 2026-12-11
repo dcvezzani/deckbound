@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CardDef, DeckSummary, TableDeckView } from '@vct/shared';
+import type { CardDef, DeckSummary, TableView } from '@vct/shared';
 import { api, imageUrl } from '../lib/api';
 import { Sheet } from './ui';
+import { zoneSources } from './zoneSources';
 
 /** pick-colour-from-card: where a pointer falls on an image drawn with `object-fit: contain` in a box. */
 export function toImagePixel(
@@ -28,17 +29,28 @@ type Source = { id: string; name: string; group: string; defs?: CardDef[] };
  * spot, and lifting the finger takes that colour.
  */
 export function ColourFromCard({
-  tableDecks,
+  table,
   onPick,
   onClose,
 }: {
-  tableDecks?: TableDeckView[];
+  /** pick-colour-from-table: the viewer's table, when the maker is opened at one */
+  table?: TableView;
   onPick: (color: string) => void;
   onClose: () => void;
 }) {
-  const [sources, setSources] = useState<Source[]>(() =>
-    (tableDecks ?? []).map((d) => ({ id: `t:${d.id}`, name: d.name, group: 'At this table', defs: d.defs })),
-  );
+  // the table's zones first (pick-colour-from-table), then its decks, then my decks and the built-in ones
+  const [sources, setSources] = useState<Source[]>(() => [
+    ...(table ? zoneSources(table).map((z) => ({ id: z.id, name: z.name, group: 'On the table' })) : []),
+    ...(table?.decks ?? []).map((d) => ({
+      id: `t:${d.id}`,
+      name: d.name,
+      group: 'At this table',
+      defs: d.defs,
+    })),
+  ]);
+  // a zone's cards are taken when it is chosen, from the table as it is then, so the scrubber holds still
+  const latest = useRef(table);
+  latest.current = table;
   const [pick, setPick] = useState<string>('');
   const [defs, setDefs] = useState<CardDef[] | null>(null);
   const [i, setI] = useState(0);
@@ -57,7 +69,9 @@ export function ColourFromCard({
     if (!pick) return;
     const s = sources.find((x) => x.id === pick);
     setI(0);
-    if (s?.defs) setDefs(s.defs.filter((d) => d.frontImageId));
+    if (pick.startsWith('z:'))
+      setDefs(latest.current ? (zoneSources(latest.current).find((z) => z.id === pick)?.defs ?? []) : []);
+    else if (s?.defs) setDefs(s.defs.filter((d) => d.frontImageId));
     else {
       setDefs(null);
       api('GET', `/api/decks/${pick}`).then(
@@ -71,7 +85,7 @@ export function ColourFromCard({
   return (
     <Sheet title="Pick from a card" onClose={onClose}>
       <select aria-label="Deck" value={pick} onChange={(e) => setPick(e.target.value)}>
-        <option value="">Choose a deck…</option>
+        <option value="">{table ? 'Choose cards on the table or a deck…' : 'Choose a deck…'}</option>
         {groups.map((g) => (
           <optgroup key={g} label={g}>
             {sources
@@ -84,7 +98,7 @@ export function ColourFromCard({
           </optgroup>
         ))}
       </select>
-      {pick && defs && !defs.length && <p className="muted small-text">No card images in this deck.</p>}
+      {pick && defs && !defs.length && <p className="muted small-text">No card images here.</p>}
       {card && (
         <>
           <Sampler key={card.frontImageId} imageId={card.frontImageId!} name={card.name} onPick={onPick} />

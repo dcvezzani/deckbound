@@ -412,7 +412,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
           <PrivateCardMaker
             initial={editing.custom}
             title={cloning ? 'Clone card' : undefined}
-            tableDecks={view.decks}
+            table={view}
             onClose={() => setEditing(null)}
             // a clone is saved as a new card (no id); nothing is made until Save
             onSave={(face) => savePrivateCard(face, cloning ? undefined : editing.id)}

@@ -4,7 +4,7 @@ import {
   normalizeCustomText,
   type CardDef,
   type CustomFace as CustomFaceDef,
-  type TableDeckView,
+  type TableView,
 } from '@vct/shared';
 import { api } from '../lib/api';
 import { getSocket, useApp } from '../store/app';
@@ -33,15 +33,15 @@ export function savePrivateCard(custom: CustomFaceDef, cardId?: string): Promise
 export function PrivateCardMaker({
   initial,
   title,
-  tableDecks,
+  table,
   onSave,
   onClose,
 }: {
   initial?: CustomFaceDef;
   /** clone-private-card-at-table: "Clone card" when the maker starts from a copy */
   title?: string;
-  /** pick-colour-from-card: the table's decks, offered first when picking a colour from a card */
-  tableDecks?: TableDeckView[];
+  /** pick-colour-from-table: the viewer's table, whose zones and decks are offered first when picking a colour */
+  table?: TableView;
   onSave: (face: CustomFaceDef) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -197,7 +197,7 @@ export function PrivateCardMaker({
       </Sheet>
       {picking && (
         <ColourFromCard
-          tableDecks={tableDecks}
+          table={table}
           onClose={() => setPicking(false)}
           onPick={(c) => {
             setColor(c);
@@ -307,14 +307,16 @@ export function pullPrivate(tableId: string): Promise<unknown> {
  * with none yet it opens the card maker, and saving the first card pulls it in. `onPulled` follows the cards.
  */
 export function PullPrivateEntry({
-  tableId,
+  table,
   className,
   onPulled,
 }: {
-  tableId: string;
+  /** the viewer's table (pick-colour-from-table: its zones and decks are offered when picking a colour) */
+  table: TableView;
   className: string;
   onPulled: () => void;
 }) {
+  const tableId = table.id;
   const toast = useApp((s) => s.toast);
   const [making, setMaking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -337,6 +339,7 @@ export function PullPrivateEntry({
       </button>
       {making && (
         <PrivateCardMaker
+          table={table}
           onClose={() => setMaking(false)}
           onSave={async (face) => {
             await savePrivateCard(face);
