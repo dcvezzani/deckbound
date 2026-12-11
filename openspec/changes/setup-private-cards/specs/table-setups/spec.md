@@ -1,11 +1,19 @@
 ## ADDED Requirements
 
 ### Requirement: Setups include players' private cards
-A setup SHALL be able to include players' private cards: a per-player pile in an area named Private, switched on in the setup editor with "Include players' private cards". Other areas SHALL be able to show the pile with Show zones from other areas, like any per-player zone. Applying such a setup SHALL pull in each seated player's private cards into their own pile; a player without private cards SHALL get an empty pile.
+A setup SHALL be able to include players' private cards: a per-player pile in an area named Private, switched on in the setup editor with "Include players' private cards". Other areas SHALL be able to show the pile with Show zones from other areas, like any per-player zone. Applying such a setup SHALL pull in each seated player's private cards into their own pile, and so SHALL a player sitting down later; a player without private cards, such as a guest on a shared phone, SHALL get an empty pile.
 
 #### Scenario: Apply with private cards
 - **WHEN** the host applies a setup that includes players' private cards to a table where Dave and Sam have private cards
 - **THEN** the Private area shows Dave's pile holding Dave's private cards and Sam's holding Sam's, without either tapping "+ Private cards"
+
+#### Scenario: A remote player joins later
+- **WHEN** Kim joins the table after such a setup was applied
+- **THEN** Kim's private pile appears in the Private area holding Kim's private cards, without Kim tapping anything
+
+#### Scenario: A guest on the shared phone
+- **WHEN** the host adds a guest Jo on their phone after such a setup was applied
+- **THEN** Jo's private pile appears empty, and "+ Private cards" for Jo opens the card maker; a card Jo makes lands in Jo's pile
 
 #### Scenario: Shown in another area
 - **WHEN** the setup's Main area also shows every player's private pile
