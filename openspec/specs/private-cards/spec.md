@@ -72,7 +72,7 @@ On a table, private cards SHALL behave like any other card for every player: the
 - **THEN** it moves like any card and shows Sam's who-played badge to the others
 
 ### Requirement: Only the owner edits private cards
-Only the owner SHALL be able to edit a private card, in the Decks area or from the card's full view at a table.
+Only the owner SHALL be able to edit or clone a private card, in the Decks area or from the card's full view at a table.
 
 #### Scenario: Owner edits from full view
 - **WHEN** Dave opens full view on their private card at a table
@@ -80,7 +80,7 @@ Only the owner SHALL be able to edit a private card, in the Decks area or from t
 
 #### Scenario: Others cannot edit
 - **WHEN** Sam opens full view on Dave's private card
-- **THEN** there is no Edit card
+- **THEN** there is no Edit card and no Clone card
 
 ### Requirement: Removing private cards from a table
 The owner SHALL be able to remove their private cards from a table, and the host SHALL be able to remove any player's. Removing SHALL take every card of that private deck off the table and leave the deck itself unchanged. A player's private cards SHALL stay on the table when they leave it.
@@ -128,4 +128,26 @@ The card maker SHALL offer "Pick from a card", which lets the player choose a de
 
 #### Scenario: At a table
 - **WHEN** Dave edits a private card from full view at a table
-- **THEN** Pick from a card lists the table's decks first
+- **THEN** Pick from a card lists the table's zones first, then the table's decks
+
+### Requirement: Clone a private card from the table
+On the owner's own private card, full view SHALL offer Clone card, which opens the card maker filled with that card's design. Saving SHALL add a new private card, leave the original unchanged, and put the new card in the owner's private pile at the table. Closing the maker without saving SHALL create nothing.
+
+#### Scenario: A variant
+- **WHEN** Dave opens full view on their "No touchie" card, chooses Clone card, changes the text to "Yes touchie" and saves
+- **THEN** Dave's private pile at the table holds both "No touchie" and "Yes touchie", and his private cards in Decks list both
+
+#### Scenario: Changed their mind
+- **WHEN** Dave chooses Clone card and closes the maker without saving
+- **THEN** no new card is made
+
+### Requirement: Pick a colour from a card on the table
+When the card maker is opened at a table, Pick from a card SHALL list, before the decks, one entry per zone holding cards with images whose faces the player can see, and choosing one SHALL scrub through just those cards. Cards the player cannot see the face of SHALL NOT be offered.
+
+#### Scenario: A card on the Table
+- **WHEN** a card with an image lies face up on the Table and Dave opens Pick from a card from full view
+- **THEN** "Table" is listed under On the table, and choosing it shows that card to sample
+
+#### Scenario: Hidden cards stay hidden
+- **WHEN** the Draw pile is face down and Sam holds cards in his hand
+- **THEN** Dave's list offers neither Draw nor Sam's hand
