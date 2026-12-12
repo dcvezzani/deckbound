@@ -541,7 +541,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
             <li key={z.key} className="setup-row zone-edit">
               <input aria-label={`Zone ${i + 1} name`} value={z.name} maxLength={40} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].name = e.target.value || ' '))} />
               {z.private && <span className="small-text muted">Holds each player's private cards</span>}
-              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled || z.private} onChange={(e) =>
+              <select aria-label={`Zone ${i + 1} layout`} value={z.layout} disabled={disabled} onChange={(e) =>
                   update((c) => {
                     const zz = c.zones[i];
                     zz.layout = e.target.value as SetupZone['layout'];
@@ -562,7 +562,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <option value="column">Column</option>
                 <option value="free">Free</option>
                 {z.layout === 'counters' && <option value="counters">Counters</option>}
-                <option value="text">Text</option>
+                {!z.private && <option value="text">Text</option>}
               </select>
               {z.layout === 'text' && (
                 <textarea aria-label={`Zone ${i + 1} text`} rows={2} maxLength={500} placeholder="Starting text" value={z.text ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value.trim() ? (c.zones[i].text = e.target.value) : delete c.zones[i].text))} />

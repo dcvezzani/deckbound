@@ -67,7 +67,11 @@ describe('setup-private-cards', () => {
         seats: [{ name: 'A' }],
         deckSizes: { s1: 52 },
       });
-    expect(bad({ perSeat: false })).toMatchObject({ ok: false, message: '"Private cards" must be a per-seat pile to hold private cards' });
+    const msg = '"Private cards" must be a per-seat Pile, Spread, Column or Free zone to hold private cards';
+    expect(bad({ perSeat: false })).toMatchObject({ ok: false, message: msg });
+    expect(bad({ layout: 'text' })).toMatchObject({ ok: false, message: msg });
+    // private-zone-any-layout: any layout that holds cards
+    for (const layout of ['spread', 'column', 'free']) expect(bad({ layout })).toMatchObject({ ok: true });
     expect(bad({ down: 2 })).toMatchObject({ ok: false });
     const ok = bad({});
     expect(ok.ok && ok.plan.zones.find((z) => z.key === 'pv')).toMatchObject({ perPlayer: true, private: true });
@@ -174,5 +178,22 @@ describe('setup-private-cards', () => {
     expect(again.zones.filter((z) => z.private)).toHaveLength(1);
     expect(again.slots).toHaveLength(1);
     expect(again.areas!.map((x) => x.name)).toEqual(areas.map((x) => x.name));
+  });
+
+  it('kicking with withPrivate takes the player\'s private cards off the table; without it they stay', async () => {
+    const a = await Client.connect(srv, 'Alex');
+    const d = await Client.connect(srv, 'Dave');
+    const s = await Client.connect(srv, 'Sam');
+    const tid = await tableWith(srv, a, [d, s], null);
+    await cards(a);
+    await cards(d, 'Yes');
+    await cards(s, 'Wait');
+    await a.req({ t: 'table.applySetup', tableId: tid, setupId: await makeSetup(a, withPrivate) });
+    await until(() => privateOwners(tid).length === 2);
+    await a.req({ t: 'table.kick', tableId: tid, playerId: d.id, withPrivate: true });
+    await until(() => !privateOwners(tid).includes('Dave'));
+    await a.req({ t: 'table.kick', tableId: tid, playerId: s.id });
+    await until(() => !room(tid).isParticipant(s.id));
+    expect(privateOwners(tid)).toEqual(['Sam']);
   });
 });

@@ -305,7 +305,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   }),
   /** player-views: which seat's table I'm looking at (null = my own); live presence only. */
   z.object({ t: z.literal('table.view'), tableId, seat: z.string().max(64).nullable() }),
-  z.object({ t: z.literal('table.kick'), rid, tableId, playerId: z.string().max(64) }),
+  z.object({ t: z.literal('table.kick'), rid, tableId, playerId: z.string().max(64), withPrivate: z.boolean().optional() }),
   z.object({ t: z.literal('table.password'), rid, tableId, password: z.string().max(100).nullable() }),
   z.object({ t: z.literal('table.close'), rid, tableId }),
   z.object({

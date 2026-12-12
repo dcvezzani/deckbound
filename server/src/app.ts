@@ -165,13 +165,17 @@ export class App {
     s?.checkEmpty();
   }
 
+  /** A player's private cards leave the table; their private deck is unchanged. */
+  unloadPrivate(s: TableSession, playerId: string) {
+    for (const d of Object.values(s.state.decks)) if (d.private && d.ownerId === playerId) s.apply({ type: 'unloadDeck', deck: d.id }, null);
+  }
+
   /** pass-and-play: release a guest's seat and delete the guest. */
   removeGuest(s: TableSession | undefined, guestId: string) {
     const owner = this.players.get(guestId)?.guestOf;
     if (s && s.isParticipant(guestId)) {
       // setup-private-cards: a guest's private cards go with them
-      for (const d of Object.values(s.state.decks))
-        if (d.private && d.ownerId === guestId) s.apply({ type: 'unloadDeck', deck: d.id }, null);
+      this.unloadPrivate(s, guestId);
       s.apply({ type: 'seatLeave', playerId: guestId, reason: 'kicked' }, null);
       s.detachViewer(guestId);
     }

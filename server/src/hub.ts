@@ -246,6 +246,8 @@ export class Hub {
         const s = this.hostSession(msg.tableId, me.id);
         if (msg.playerId === me.id) throw new ActionError('BAD_TARGET', 'You cannot kick yourself');
         if (!s.isParticipant(msg.playerId)) throw new ActionError('NOT_AT_TABLE', 'That player is not at the table');
+        // empty-seat-cleanup: their private cards can leave with them
+        if (msg.withPrivate) app.unloadPrivate(s, msg.playerId);
         app.leaveTable(msg.playerId, s.id, 'kicked');
         return ok();
       }

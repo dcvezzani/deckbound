@@ -431,6 +431,13 @@ function noCards(to: Zone) {
   if (to.layout === 'text') fail('NOT_A_CARD_ZONE', 'Cards cannot go in a text zone');
 }
 
+/** "<area> › <zone>" for the first area showing the zone, else its name. */
+function zonePlace(s: TableState, zone: Zone): string {
+  const slot = slotOf(zone);
+  const area = s.areas.find((a) => a.slots.some((sl) => slotGroup(sl) === slot));
+  return area ? `${area.name} › ${zone.name}` : zone.name;
+}
+
 function zoneLabel(s: TableState, zone: Zone): string {
   if (zone.kind === 'player') {
     const owner = zoneOwner(s, zone);
@@ -625,6 +632,7 @@ const ADMIN = new Set([
   'settings',
   'moveSeat',
   'resolveVacated',
+  'clearSeat',
   'reset',
   'unloadDeck',
 ]);
@@ -757,6 +765,16 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     }
     anims.push({ kind: 'move', actor, items: ids.map((card) => ({ card, from: from.get(card)!, to: to.id })) });
     return from;
+  };
+
+  /** empty-seat-cleanup: the seat's hand and per-player copies go face down to one zone; the seat goes with open seating. */
+  const clearSeatTo = (seat: Seat, dest: Zone, name: string, text?: string) => {
+    const held = Object.values(s.zones)
+      .filter((z) => z.seatId === seat.id)
+      .flatMap((z) => z.cards);
+    if (held.length) doMove(held, dest, { face: 'down' });
+    log(s, now, actor, text ?? `${who} cleared ${name}'s seat to ${dest.name}`, 'system');
+    if (s.settings.seatLimit === null && !seat.playerId) removeSeat(s, seat.id);
   };
 
   /** Log a move in a way that reveals nothing hidden. */
@@ -1680,14 +1698,16 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         log(s, now, actor, `${who} kept ${v.playerName}'s hand at the empty seat`, 'system');
         break;
       }
-      const dest = getZone(s, action.returnTo);
-      // the hand and the seat's per-player copies
-      const held = Object.values(s.zones)
-        .filter((z) => z.seatId === seat.id)
-        .flatMap((z) => z.cards);
-      if (held.length) doMove(held, dest, { face: 'down' });
-      log(s, now, actor, `${who} returned ${v.playerName}'s hand to ${dest.name}`, 'system');
-      if (s.settings.seatLimit === null && !seat.playerId) removeSeat(s, seat.id);
+      clearSeatTo(seat, getZone(s, action.returnTo), v.playerName);
+      break;
+    }
+    case 'clearSeat': {
+      // empty-seat-cleanup: everything an empty seat still holds goes to one pile
+      const seat = s.seats.find((x) => x.id === action.seat) ?? fail('NO_SEAT', 'No such seat');
+      if (seat.playerId) fail('SEAT_TAKEN', 'Someone is sitting there');
+      const v = s.vacated.find((x) => x.seatId === seat.id);
+      s.vacated = s.vacated.filter((x) => x !== v);
+      clearSeatTo(seat, getZone(s, action.to), v?.playerName ?? (seat.name || `seat ${s.seats.indexOf(seat) + 1}`));
       break;
     }
     case 'reset': {
@@ -2116,8 +2136,9 @@ function cardOrder(d: TableDeck, c: CardInst): number {
 function applySeatLimit(s: TableState, limit: number | null) {
   const seated = s.seats.filter((x) => x.playerId).length;
   if (limit !== null && limit < seated) fail('TOO_FEW_SEATS', `There are already ${seated} seated players`);
-  const removable = () =>
-    [...s.seats].reverse().find((x) => !x.playerId && !s.zones[handZoneId(x.id)].cards.length);
+  // empty-seat-cleanup: a seat is removable only when none of its zones hold cards
+  const holding = (seatId: string) => Object.values(s.zones).find((z) => z.seatId === seatId && z.cards.length);
+  const removable = () => [...s.seats].reverse().find((x) => !x.playerId && !holding(x.id));
   if (limit === null) {
     let r;
     while ((r = removable())) removeSeat(s, r.id);
@@ -2125,7 +2146,14 @@ function applySeatLimit(s: TableState, limit: number | null) {
     while (s.seats.length < limit) addSeat(s);
     while (s.seats.length > limit) {
       const r = removable();
-      if (!r) fail('TOO_FEW_SEATS', 'Empty seats still hold cards; resolve them first');
+      if (!r) {
+        const seat = [...s.seats].reverse().find((x) => !x.playerId && holding(x.id));
+        if (!seat) fail('TOO_FEW_SEATS', 'Empty seats still hold cards; resolve them first');
+        const z = holding(seat!.id)!;
+        const where = z.kind === 'hand' ? 'their hand' : zonePlace(s, z);
+        const name = s.vacated.find((v) => v.seatId === seat!.id)?.playerName ?? (seat!.name || `Seat ${s.seats.indexOf(seat!) + 1}`);
+        fail('TOO_FEW_SEATS', `${name}'s seat still holds cards in ${where}`);
+      }
       removeSeat(s, r!.id);
     }
   }

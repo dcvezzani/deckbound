@@ -849,9 +849,14 @@ function PlayersBlock({
   editOf: (slot: string) => SlotEdit | null;
 }) {
   const seatIdx = new Map(view.seats.map((s, i) => [s.id, i]));
-  const seats = [...new Set(groups.flatMap((g) => g.zones.map((z) => z.seatId!)))].sort(
-    (a, b) => (seatIdx.get(a) ?? 0) - (seatIdx.get(b) ?? 0),
-  );
+  // empty-seat-cleanup: an empty seat with nothing in any of its zones has no row
+  const holds = (seatId: string) => view.zones.some((z) => z.seatId === seatId && z.cards.length > 0);
+  const seats = [...new Set(groups.flatMap((g) => g.zones.map((z) => z.seatId!)))]
+    .filter((id) => {
+      const seat = view.seats.find((x) => x.id === id);
+      return !seat || seat.playerId || seat.handCount > 0 || holds(id);
+    })
+    .sort((a, b) => (seatIdx.get(a) ?? 0) - (seatIdx.get(b) ?? 0));
   const names = groups.map((g) => g.name);
   return (
     <section
@@ -2119,7 +2124,8 @@ function PeekSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
  * on a shared phone it switches the phone to that person behind the pass cover.
  */
 function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; onClose: () => void }) {
-  const [confirm, setConfirm] = useState<'done' | 'turn' | null>(null);
+  const [confirm, setConfirm] = useState<'done' | 'turn' | 'kick' | null>(null);
+  const [withPrivate, setWithPrivate] = useState(true);
   const s = view.seats.find((x) => x.id === seat);
   if (!s) return null;
   const mine = seat === view.me.seatId;
@@ -2151,6 +2157,42 @@ function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; on
         onClose={onClose}
         onYes={() => act({ type: 'setActive', seat })}
       />
+    );
+  }
+  if (confirm === 'kick') {
+    // empty-seat-cleanup: the host removes a player, and their private cards too if they choose
+    const hasPrivate = view.decks.some((d) => d.private && d.ownerId === s.playerId);
+    return (
+      <Sheet title={`Remove ${s.name} from the table?`} onClose={onClose}>
+        {hasPrivate && (
+          <label className="row" style={{ gap: 6 }}>
+            <input
+              type="checkbox"
+              style={{ width: 20 }}
+              checked={withPrivate}
+              onChange={(e) => setWithPrivate(e.target.checked)}
+            />
+            Also remove their private cards
+          </label>
+        )}
+        <div className="actions">
+          <button onClick={onClose}>Cancel</button>
+          <button
+            className="primary"
+            onClick={() => {
+              void getSocket()?.request({
+                t: 'table.kick',
+                tableId: view.id,
+                playerId: s.playerId!,
+                ...(hasPrivate && withPrivate ? { withPrivate: true } : {}),
+              });
+              onClose();
+            }}
+          >
+            Remove {s.name}
+          </button>
+        </div>
+      </Sheet>
     );
   }
   const go = (f: () => void) => () => {
@@ -2207,6 +2249,9 @@ function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; on
           <button onClick={go(() => useShared.getState().setCover({ kind: 'pick' }))}>
             Who&apos;s playing?
           </button>
+        )}
+        {view.me.isHost && !mine && s.playerId && !s.guest && (
+          <button onClick={() => setConfirm('kick')}>Remove from the table</button>
         )}
       </div>
     </Sheet>

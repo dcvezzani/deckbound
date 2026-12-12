@@ -554,6 +554,8 @@ export function SeatSheet({ view, seatId, onClose }: { view: TableView; seatId: 
   const seat = view.seats.find((s) => s.id === seatId);
   const selZone = useUI((s) => s.selZone);
   const selected = useUI((s) => s.selected);
+  const [kicking, setKicking] = useState(false);
+  const [withPrivate, setWithPrivate] = useState(true);
   if (!seat) return null;
   const host = view.me.isHost;
   const handles = orderedSelection(view, selZone, selected);
@@ -670,19 +672,38 @@ export function SeatSheet({ view, seatId, onClose }: { view: TableView; seatId: 
             <button disabled={!seat.connected} onClick={() => act({ type: 'setHost', playerId: seat.playerId })}>
               Make host
             </button>
-            <button
-              onClick={async () => {
-                if (!confirm(`Remove ${seat.name} from the table?`)) return;
-                await getSocket()?.request({ t: 'table.kick', tableId: tid, playerId: seat.playerId! });
-                onClose();
-              }}
-            >
+            <button aria-expanded={kicking} onClick={() => setKicking(!kicking)}>
               Kick
             </button>
             <button onClick={() => getSocket()?.request({ t: 'chat.roomMute', tableId: tid, playerId: seat.playerId!, muted: true }).then(() => useApp.getState().toast(`${seat.name} muted in room chat`))}>
               Mute in room
             </button>
           </>
+        )}
+        {host && kicking && seat.playerId && (
+          // empty-seat-cleanup: kicking can take their private cards off the table too
+          <div className="banner" role="group" aria-label={`Kick ${seat.name}`}>
+            <p style={{ margin: '0 0 6px' }}>Remove {seat.name} from the table?</p>
+            {view.decks.some((d) => d.private && d.ownerId === seat.playerId) && (
+              <label className="row" style={{ gap: 6 }}>
+                <input type="checkbox" style={{ width: 20 }} checked={withPrivate} onChange={(e) => setWithPrivate(e.target.checked)} />
+                Also remove their private cards
+              </label>
+            )}
+            <div className="row">
+              <button
+                className="primary"
+                onClick={async () => {
+                  const priv = withPrivate && view.decks.some((d) => d.private && d.ownerId === seat.playerId);
+                  await getSocket()?.request({ t: 'table.kick', tableId: tid, playerId: seat.playerId!, ...(priv ? { withPrivate: true } : {}) });
+                  onClose();
+                }}
+              >
+                Remove {seat.name}
+              </button>
+              <button onClick={() => setKicking(false)}>Cancel</button>
+            </div>
+          </div>
         )}
         {host && view.mode === 'turn' && seat.playerId && <button onClick={() => act({ type: 'setActive', seat: seat.id })}>Give the turn</button>}
         {host && (
@@ -962,6 +983,47 @@ function PhonePlayers({ view }: { view: TableView }) {
   );
 }
 
+/** empty-seat-cleanup: empty seats that still hold cards, each cleared to a pile the host picks. */
+function EmptySeats({ view }: { view: TableView }) {
+  const [to, setTo] = useState<Record<string, string>>({});
+  const piles = view.zones.filter((z) => z.kind === 'shared' && z.layout !== 'text' && z.layout !== 'counters');
+  const held = view.seats
+    .filter((x) => !x.playerId)
+    .map((x) => ({
+      seat: x,
+      name: view.vacated.find((v) => v.seatId === x.id)?.playerName || x.name || `Seat ${x.index + 1}`,
+      count: x.handCount + view.zones.filter((z) => z.seatId === x.id && z.kind !== 'hand').reduce((n, z) => n + z.cards.length, 0),
+    }))
+    .filter((x) => x.count > 0);
+  if (!held.length) return null;
+  return (
+    <div data-testid="empty-seats">
+      {held.map(({ seat, name, count }) => (
+        <div key={seat.id} className="row" role="group" aria-label={`${name}'s seat`}>
+          <span className="grow small-text">
+            {name}'s seat holds {count} card{count === 1 ? '' : 's'}
+          </span>
+          <select aria-label={`Clear ${name}'s seat to`} value={to[seat.id] ?? ''} style={{ width: 'auto' }} onChange={(e) => setTo({ ...to, [seat.id]: e.target.value })}>
+            <option value="">Clear to…</option>
+            {piles.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="small"
+            disabled={!to[seat.id]}
+            onClick={() => confirm(`Move every card at ${name}'s seat to ${piles.find((z) => z.id === to[seat.id])?.name}?`) && send({ type: 'clearSeat', seat: seat.id, to: to[seat.id] })}
+          >
+            Clear
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () => void }) {
   const st = view.settings;
   const [name, setName] = useState(st.name);
@@ -1010,6 +1072,7 @@ export function SettingsSheet({ view, onClose }: { view: TableView; onClose: () 
                 </option>
               ))}
           </select>
+          <EmptySeats view={view} />
           <label htmlFor="spw">Password {st.hasPassword ? '(set)' : '(none)'}</label>
           <div className="row">
             <input id="spw" type="password" value={pw} autoComplete="new-password" placeholder={st.hasPassword ? 'New password' : 'Set a password'} onChange={(e) => setPw(e.target.value)} />
@@ -1147,7 +1210,7 @@ export function Prompts({ view }: { view: TableView }) {
       )}
       {view.vacated.map((v) => (
         <div key={v.seatId} className="banner" role="alert">
-          {v.playerName} left with cards in hand.{' '}
+          {v.playerName} left with cards at their seat.{' '}
           <select aria-label="Return hand to" value={returnTo} style={{ width: 'auto', minHeight: 32 }} onChange={(e) => setReturnTo(e.target.value)}>
             <option value="">Return to…</option>
             {shared.map((z) => (

@@ -193,11 +193,12 @@ export function checkSetup(c: SetupContent): string | null {
     if (z.text && z.layout !== 'text') return `Only text zones have text ("${z.name}")`;
   }
   for (const z of c.zones) if (z.slot && !slots.has(z.slot)) return `Zone "${z.name}" uses a missing deck slot`;
-  // setup-private-cards: one per-seat pile, dealt nothing, holds private cards
+  // setup-private-cards: one per-seat zone, dealt nothing, holds private cards
   const priv = c.zones.filter((z) => z.private);
   if (priv.length > 1) return 'Only one zone can hold private cards';
   for (const z of priv) {
-    if (!z.perSeat || z.layout !== 'pile') return `"${z.name}" must be a per-seat pile to hold private cards`;
+    // private-zone-any-layout: any layout that holds cards
+    if (!z.perSeat || !['pile', 'spread', 'column', 'free'].includes(z.layout)) return `"${z.name}" must be a per-seat Pile, Spread, Column or Free zone to hold private cards`;
     if (z.down !== 0 || z.up !== 0) return `"${z.name}" holds private cards and cannot be dealt cards`;
     if (Object.values(c.homes).includes(z.key)) return `"${z.name}" holds private cards and cannot be a deck's home`;
   }

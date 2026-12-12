@@ -427,6 +427,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('moveSeat'), seat: id, toIndex: z.number().int().min(0) }),
   z.object({ type: z.literal('resolveVacated'), seat: id, returnTo: z.union([z.literal('keep'), id]) }),
+  z.object({ type: z.literal('clearSeat'), seat: id, to: id }),
   z.object({ type: z.literal('reset') }),
   z.object({ type: z.literal('unloadDeck'), deck: id }),
 ]);

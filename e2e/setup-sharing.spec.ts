@@ -336,3 +336,42 @@ test("setup-private-cards: the editor's switch adds a private pile and a Private
   expect(values.filter((v) => v.endsWith("'s cards"))).toEqual([]);
   await Promise.all([c1, c2, c3].map((c) => c.close()));
 });
+
+test('private-zone-any-layout: a setup whose private zone is a Spread saves; applied, each player’s private cards are spread out', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const { ctx: c2, page: dave } = await newPlayer(browser, 'Dave');
+  const id = await setupWithDeck(alex, 'Spread private', 'builtin-standard-52');
+  const name = `Spread private ${Date.now() % 100000}`;
+  await createTable(alex, name);
+  await dropPrivateCards(dave);
+  for (const text of ['Yes', 'No']) await call(dave, 'POST', '/api/private-deck/cards', { custom: { text } });
+  await joinTable(dave, name);
+
+  await alex.goto(`/setups/${id}`);
+  await alex.getByLabel("Include players' private cards").check();
+  const row = alex.locator('li.zone-edit').filter({ hasText: "Holds each player's private cards" });
+  const layout = row.getByLabel(/Zone \d+ layout/);
+  await expect(layout).toBeEnabled();
+  await expect(layout.locator('option[value="text"]')).toHaveCount(0);
+  await layout.selectOption('spread');
+  await alex.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(alex.getByText(/must be a per-seat/)).toHaveCount(0);
+  await alex.getByRole('button', { name: 'Use at my table' }).click();
+  alex.once('dialog', (d) => d.accept());
+  await alex.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(alex.getByRole('dialog')).toHaveCount(0);
+  await settle(alex);
+  await alex
+    .getByRole('navigation', { name: 'Areas' })
+    .locator('.dk-tab[aria-pressed]', { hasText: 'Private' })
+    .click();
+  const spreads = alex.getByTestId('row-Private cards');
+  await expect(spreads).toHaveCount(2);
+  await expect
+    .poll(() => spreads.evaluateAll((els) => els.map((e) => e.querySelectorAll('[data-h]').length).sort()))
+    .toEqual([1, 2]);
+  await Promise.all([c1, c2].map((c) => c.close()));
+});
