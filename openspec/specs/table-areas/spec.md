@@ -70,6 +70,10 @@ Any seated player SHALL be able to add an area by name; the player who adds it S
 - **WHEN** the editor removes the area Bank, whose Vault zone is in no other area
 - **THEN** Bank's tab disappears and Vault is now in the first area
 
+#### Scenario: Move a tab from the sheet
+- **WHEN** the editor of Bank chooses Rename, move or remove area, then Move tab left
+- **THEN** Bank's tab moves one place left for everyone
+
 ### Requirement: Edits are announced
 Starting and finishing an edit, and every change to an area or its zones, SHALL be recorded in the table log and shown to every other player as a prominent notice. While a player is editing, they SHALL see a lasting banner saying that everyone can see they are editing.
 
@@ -232,3 +236,14 @@ When a player changes a text zone, every other player who can see the zone SHALL
 #### Scenario: Conditions change
 - **WHEN** Sam changes Conditions to "No healing this round"
 - **THEN** Dave sees Conditions glow in Sam's color with "Sam", and the log reads "Sam changed Conditions: No healing this round"
+
+### Requirement: Move a tab from the Areas row
+While a player edits an area, its tab in the Areas row SHALL have a button to move it one place left and one to move it one place right. A button SHALL be disabled when the tab is already at that end, and neither SHALL show when the table has one area. Players who are not editing that area SHALL not see them.
+
+#### Scenario: Move the tab with its arrows
+- **WHEN** Dave edits Bank, the second of Main, Bank and Hand, and taps its left arrow
+- **THEN** the tabs read Bank, Main, Hand for every player, and Bank's left arrow is disabled
+
+#### Scenario: Not while not editing
+- **WHEN** Sam looks at the Areas row while Dave edits Bank
+- **THEN** Sam sees no arrows
