@@ -344,6 +344,12 @@ export function areasOf(s: TableState, zone: Zone): Area[] {
 }
 
 /** Drops slots (of every form), views and counters that refer to zones that no longer exist. */
+/** private-cards-per-player-pile: the table's per-player private pile group, while its zones exist. */
+function privatePileGroup(s: TableState): string | undefined {
+  const g = s.settings.privateGroup;
+  return g && Object.values(s.zones).some((z) => z.group === g) ? g : undefined;
+}
+
 function pruneAreaRefs(s: TableState) {
   const live = new Set(Object.values(s.zones).map(slotOf));
   const keep = (sl: string) => {
@@ -1745,8 +1751,13 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       // setup-private-cards: the per-player pile players' private cards go to (pulled in after the setup)
       const priv = plan.zones.find((pz) => pz.private && pz.perPlayer);
-      if (priv) s.settings.privateGroup = zoneOf[priv.key];
-      else delete s.settings.privateGroup;
+      if (priv) {
+        s.settings.privateGroup = zoneOf[priv.key];
+        s.settings.privatePull = true;
+      } else {
+        delete s.settings.privateGroup;
+        delete s.settings.privatePull;
+      }
       const target = (t: PlanTarget): Zone => {
         if ('zone' in t && 'seat' in t) {
           const seat = dealOrder[t.seat] ?? fail('SEATS_CHANGED', 'The players changed; apply the setup again');
@@ -1883,9 +1894,33 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (!action.deck.defs.length) fail('NO_CARDS', 'Make some private cards first');
       if (s.decks[action.deck.id]) fail('DECK_LOADED', 'That deck is already loaded');
       const ownerName = action.deck.ownerName ?? playerName(s, owner);
-      // setup-private-cards: the setup's pile for the owner's seat, when there is one
       const ownerSeat = seatOfPlayer(s, owner);
-      const group = s.settings.privateGroup;
+      // private-cards-per-player-pile: the first pull makes one per-player "Private cards" pile, shown by player in the
+      // Private area; named piles from before move into their owners' copies
+      if (ownerSeat && !privatePileGroup(s)) {
+        let area = s.areas.find((a) => a.private);
+        if (!area) {
+          area = { id: nextId(s, 'a'), name: 'Private', slots: [], private: true };
+          s.areas.push(area);
+        }
+        const first = addZone(s, { name: 'Private cards', layout: 'pile', perPlayer: true, area: area.id, copies: 'all' }, 'end');
+        s.settings.privateGroup = first.group!;
+        for (const d of Object.values(s.decks)) {
+          const old = d.private ? s.zones[d.homeZoneId] : undefined;
+          const seat = d.ownerId ? seatOfPlayer(s, d.ownerId) : undefined;
+          if (!old || old.kind !== 'shared' || !seat) continue;
+          const mine = s.zones[perPlayerZoneId(first.group!, seat.id)];
+          mine.cards.push(...old.cards);
+          d.homeZoneId = mine.id;
+          if (!Object.values(s.decks).some((x) => x.homeZoneId === old.id)) {
+            delete s.zones[old.id];
+            s.zoneOrder = s.zoneOrder.filter((x) => s.zones[x]);
+          }
+        }
+        pruneAreaRefs(s);
+      }
+      // setup-private-cards: the pile for the owner's seat
+      const group = privatePileGroup(s);
       let home = group && ownerSeat ? s.zones[perPlayerZoneId(group, ownerSeat.id)] : undefined;
       if (!home) {
         let area = s.areas.find((a) => a.private);
@@ -1922,6 +1957,13 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const fresh = action.defs.filter((x) => !had.has(x.id));
       if (fresh.length) {
         let home = s.zones[d.homeZoneId];
+        // private-cards-per-player-pile: a removed home falls back to the owner's copy of the private pile
+        const g = privatePileGroup(s);
+        const seat = d.ownerId ? seatOfPlayer(s, d.ownerId) : undefined;
+        if (!home && g && seat) {
+          home = s.zones[perPlayerZoneId(g, seat.id)];
+          if (home) d.homeZoneId = home.id;
+        }
         if (!home) {
           const area = s.areas.find((a) => a.private);
           home = addZone(s, { name: `${d.ownerName ?? d.name}`, layout: 'pile', area: area?.id }, 'end');

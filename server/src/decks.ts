@@ -563,12 +563,12 @@ export class Decks {
   }
 
   /**
-   * setup-private-cards: at a table whose setup has a pile for private cards, brings a seated player's private deck
+   * setup-private-cards: at a table whose setup pulls private cards in (privatePull), brings a seated player's private deck
    * into their pile (no one asked, so nothing is said when there is nothing to bring: no cards, or already here).
    */
   pullPrivateInto(s: TableSession, playerId: string) {
     const st = s.state;
-    if (!st.settings.privateGroup || !st.seats.some((x) => x.playerId === playerId)) return;
+    if (!st.settings.privatePull || !st.settings.privateGroup || !st.seats.some((x) => x.playerId === playerId)) return;
     if (Object.values(st.decks).some((d) => d.private && d.ownerId === playerId)) return;
     const d = this.privateFor(playerId);
     if (!this.versionContent(d.current_version_id).cards.length) return;

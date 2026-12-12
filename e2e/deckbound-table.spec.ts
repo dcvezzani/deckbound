@@ -3,6 +3,9 @@ import { newPlayer, createTable, joinTable, PHONE, closeAll } from './helpers';
 import { dropPrivateCards, line, makeDeck, settle, touchPath } from './table-helpers';
 
 const hand = (p: Page) => p.getByTestId('row-hand').locator('[data-h]');
+/** private-cards-per-player-pile: a player's copy of the per-player "Private cards" pile. */
+const privatePile = (p: Page, who: string) =>
+  p.getByRole('region', { name: `${who}'s Private cards`, exact: true }).getByTestId('pile-Private cards');
 const center = async (p: Page, loc: ReturnType<Page['locator']>) => {
   // the element can be redrawn while it is measured: wait until it has a box
   let b = null;
@@ -3402,8 +3405,8 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
     .getByRole('navigation', { name: 'Areas' })
     .getByRole('button', { name: 'Private', exact: true });
   await tab.click();
-  await expect(sam.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('3');
-  await sam.getByTestId("pile-Dave's cards").click();
+  await expect(privatePile(sam, 'Dave').locator('.dk-ct')).toHaveText('3');
+  await privatePile(sam, 'Dave').click();
   await sam.getByRole('button', { name: 'Draw 1 (hold to change)' }).click();
   await expect(hand(sam)).toHaveCount(1);
   await sam.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Main' }).click();
@@ -3459,13 +3462,16 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await sam.keyboard.press('Escape');
   await sam.keyboard.press('Escape');
 
-  // the host removes Dave's private cards: gone from the Table, the area goes
+  // the host removes Dave's private cards: gone from the Table; the Private area and Dave's empty pile stay
   await alex.getByRole('button', { name: 'Info', exact: true }).click();
   await alex.getByRole('button', { name: 'Decks & card reference' }).click();
   await alex.getByRole('dialog').getByRole('button', { name: "Dave's cards" }).click();
   await alex.getByRole('button', { name: "Remove Dave's private cards" }).click();
   await expect(onTable(sam)).toHaveCount(0);
-  await expect(tab).toHaveCount(0);
+  await expect(tab).toHaveCount(1);
+  await tab.click();
+  await expect(privatePile(sam, 'Dave')).toBeVisible();
+  await expect(privatePile(sam, 'Dave').locator('.dk-ct')).toHaveCount(0);
   await closeAll(c1, c2, c3);
 });
 
@@ -3532,7 +3538,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
     'aria-pressed',
     'true',
   );
-  await expect(sam.getByTestId("pile-Sam's cards").locator('.dk-ct')).toHaveText('1');
+  await expect(privatePile(sam, 'Sam').locator('.dk-ct')).toHaveText('1');
   await expect(entry(sam)).toHaveCount(0);
 
   // none yet: Dave makes "Wait" from the entry and it arrives in his pile
@@ -3545,7 +3551,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
     'aria-pressed',
     'true',
   );
-  await expect(dave.getByTestId("pile-Dave's cards").locator('.dk-ct')).toHaveText('1');
+  await expect(privatePile(dave, 'Dave').locator('.dk-ct')).toHaveText('1');
   await expect(entry(dave)).toHaveCount(0);
   await closeAll(c1, c2, c3, c4);
 });
@@ -3638,7 +3644,7 @@ test('clone a private card at the table: Clone card in full view opens the maker
     .getByRole('navigation', { name: 'Areas' })
     .getByRole('button', { name: 'Pull in my private cards' })
     .click();
-  const pile = dave.getByTestId("pile-Dave's cards");
+  const pile = privatePile(dave, 'Dave');
   await expect(pile.locator('.dk-ct')).toHaveText('1');
   // take it into my hand, where I see its face, then open full view on it
   await settle(dave);
@@ -3713,7 +3719,7 @@ test('delete a private card at the table: Delete card in full view asks first, n
     .getByRole('navigation', { name: 'Areas' })
     .getByRole('button', { name: 'Pull in my private cards' })
     .click();
-  const pile = dave.getByTestId("pile-Dave's cards");
+  const pile = privatePile(dave, 'Dave');
   await expect(pile.locator('.dk-ct')).toHaveText('2');
   for (const n of [1, 2]) {
     await settle(dave);
@@ -4029,4 +4035,42 @@ test('move area tabs on a phone: while editing Bank, its arrows move it left and
   await expect(left).toHaveCount(0);
   await expect(right).toHaveCount(0);
   await closeAll(c1, c2);
+});
+
+test('private piles per player: Dave and Bill pull in at a plain table; Private shows both piles; Main shows each player only their own', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave');
+  const { ctx: c2, page: bill } = await newPlayer(browser, 'Bill');
+  await createTable(dave, 'Private piles table', { deck: 'builtin-standard-52' });
+  await joinTable(bill, 'Private piles table');
+  const areas = (p: Page) => p.getByRole('navigation', { name: 'Areas' });
+  for (const p of [dave, bill]) {
+    // (a new player's deck holds the starter card)
+    await areas(p).getByRole('button', { name: 'Pull in my private cards' }).click();
+    await expect(areas(p).getByRole('button', { name: 'Pull in my private cards' })).toHaveCount(0);
+  }
+  // Private: every player's pile, by player
+  await areas(dave).getByRole('button', { name: 'Private', exact: true }).click();
+  await expect(privatePile(dave, 'Dave').locator('.dk-ct')).toHaveText('1');
+  await expect(privatePile(dave, 'Bill').locator('.dk-ct')).toHaveText('1');
+
+  // Dave shows the private pile in Main as the copy of the player whose side is shown
+  await areas(dave).getByRole('button', { name: 'Main', exact: true }).click();
+  await dave.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dave.getByRole('button', { name: '+ Show zones from other areas' }).click();
+  await dave.getByRole('dialog').locator('label', { hasText: 'Private cards' }).click();
+  await dave.locator('#dk-copies').selectOption({ label: 'The copy of the player whose side is shown' });
+  await dave.getByRole('button', { name: 'Show 1 zone here' }).click();
+  await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
+
+  // in Main, each sees only their own pile
+  const region = (p: Page, who: string) =>
+    p.getByRole('region', { name: `${who}'s Private cards`, exact: true });
+  await expect(region(dave, 'Dave')).toBeVisible();
+  await expect(region(dave, 'Bill')).toHaveCount(0);
+  await areas(bill).getByRole('button', { name: 'Main', exact: true }).click();
+  await expect(region(bill, 'Bill')).toBeVisible();
+  await expect(region(bill, 'Dave')).toHaveCount(0);
+  await Promise.all([c1.close(), c2.close()]);
 });

@@ -194,6 +194,8 @@ export interface TableSettings {
   turnRule?: 'strict';
   /** setup-private-cards: the per-player pile group a setup made for players' private cards (missing = none). */
   privateGroup?: string;
+  /** private-cards-per-player-pile: the applied setup pulls in every seated player's private cards, late joiners too. */
+  privatePull?: boolean;
 }
 
 export interface TableState {

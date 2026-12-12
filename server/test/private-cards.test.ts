@@ -9,6 +9,11 @@ afterEach(async () => srv.stop());
 const yes = { custom: { text: 'Yes', textSize: 'half', ink: 'white', block: { color: '#2e9d4f', size: 'half' } } };
 const no = { custom: { text: 'No', block: { color: '#c0392b', size: 'half' } } };
 /** Dave's private deck as `c` sees it */
+/** `who`'s copy of the per-player "Private cards" pile, as `c` sees the table. */
+const pileOf = (c: Client, who: Client) => {
+  const seat = c.table!.seats.find((x) => x.playerId === who.id);
+  return c.table!.zones.find((z) => z.kind === 'player' && z.name === 'Private cards' && z.seatId === seat?.id);
+};
 const privateDeckOf = (c: Client) => c.table!.decks.find((d) => d.private && d.ownerName === 'Dave');
 /** Deletes the starter card a new private deck comes with. */
 async function dropStarter(token: string) {
@@ -75,12 +80,12 @@ describe('private-cards: at a table', () => {
     return { a, d, s, tid };
   }
 
-  it('pull in: the "Private" area once, a pile per player; not twice; not when empty; not by spectators', async () => {
+  it('pull in: the "Private" area once, one per-player pile; not twice; not when empty; not by spectators', async () => {
     const { a, d, s, tid } = await setup();
     expect(a.table!.decks.some((x) => x.private)).toBe(false);
     await d.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => !!s.table!.areas.find((x) => x.name === 'Private') && !!s.table!.zones.find((z) => z.name === "Dave's cards"));
-    const pile = s.zone("Dave's cards");
+    await until(() => !!s.table!.areas.find((x) => x.name === 'Private') && !!pileOf(s, d)?.cards.length);
+    const pile = pileOf(s, d)!;
     expect(pile.cards).toHaveLength(3);
     const deck = privateDeckOf(d)!;
     expect(s.table!.decks.find((x) => x.id === deck.id)).toMatchObject({ private: true, ownerId: d.id, ownerName: 'Dave', homeZoneId: pile.id });
@@ -89,26 +94,32 @@ describe('private-cards: at a table', () => {
     expect(await s.reqErr({ t: 'table.pullPrivate', tableId: tid })).toMatchObject({ code: 'NO_CARDS' });
     await api(srv, 'POST', '/api/private-deck/cards', yes, s.token);
     await s.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => !!a.table!.zones.find((z) => z.name === "Sam's cards"));
+    await until(() => pileOf(a, s)?.cards.length === 1);
     expect(a.table!.areas.filter((x) => x.name === 'Private')).toHaveLength(1);
+    // the area shows every player's copy, by player
     const area = a.table!.areas.find((x) => x.name === 'Private')!;
-    expect(area.slots).toEqual([pile.id, a.zone("Sam's cards").id]);
+    expect(area.slots).toEqual([`${pile.group}:*`]);
+    expect(a.table!.zones.some((z) => z.name.endsWith("'s cards"))).toBe(false);
     const k = await Client.connect(srv, 'Kim');
     await k.req({ t: 'table.join', tableId: tid, spectate: true });
     await api(srv, 'POST', '/api/private-deck/cards', yes, k.token);
     // a brand-new player's deck already has the starter card to pull in
     const g = await Client.connect(srv, 'Gus');
     await g.req({ t: 'table.join', tableId: tid });
+    // joining a plain table pulls nothing in: Gus's pile waits empty until he pulls in
+    await until(() => !!g.table && !!pileOf(g, g));
+    expect(pileOf(g, g)!.cards).toHaveLength(0);
+    expect(g.table!.decks.some((x) => x.private && x.ownerId === g.id)).toBe(false);
     await g.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => g.table!.zones.find((z) => z.name === "Gus's cards")?.cards.length === 1);
+    await until(() => pileOf(g, g)?.cards.length === 1);
     expect(await k.reqErr({ t: 'table.pullPrivate', tableId: tid })).toMatchObject({ code: 'SPECTATOR' });
   });
 
   it('live: an edit changes the card where it lies; new cards arrive in the pile; deleted ones leave (after a confirm)', async () => {
     const { a, d, s, tid } = await setup();
     await d.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => !!s.table!.zones.find((z) => z.name === "Dave's cards"));
-    const pile = d.zone("Dave's cards");
+    await until(() => !!pileOf(s, d)?.cards.length && !!pileOf(d, d)?.cards.length);
+    const pile = pileOf(d, d)!;
     // the pile is face down: play its first card face up and see which it is
     await d.act({ type: 'move', cards: [pile.cards[0].h], to: d.zone('Table').id, face: 'up' });
     await until(() => s.zone('Table').cards.length === 1);
@@ -121,7 +132,7 @@ describe('private-cards: at a table', () => {
     expect(s.table!.log.at(-1)!.text).toBe('Dave updated private cards');
 
     await api(srv, 'POST', '/api/private-deck/cards', { custom: { block: { color: '#000000', size: 'full' } } }, d.token);
-    await until(() => s.zone("Dave's cards").cards.length === 3);
+    await until(() => pileOf(s, d)!.cards.length === 3);
     expect(privateDeckOf(a)!.defs.map((x) => x.name)).toContain('Colour card');
     expect(privateDeckOf(a)!.defs.map((x) => x.name)).toContain('Wait for me');
 
@@ -133,12 +144,12 @@ describe('private-cards: at a table', () => {
     expect(privateDeckOf(s)!.defs).toHaveLength(3);
   });
 
-  it('remove: the owner or the host; not others; the pile and area go; cards stay when the owner leaves', async () => {
+  it('remove: the owner or the host; not others; the pile stays empty and the area stays; cards stay when the owner leaves', async () => {
     const { a, d, s, tid } = await setup();
     await d.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => !!a.table!.zones.find((z) => z.name === "Dave's cards"));
+    await until(() => !!pileOf(a, d)?.cards.length && !!pileOf(d, d)?.cards.length);
     const deck = privateDeckOf(a)!;
-    const h = d.zone("Dave's cards").cards[0].h;
+    const h = pileOf(d, d)!.cards[0].h;
     await d.act({ type: 'move', cards: [h], to: d.zone('Table').id, face: 'up' });
     await until(() => a.zone('Table').cards.length === 1);
     expect((await s.act({ type: 'unloadDeck', deck: deck.id })) as any).toMatchObject({ ok: false });
@@ -149,15 +160,15 @@ describe('private-cards: at a table', () => {
     await a.act({ type: 'unloadDeck', deck: deck.id });
     await until(() => a.zone('Table').cards.length === 0);
     expect(a.table!.log.at(-1)!.text).toBe("Alex removed Dave's private cards from the table");
-    expect(a.table!.zones.find((z) => z.name === "Dave's cards")).toBeUndefined();
-    expect(a.table!.areas.find((x) => x.name === 'Private')).toBeUndefined();
+    expect(a.table!.areas.find((x) => x.name === 'Private')).toBeTruthy();
+    expect(a.table!.zones.filter((z) => z.name === 'Private cards').every((z) => !z.cards.length)).toBe(true);
     expect(a.table!.decks.some((x) => x.private)).toBe(false);
 
     // the owner may remove their own; the deck itself is unchanged
     await d.req({ t: 'table.join', tableId: tid });
     await until(() => !!d.table);
     await d.req({ t: 'table.pullPrivate', tableId: tid });
-    await until(() => !!d.table!.zones.find((z) => z.name === "Dave's cards"));
+    await until(() => !!pileOf(d, d)?.cards.length);
     await d.act({ type: 'unloadDeck', deck: privateDeckOf(d)!.id });
     await until(() => !d.table!.decks.some((x) => x.private));
     expect(d.table!.log.at(-1)!.text).toBe('Dave removed their private cards from the table');

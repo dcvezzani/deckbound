@@ -150,10 +150,10 @@ describe('setup-private-cards', () => {
     await d.req({ t: 'table.pullPrivate', tableId: tid });
     await s.req({ t: 'table.pullPrivate', tableId: tid });
     await until(() => a.table!.decks.filter((x) => x.private).length === 2);
-    // Sam plays one of Dave's cards to the Table; Main also shows Dave's pile
+    // Main also shows the private pile, each player's own (the viewed player's copy)
     const st = room(tid).state;
-    const davePile = Object.values(st.zones).find((z) => z.name === "Dave's cards")!;
-    room(tid).apply({ type: 'slotAdd', area: st.areas[0].id, zone: davePile.id }, null);
+    const davePile = Object.values(st.zones).find((z) => z.group === st.settings.privateGroup)!;
+    room(tid).apply({ type: 'slotAdd', area: st.areas[0].id, zone: davePile.id, copies: 'viewed' }, null);
     const before = recordSetup(room(tid).state, { name: 'Saved' });
     expect(before.slots.map((x) => x.label)).toEqual(['Standard']);
     const priv = before.zones.filter((z) => z.private);
@@ -162,7 +162,7 @@ describe('setup-private-cards', () => {
     expect(before.zones.some((z) => z.name.includes("'s cards"))).toBe(false);
     const areas = before.areas!;
     expect(areas.at(-1)).toEqual({ name: 'Private', zones: [{ key: priv[0].key, copies: 'all' }], private: true });
-    expect(areas[0].zones).toContainEqual({ key: priv[0].key, copies: 'all' });
+    expect(areas[0].zones).toContainEqual({ key: priv[0].key });
 
     // applied again, it fills the piles; saved again, it records the same pile
     const id = await makeSetup(a, before);
