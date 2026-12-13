@@ -2680,14 +2680,15 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   await deal(dave, 3);
   await expect(hand(dave)).toHaveCount(3);
   await settle(dave);
-  // select the whole hand and turn it upside down (two quarter turns)
+  // select the whole hand and turn it upside down (four eighth turns)
   for (const c of await hand(dave).all()) await c.tap();
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
   const sel = dave.getByRole('toolbar', { name: 'Selection' });
   // selection-bar-pages: Rotate stays on the bar for a second turn
   await more(dave, 'Rotate');
   await expect(sel.getByRole('button', { name: 'Rotate' })).toBeVisible();
-  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '1');
+  for (let i = 0; i < 3; i++) await sel.getByRole('button', { name: 'Rotate' }).click();
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
   await expect(dave.getByTestId('selection-count')).toHaveText('3 selected');
   await sel.getByRole('button', { name: 'Clear' }).click();
@@ -2718,6 +2719,8 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   // a quarter turn: the loupe shows it sideways, scaled to fit the box an upright card uses
   for (const h of await hand(dave).all()) await h.tap();
   await more(dave, 'Rotate');
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '5');
+  await sel.getByRole('button', { name: 'Rotate' }).click();
   await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '6');
   await sel.getByRole('button', { name: 'Clear' }).click();
   await settle(dave);
@@ -2731,6 +2734,12 @@ test('a turned card shows turned in the loupe and in full view (phone)', async (
   expect(tb.x).toBeGreaterThanOrEqual(lb.x - 1);
   expect(tb.x + tb.width).toBeLessThanOrEqual(lb.x + lb.width + 1);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // rotate-eighth-turns: two more taps bring the cards round to upright (eight positions in all)
+  for (const h of await hand(dave).all()) await h.tap();
+  await more(dave, 'Rotate');
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveAttribute('data-rot', '7');
+  await sel.getByRole('button', { name: 'Rotate' }).click();
+  await expect(hand(dave).first().getByTestId('card-turn')).toHaveCount(0);
   await ctx.close();
 });
 
@@ -3309,9 +3318,9 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
 
   // tap an action directly, twice
   await ring.getByRole('menuitem', { name: 'Rotate' }).click();
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '1');
   await ring.getByRole('menuitem', { name: 'Rotate' }).click();
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
   await expect(dave.getByTestId('card-dial')).toBeVisible();
 
   // dial again: press on the centre and slide round to Point; lifting keeps the focus and does nothing
@@ -3323,19 +3332,19 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
   await expect(ring.getByRole('menuitem', { name: 'Point' })).toHaveAttribute('data-focus', 'true');
   await dave.mouse.up();
   await expect(dave.getByTestId('dial-centre')).toHaveText('Point');
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
   // and by touch: slide from the centre to Rotate and lift
   const c2 = await center(dave, dave.getByTestId('dial-centre'));
   const rt = await at('Rotate');
   await touchPath(dave, line(c2, rt, 10));
   await expect(ring.getByRole('menuitem', { name: 'Rotate' })).toHaveAttribute('data-focus', 'true');
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
   await expect(dave.getByTestId('card-dial')).toBeVisible();
 
   // tap outside: closes, nothing changes
   await dave.mouse.click(8, 8);
   await expect(ring).toHaveCount(0);
-  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '4');
+  await expect(table.first().getByTestId('card-turn')).toHaveAttribute('data-rot', '2');
   await expect(fv).toBeVisible();
 
   // Select still closes the ring

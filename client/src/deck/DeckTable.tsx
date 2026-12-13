@@ -1395,7 +1395,7 @@ function SelBar({
     actions.push({
       key: 'rotate',
       label: 'Rotate',
-      run: () => void act({ type: 'rotate', cards: handles, by: 2 }),
+      run: () => void act({ type: 'rotate', cards: handles, by: 1 }),
     });
     // reversing reorders cards within one zone
     if (zones === 1)

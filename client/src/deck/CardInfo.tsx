@@ -212,7 +212,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     const send = useTable.getState().send;
     if (a === 'select') toggle();
     else if (a === 'flip') void send({ type: 'flip', cards });
-    else if (a === 'rotate') void send({ type: 'rotate', cards, by: 2 });
+    else if (a === 'rotate') void send({ type: 'rotate', cards, by: 1 });
     else if (a === 'point') sendPoint({ cards });
     else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
     else if (a === 'hide') void send({ type: 'unshow', cards });
