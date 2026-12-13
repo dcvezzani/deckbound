@@ -158,7 +158,7 @@ In full view, for a card from any zone, a swipe up in Card mode SHALL show Detai
 - **THEN** full view shows the third card, and tapping the right third shows the fourth
 
 ### Requirement: A ring of card actions on Select
-In full view, pressing the Select button and sliding SHALL open a ring of the shown card's actions, raised so its lowest action sits clear above the button and the finger, and fits on screen. It SHALL offer, each only when it applies: Select, Flip, Rotate (a quarter turn), Point, Show (one's own hidden card, to everyone), Peek (a face-down card), Edit card and Clone card (one's private card). A tap without sliding SHALL still toggle the selection. Select SHALL show a dotted ring.
+In full view, pressing the Select button and sliding SHALL open a ring of the shown card's actions, raised so its lowest action sits clear above the button and the finger, and fits on screen. It SHALL offer, each only when it applies: Select, Flip, Rotate (an eighth turn, 45° clockwise), Point, Show (one's own hidden card, to everyone), Peek (a face-down card), Edit card and Clone card (one's private card). A tap without sliding SHALL still toggle the selection. Select SHALL show a dotted ring.
 
 #### Scenario: Tap still selects
 - **WHEN** a player taps Select in full view

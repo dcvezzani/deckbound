@@ -87,7 +87,7 @@ While cards are selected, a toolbar SHALL replace the bottom tabs at the same he
 
 #### Scenario: Rotate a card
 - **WHEN** a player selects a face-up card, taps More… and taps Rotate
-- **THEN** the card turns a quarter turn for everyone and keeps its size, and the menu stays open
+- **THEN** the card turns an eighth turn (45° clockwise) for everyone and keeps its size, and the menu stays open
 
 #### Scenario: Info for one card
 - **WHEN** a player selects one card and taps Info
@@ -104,6 +104,10 @@ While cards are selected, a toolbar SHALL replace the bottom tabs at the same he
 #### Scenario: Fits on a phone
 - **WHEN** a player on a phone selects three cards in their hand
 - **THEN** the count, Point, Clear and More… all show on one line, none cut off
+
+#### Scenario: Eight positions
+- **WHEN** a player taps Rotate eight times on one card
+- **THEN** the card passes through every 45° position and ends upright
 
 ### Requirement: Counters and notes
 Counters SHALL live in counter zones (see table-areas). The table SHALL also have one shared notes text that every seated player can read and edit from the Notes panel. No meaning is attached to counter values or notes.
@@ -433,7 +437,7 @@ A player who cannot see a pointed card or zone SHALL see the tab of an area that
 - **THEN** Sam sees the third card back in Dave's hand pulse, and Kim sees Dave's chip pulse
 
 ### Requirement: The selection toolbar's More menu
-The selection toolbar SHALL show the selection's actions on the bar itself, in this order: Info (one card), Point, Flip, Rotate (a quarter turn), Reverse (one zone only) and Paint (a toggle showing whether it is on), with the count at the start and Clear at the end. No menu SHALL float over the cards. Acting, or toggling Paint, SHALL keep the bar as it is, so an action can be repeated.
+The selection toolbar SHALL show the selection's actions on the bar itself, in this order: Info (one card), Point, Flip, Rotate (an eighth turn, 45° clockwise), Reverse (one zone only) and Paint (a toggle showing whether it is on), with the count at the start and Clear at the end. No menu SHALL float over the cards. Acting, or toggling Paint, SHALL keep the bar as it is, so an action can be repeated.
 
 #### Scenario: Rotate twice
 - **WHEN** a player selects a card on a phone, taps More… until Rotate shows, and taps Rotate twice
