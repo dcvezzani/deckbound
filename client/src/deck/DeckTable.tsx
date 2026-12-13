@@ -896,7 +896,7 @@ function PlayersBlock({
                 run.length > 1 ? (
                   <OverlapGroup key={`og#${run[0].slot}`} view={view} items={run} />
                 ) : (
-                  <ZoneBox key={run[0].slot} view={view} zone={run[0].zone} edit={null} short forceCompact />
+                  <ZoneBox key={run[0].slot} view={view} zone={run[0].zone} edit={null} short />
                 ),
               )}
             </div>

@@ -1106,34 +1106,40 @@ body.dk-dragging {
   color: var(--dk-mute);
   font-size: 13px;
 }
-.dk-player-zones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.dk-player-zones > .dk-zone {
-  flex: 0 0 auto;
-  min-width: 54px;
-}
 @media (min-width: 900px) {
   .dk-zone.compact {
     --card-w: 44px;
   }
 }
-/* by-player rows fit seven compact columns across a phone */
+/* player-rows-follow-compact: a player's zones wrap like the board; compact ones are narrow columns, so seven
+   fit across a phone, and the others take their own width (Fit, Half or Full) at full size */
 .dk-player-zones {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .dk-player-zones > .dk-zone {
-  min-width: 0;
-  padding: 4px 4px 6px;
+  padding: 4px 6px 6px;
   border-radius: 10px;
 }
+.dk-player-zones > .dk-zone.compact {
+  flex: 0 0 auto;
+  min-width: 42px;
+  padding-inline: 4px;
+}
 .dk-player-zones > .dk-zone .dk-zh {
-  justify-content: space-between;
   flex-wrap: nowrap;
+  min-width: 0;
+}
+/* the name gives way to the count, never sits under it */
+.dk-player-zones > .dk-zone .dk-zh > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-player-zones > .dk-zone .dk-zh > span {
+  flex-shrink: 0;
 }
 .dk-zone.compact .dk-empty-row {
   display: none;

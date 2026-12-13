@@ -1705,6 +1705,8 @@ test("player rows everywhere: the shown player's copies form that player's row; 
   await dave.getByRole('button', { name: '+ Add zone' }).click();
   await dave.locator('#dk-zl').selectOption('column');
   await dave.getByText('One per player').click();
+  // player-rows-follow-compact: zones in player rows are compact only when set so
+  await dave.getByText('Compact (small').click();
   for (const n of ['P1', 'P2', 'P3']) {
     await dave.locator('#dk-zn').fill(n);
     await dave.getByRole('button', { name: 'Add', exact: true }).click();
