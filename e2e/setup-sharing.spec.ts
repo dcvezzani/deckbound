@@ -375,3 +375,64 @@ test('private-zone-any-layout: a setup whose private zone is a Spread saves; app
     .toEqual([1, 2]);
   await Promise.all([c1, c2].map((c) => c.close()));
 });
+
+test('deal-source-visible: zones and hands deal from the deck chosen for them; removing a slot sends them back to the first deck', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const blanks = await privateDeck(alex, 'Blanks');
+  const name = `Two decks ${Date.now() % 100000}`;
+  const s = await call(alex, 'POST', '/api/setups', { name });
+  await call(alex, 'POST', `/api/setups/${s.id}/save`, {
+    content: {
+      name,
+      players: { min: 1, max: 4 },
+      slots: [
+        { id: 's1', label: 'Main', defaultDeckId: 'builtin-standard-52' },
+        { id: 's2', label: 'Characters', defaultDeckId: blanks },
+      ],
+      homes: { s1: 'stock', s2: 'chars' },
+      zones: [
+        { key: 'stock', name: 'Stock', layout: 'pile' },
+        { key: 'chars', name: 'Chars', layout: 'pile' },
+        { key: 'table', name: 'Table', layout: 'spread', up: 1, slot: 's2' },
+        { key: 'discard', name: 'Discard', layout: 'pile' },
+      ],
+      hands: { count: 5, slot: 's2' },
+      counters: [],
+    },
+  });
+  await createTable(alex, name);
+  await alex.goto(`/setups/${s.id}`);
+  await expect(alex.getByLabel('Zone 3 deck')).toHaveValue('s2');
+  await expect(alex.getByLabel('Zone 4 deck')).toHaveCount(0);
+  await expect(alex.getByLabel('Hand cards deck')).toHaveValue('s2');
+  await alex.getByRole('button', { name: 'Use at my table' }).click();
+  alex.once('dialog', (d) => d.accept());
+  await alex.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(alex.getByRole('dialog')).toHaveCount(0);
+  await settle(alex);
+  const hand = alex.getByTestId('row-hand').locator('[data-h]');
+  await expect(hand).toHaveCount(5);
+  await expect
+    .poll(() => hand.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? '')))
+    .toEqual(Array(5).fill(expect.stringContaining('Blank')));
+  await expect(alex.getByTestId('row-Table').locator('[data-h]')).toHaveAttribute('aria-label', /Blank/);
+  await expect(alex.getByTestId('pile-Stock').locator('.dk-ct')).toHaveText('52');
+
+  // removing Characters: the Table zone and hands deal from Main, and the setup saves
+  await alex.goto(`/setups/${s.id}`);
+  await alex.getByLabel('Remove deck slot 2').click();
+  await expect(alex.getByTestId('zone-3-from')).toHaveText('Main');
+  await expect(alex.getByTestId('zone-4-from')).toHaveCount(0);
+  await expect(alex.getByLabel('Hand cards deck')).toHaveCount(0);
+  await alex.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(alex.getByText(/missing deck slot/)).toHaveCount(0);
+  await expect
+    .poll(async () => (await call(alex, 'GET', `/api/setups/${s.id}`, undefined)).content.slots.length)
+    .toBe(1);
+  const content = (await call(alex, 'GET', `/api/setups/${s.id}`, undefined)).content;
+  expect(JSON.stringify(content)).not.toContain('"s2"');
+  await ctx.close();
+});

@@ -512,6 +512,11 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   update((c) => {
                     c.slots.splice(i, 1);
                     delete c.homes[s.id];
+                    // deal-source-visible: deals from the removed slot go back to the first slot
+                    for (const z of c.zones) if (z.slot === s.id) delete z.slot;
+                    if (c.hands?.slot === s.id) delete c.hands.slot;
+                    for (const z of c.zones) if (z.slot && z.slot === c.slots[0]?.id) delete z.slot;
+                    if (c.hands?.slot && c.hands.slot === c.slots[0]?.id) delete c.hands.slot;
                   })
                 }
               >
@@ -626,14 +631,22 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   <option value="lens">Drop with lens</option>
                 </select>
               )}
-              {content.slots.length > 1 && z.layout !== 'text' && (
-                <select aria-label={`Zone ${i + 1} deck`} value={z.slot ?? content.slots[0].id} disabled={disabled} onChange={(e) => update((c) => void (c.zones[i].slot = e.target.value))}>
-                  {content.slots.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
+              {/* deal-source-visible: a zone that deals says which deck it deals from */}
+              {content.slots.length > 0 && z.layout !== 'text' && (z.down !== 0 || z.up !== 0) && (
+                <span className="row small-text" style={{ gap: 4, margin: 0 }}>
+                  From:
+                  {content.slots.length > 1 ? (
+                    <select aria-label={`Zone ${i + 1} deck`} value={z.slot ?? content.slots[0].id} disabled={disabled} onChange={(e) => update((c) => void (e.target.value === c.slots[0].id ? delete c.zones[i].slot : (c.zones[i].slot = e.target.value)))} style={{ width: 'auto' }}>
+                      {content.slots.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <b data-testid={`zone-${i + 1}-from`}>{content.slots[0].label}</b>
+                  )}
+                </span>
               )}
               {inNoArea(z.key) && <span className="small-text muted">in no area</span>}
               <span className="row" style={{ gap: 4 }}>
@@ -770,6 +783,15 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
             <option value="down">Face down</option>
             <option value="up">Face up</option>
           </select>
+          {content.slots.length > 1 && content.hands && (
+            <select aria-label="Hand cards deck" value={content.hands.slot ?? content.slots[0].id} disabled={disabled} onChange={(e) => update((c) => void (c.hands && (e.target.value === c.slots[0].id ? delete c.hands.slot : (c.hands.slot = e.target.value))))} style={{ width: 'auto' }}>
+              {content.slots.map((s) => (
+                <option key={s.id} value={s.id}>
+                  From {s.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <h3>Counters</h3>
