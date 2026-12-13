@@ -255,7 +255,7 @@ A setup SHALL record text zones with their layout and starting text (per seat in
 - **THEN** the new table has a Conditions text zone saying "Round 1"
 
 ### Requirement: Setups include players' private cards
-A setup SHALL be able to include players' private cards: a per-player pile in an area named Private, switched on in the setup editor with "Include players' private cards". Other areas SHALL be able to show the pile with Show zones from other areas, like any per-player zone. Applying such a setup SHALL pull in each seated player's private cards into their own pile, and so SHALL a player sitting down later; guests on a shared phone included; a player without private cards SHALL get an empty pile.
+A setup SHALL be able to include players' private cards: a per-player zone, a pile by default, in an area named Private, switched on in the setup editor with "Include players' private cards". Other areas SHALL be able to show it with Show zones from other areas. Applying such a setup SHALL pull each seated player's private cards into their own copy, and so SHALL a player sitting down later, guests on a shared phone included; a player without private cards SHALL get an empty one.
 
 #### Scenario: Apply with private cards
 - **WHEN** the host applies a setup that includes players' private cards to a table where Dave and Sam have private cards
@@ -279,3 +279,10 @@ Saving a table as a setup SHALL NOT record private decks as deck slots. When pri
 #### Scenario: No broken slot
 - **WHEN** the host saves a table where Dave's private cards are pulled in
 - **THEN** the draft has no "Dave's cards" deck slot, and "Include players' private cards" is on
+
+### Requirement: Any card layout for private cards
+A setup's private-cards zone SHALL be able to use any layout that holds cards (Pile, Spread, Column or Free), chosen in the setup editor; it SHALL stay one per player, dealt nothing and no deck's home. A table whose private-cards zone was changed to such a layout SHALL save as a setup with that layout.
+
+#### Scenario: Save a table with a spread
+- **WHEN** the host saves a table whose "Private cards" zone is a Spread as a setup, then applies it
+- **THEN** the setup saves without an error, its private zone is a Spread, and each player's private cards show in their own spread
