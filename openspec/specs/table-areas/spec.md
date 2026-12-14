@@ -96,15 +96,19 @@ A table saved before areas existed SHALL open with one area, Main, holding its z
 - **THEN** it has one area, Main, with all of its board zones
 
 ### Requirement: Every player's copies together
-Every-player zones that follow each other in an area SHALL be shown together, by player: one row per seat in seat order, each row marked with that player's color and name and showing their hand count, and holding that player's copy of each of those zones, in area order, as compact columns. Each column SHALL be its own zone for dropping and handling, and seats that join later SHALL get a row. A single every-player zone SHALL be shown the same way.
+Every-player zones that follow each other in an area SHALL be shown together, by player: one row per seat in seat order, each row marked with that player's color and name and showing their hand count, and holding that player's copy of each of those zones, in area order, each drawn by its own Kind and Compact setting. Each column SHALL be its own zone for dropping and handling, and seats that join later SHALL get a row. A single every-player zone SHALL be shown the same way.
 
 #### Scenario: Everyone's Bank
 - **WHEN** an area shows every player's copy of Bank at a table with Dave, Sally and Fred
 - **THEN** the area has rows for Dave, Sally and Fred in seat order, each with their Bank, and a card dropped on Sally's Bank lands in Sally's Bank
 
 #### Scenario: The whole table at a glance
-- **WHEN** an area shows every player's copies of P1 to P7 in a row
+- **WHEN** an area shows every player's copies of P1 to P7, all set to Compact, in a row
 - **THEN** each player has one row with their P1 to P7 side by side as compact columns
+
+#### Scenario: A spread that is not compact
+- **WHEN** an area shows every player's copy of Character, a spread that is not compact, and Dave's copy holds 2 cards
+- **THEN** Dave's row shows both cards side by side at full size, and the zone's header shows its name and count without overlap
 
 ### Requirement: Telling players' zones apart
 A copy of a per-player zone SHALL be shown in its player's row, which carries that player's color as a strip along its side and the player's name, so the zone itself is titled with its own name only ("Bank").
@@ -124,7 +128,7 @@ When showing zones from other areas, the editor SHALL be able to choose several 
 Per-player zones that follow each other in an area SHALL be shown as player rows whichever copies form they use. The viewed player's copies SHALL form a row for the player whose side is shown, which changes when another player's side is shown. A pinned copy SHALL join its player's row; a run with several players SHALL show one row per player in seat order. A single per-player zone SHALL also be shown as a player row. Shared zones SHALL split a run.
 
 #### Scenario: One player's tableau in one row
-- **WHEN** an area shows the viewed player's copies of P1 to P7 and Dave's side is shown
+- **WHEN** an area shows the viewed player's copies of P1 to P7, all set to Compact, and Dave's side is shown
 - **THEN** the area has one row marked Dave with his P1 to P7 side by side as compact columns
 
 #### Scenario: Another player's side
