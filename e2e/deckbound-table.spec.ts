@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { newPlayer, createTable, joinTable, PHONE, closeAll } from './helpers';
-import { dropPrivateCards, line, makeDeck, settle, touchPath } from './table-helpers';
+import { dropPrivateCards, infoRing, line, makeDeck, settle, touchPath } from './table-helpers';
 
 const hand = (p: Page) => p.getByTestId('row-hand').locator('[data-h]');
 /** private-cards-per-player-pile: a player's copy of the per-player "Private cards" pile. */
@@ -2463,8 +2463,7 @@ test('per-area-zone-views: the same per-player zones drawn as zones in one area 
 test('gather-by-deck: with two decks loaded, a pile gathers just one deck', async ({ browser }) => {
   const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
   await createTable(dave, 'Two decks table', { deck: 'builtin-standard-52' });
-  await dave.getByRole('button', { name: 'Info', exact: true }).click();
-  await dave.getByRole('button', { name: 'Decks & card reference' }).click();
+  await infoRing(dave, 'Decks');
   await dave.getByLabel('Deck to load').selectOption({ label: 'Standard 52 + Jokers' });
   await dave.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(dave.getByTestId('pile-Standard 52 + Jokers')).toBeVisible();
@@ -2922,6 +2921,36 @@ test('out-of-turn play: Relaxed lets anyone play onto the Table and others see w
   await expect(alex.getByTestId('row-Table').getByTestId('mover')).toHaveText('S');
   await expect(sam.getByTestId('row-Table').getByTestId('mover')).toHaveCount(0);
 
+  // fading-player-markers: the marker clears after 5 s; full view still shows it
+  await expect(alex.getByTestId('row-Table').getByTestId('mover')).toHaveCount(0, { timeout: 7000 });
+  await settle(alex);
+  await touchPath(alex, [await center(alex, alex.getByTestId('row-Table').locator('[data-h]').first())], {
+    holdMs: 750,
+  });
+  const fv = alex.getByRole('dialog', { name: 'Card full view' });
+  await expect(fv.getByTestId('mover').first()).toHaveText('S');
+  await alex.getByRole('button', { name: 'Close full view' }).click();
+  // Info: a tap on Leave table asks first; a press and slide opens the ring, where Show markers brings them all back
+  await alex.getByRole('button', { name: 'Info', exact: true }).click();
+  const leave = alex.getByRole('button', { name: 'Leave table' });
+  alex.once('dialog', (d) => d.dismiss());
+  await leave.click();
+  await expect(leave).toBeVisible();
+  const lb = (await leave.boundingBox())!;
+  await alex.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+  await alex.mouse.down();
+  await alex.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2 - 30, { steps: 4 });
+  await alex.mouse.up();
+  const ring = alex.getByRole('menu', { name: 'Table actions' });
+  await expect(ring.getByRole('menuitem')).toHaveText(['Decks', 'Settings', 'Show markers']);
+  await ring.getByRole('menuitem', { name: 'Show markers' }).click();
+  await expect(ring.getByRole('menuitem', { name: 'Hide markers' })).toBeVisible();
+  await alex.mouse.click(4, 4);
+  await expect(alex.getByTestId('row-Table').getByTestId('mover')).toHaveText('S');
+  // remembered on this device
+  await alex.reload();
+  await expect(alex.getByTestId('row-Table').getByTestId('mover')).toHaveText('S');
+
   // the host makes turns Strict: Sam's next play is refused
   await alex.getByRole('button', { name: 'Table settings' }).click();
   await alex.locator('#sturnr').selectOption('strict');
@@ -2974,6 +3003,8 @@ test('move animations: another player’s play flies in from their chip with the
   await drag(sam, hand(sam).first(), await center(sam, sam.getByRole('region', { name: 'Table' })));
   await expect(dave.getByTestId('move-tag')).toHaveText('Sam');
   await expect(dave.locator('[data-z][data-glow="move"]')).toHaveCount(1);
+  // fading-player-markers: where it came from (Sam's hand, so his chip) glows too
+  await expect(dave.locator('[data-seat][data-glow="move"]')).toHaveCount(1);
   expect(await flying(dave, '[data-testid="row-Table"] [data-h]')).toBe(1);
   await expect(table.locator('[data-h]')).toHaveCount(1);
   // Sam's own board shows no tag or glow
@@ -3404,8 +3435,7 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await joinTable(dave, 'Private table');
   await joinTable(sam, 'Private table');
   await expect(sam.getByRole('button', { name: 'Private', exact: true })).toHaveCount(0);
-  await dave.getByRole('button', { name: 'Info', exact: true }).click();
-  await dave.getByRole('button', { name: 'Decks & card reference' }).click();
+  await infoRing(dave, 'Decks');
   // (the Decks sheet's button; "+ Private cards" in the Areas row does the same)
   await dave.getByRole('dialog').getByRole('button', { name: 'Pull in my private cards' }).click();
   await expect(dave.getByRole('button', { name: 'Pull in my private cards' })).toHaveCount(0);
@@ -3474,8 +3504,7 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await sam.keyboard.press('Escape');
 
   // the host removes Dave's private cards: gone from the Table; the Private area and Dave's empty pile stay
-  await alex.getByRole('button', { name: 'Info', exact: true }).click();
-  await alex.getByRole('button', { name: 'Decks & card reference' }).click();
+  await infoRing(alex, 'Decks');
   await alex.getByRole('dialog').getByRole('button', { name: "Dave's cards" }).click();
   await alex.getByRole('button', { name: "Remove Dave's private cards" }).click();
   await expect(onTable(sam)).toHaveCount(0);

@@ -4,7 +4,7 @@
  * (the focused action) or outside (close). dial-stays-open: acting leaves it open (bar Select, Edit card and Clone
  * card), and a press inside it that slides dials it again.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   DIAL_LABELS,
   angleToIndex,
@@ -42,7 +42,7 @@ interface Ring {
   r: number;
   focus: number;
   /** dial-stays-open: the focused action, so the focus stays on it when the card's actions change */
-  key?: DialAction;
+  key?: string;
   down: boolean;
 }
 
@@ -56,6 +56,51 @@ export function SelectDial({
   actions: DialAction[];
   onToggle: () => void;
   onAct: (a: DialAction) => void;
+}) {
+  return (
+    <Dial
+      actions={actions}
+      label={(a) => DIAL_LABELS[a]}
+      closes={closesRing}
+      onTap={onToggle}
+      onAct={onAct}
+      className="dk-fv-select"
+      pressed={selected}
+      title="Tap to select; press and slide for more"
+      menuLabel="Card actions"
+    >
+      {!actions.includes('select') ? 'Actions' : selected ? 'Selected ✓' : 'Select'}
+    </Dial>
+  );
+}
+
+/**
+ * fading-player-markers: a button whose tap does one thing and whose press-and-slide opens a ring of `actions`
+ * (full view's Select, Info's Leave table).
+ */
+export function Dial<K extends string>({
+  actions,
+  label,
+  closes,
+  onTap,
+  onAct,
+  className,
+  pressed,
+  title,
+  menuLabel,
+  children,
+}: {
+  actions: K[];
+  label: (a: K) => string;
+  /** the actions that hand over to something else and close the ring */
+  closes: (a: K) => boolean;
+  onTap: () => void;
+  onAct: (a: K) => void;
+  className: string;
+  pressed?: boolean;
+  title: string;
+  menuLabel: string;
+  children: ReactNode;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -93,9 +138,9 @@ export function SelectDial({
       setRing(next);
     }
   };
-  const act = (a: DialAction) => {
+  const act = (a: K) => {
     // dial-stays-open: the ring stays for another go, focused on what was done
-    if (closesRing(a)) close();
+    if (closes(a)) close();
     else if (ringRef.current) {
       const i = actions.indexOf(a);
       const next = { ...ringRef.current, key: a, focus: i < 0 ? ringRef.current.focus : i };
@@ -106,7 +151,7 @@ export function SelectDial({
   };
   /** the focused slot: the focused action's, wherever it now sits (a flip can add or remove Peek) */
   function focusOf(r: Ring) {
-    const i = r.key ? actions.indexOf(r.key) : -1;
+    const i = r.key ? (actions as string[]).indexOf(r.key) : -1;
     return i >= 0 ? i : Math.min(r.focus, actions.length - 1);
   }
   const reduced = reducedMotion();
@@ -117,11 +162,11 @@ export function SelectDial({
     <>
       <button
         ref={btn}
-        className="dk-fv-select dk-dial-btn"
-        aria-pressed={selected}
+        className={`${className} dk-dial-btn`}
+        aria-pressed={pressed}
         aria-haspopup="menu"
         aria-expanded={!!ring}
-        title="Tap to select; press and slide for more"
+        title={title}
         onPointerDown={(e) => {
           e.stopPropagation();
           if (e.button > 0) return;
@@ -153,7 +198,7 @@ export function SelectDial({
           start.current = null;
           if (!was) return;
           if (ringRef.current) setRing({ ...ringRef.current, down: false });
-          else onToggle();
+          else onTap();
         }}
         onPointerCancel={() => {
           start.current = null;
@@ -161,10 +206,10 @@ export function SelectDial({
         }}
         onClick={(e) => {
           // keyboard activation (a pointer press is handled above)
-          if (e.detail === 0) onToggle();
+          if (e.detail === 0) onTap();
         }}
       >
-        {!actions.includes('select') ? 'Actions' : selected ? 'Selected ✓' : 'Select'}
+        {children}
       </button>
       {ring && (
         <div
@@ -215,7 +260,7 @@ export function SelectDial({
           <div
             className="dk-dial"
             role="menu"
-            aria-label="Card actions"
+            aria-label={menuLabel}
             style={{ left: ring.cx, top: ring.cy, ['--r' as string]: `${ring.r}px` } as CSSProperties}
           >
             {actions.map((a, i) => {
@@ -230,17 +275,17 @@ export function SelectDial({
                   style={{ transform: `translate(calc(-50% + ${p.x}px), calc(-50% + ${p.y}px)) scale(${k})` }}
                   onClick={() => act(a)}
                 >
-                  {DIAL_LABELS[a]}
+                  {label(a)}
                 </button>
               );
             })}
             <button
               className="dk-dial-centre"
-              aria-label={`Do ${DIAL_LABELS[actions[focus]]}`}
+              aria-label={`Do ${label(actions[focus])}`}
               data-testid="dial-centre"
               onClick={() => act(actions[focus])}
             >
-              {DIAL_LABELS[actions[focus]]}
+              {label(actions[focus])}
             </button>
           </div>
         </div>

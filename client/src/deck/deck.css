@@ -1821,7 +1821,8 @@ body.dk-dragging {
   gap: inherit;
 }
 /* full-view-actions: Select is a dial (a dotted ring says so); its ring of the card's actions */
-.dk-fv-nav .dk-dial-btn {
+.dk-fv-nav .dk-dial-btn,
+.dk-info-actions .dk-dial-btn {
   outline: 2px dotted rgba(242, 193, 78, 0.8);
   outline-offset: 3px;
   touch-action: none;
@@ -1899,4 +1900,10 @@ body.dk-dragging {
 .dk-tab.dk-tab-add {
   font-weight: 500;
   border: 1px dashed var(--dk-line);
+}
+
+/* fading-player-markers: Info's Leave table dial and its hint */
+.dk-info-actions {
+  align-items: center;
+  flex-wrap: wrap;
 }

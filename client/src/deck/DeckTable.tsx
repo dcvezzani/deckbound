@@ -49,6 +49,8 @@ import { useTableAnims } from './anims';
 import { sendPoint, usePointPulses, ZoneMenu } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
 import { moverOf } from '../lib/mover';
+import { markerShown, useMarkers } from './markers';
+import { Dial } from './CardDial';
 import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -557,11 +559,13 @@ function Banners({
 function Card({ view, card, badge = true }: { view: TableView; card: CardView; badge?: boolean }) {
   const sel = useDeck((s) => selHas(s.sel, card.h));
   const lifted = useDeck((s) => !!s.drag?.hs.includes(card.h));
+  // fading-player-markers: for a few seconds after another player's move, or always with Show markers on
+  const marked = useMarkers((s) => markerShown(s, card.h));
   return (
     <CardFace
       card={card}
       decks={view.decks}
-      mover={badge ? moverOf(view, card) : undefined}
+      mover={badge && marked ? moverOf(view, card) : undefined}
       className={`${sel ? 'selected dk-sel' : ''}${lifted ? ' dk-lifted' : ''}`}
     />
   );
@@ -3064,26 +3068,57 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
               <dt>Areas</dt>
               <dd>{view.areas.map((a) => a.name).join(', ')}</dd>
             </dl>
-            <div className="actions">
-              <button onClick={() => (onClose(), useUI.getState().setSheet({ kind: 'decks' }))}>
-                Decks & card reference
-              </button>
-              <button onClick={() => (onClose(), useUI.getState().setSheet({ kind: 'settings' }))}>
-                Table settings & invite
-              </button>
-              {!view.me.spectator && (
-                <button
-                  onClick={async () => {
-                    if (confirm('Leave this table?')) await useTable.getState().leave();
-                  }}
-                >
-                  Leave table
-                </button>
-              )}
-            </div>
+            <InfoActions view={view} onClose={onClose} />
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+type InfoAction = 'decks' | 'settings' | 'markers';
+
+/**
+ * fading-player-markers: Info's actions. Leave table is a dial: a tap leaves (after asking); a press that slides opens
+ * a ring with Decks, Settings and Show/Hide markers. A spectator, who has no seat to leave, gets those as buttons.
+ */
+function InfoActions({ view, onClose }: { view: TableView; onClose: () => void }) {
+  const showAll = useMarkers((s) => s.showAll);
+  const label = (a: InfoAction) =>
+    a === 'decks' ? 'Decks' : a === 'settings' ? 'Settings' : showAll ? 'Hide markers' : 'Show markers';
+  const run = (a: InfoAction) => {
+    if (a === 'markers') return useMarkers.getState().setShowAll(!showAll);
+    onClose();
+    useUI.getState().setSheet({ kind: a === 'decks' ? 'decks' : 'settings' });
+  };
+  const actions: InfoAction[] = ['decks', 'settings', 'markers'];
+  if (view.me.spectator)
+    return (
+      <div className="actions">
+        <button onClick={() => run('decks')}>Decks & card reference</button>
+        <button onClick={() => run('settings')}>Table settings & invite</button>
+        <button aria-pressed={showAll} onClick={() => run('markers')}>
+          {label('markers')}
+        </button>
+      </div>
+    );
+  return (
+    <div className="actions dk-info-actions">
+      <Dial
+        actions={actions}
+        label={label}
+        closes={(a) => a !== 'markers'}
+        onTap={async () => {
+          if (confirm('Leave this table?')) await useTable.getState().leave();
+        }}
+        onAct={run}
+        className="dk-info-leave"
+        title="Tap to leave; press and slide for more"
+        menuLabel="Table actions"
+      >
+        Leave table
+      </Dial>
+      <span className="small-text muted">Hold and slide for Decks, Settings and markers</span>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { AnimView, TableView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { inkOn } from '../table/anim';
+import { noteMoved } from './markers';
 
 /** How long a riffle lasts, start to square. */
 export const RIFFLE_MS = 700;
@@ -239,6 +240,8 @@ export function flyMoves(
   let tagged = false;
   const glowed = new Set<string>();
   const mine = !!a.actor && a.actor === view.me.playerId;
+  // fading-player-markers: another player's move shows its markers for a while
+  if (seat && a.kind === 'move') noteMoved(a.items.map((it) => it.toH));
   a.items.forEach((it, i) => {
     if (mine && (dropped.has(it.fromH ?? it.toH) || dropped.has(it.toH))) return;
     const old = prev.cards.get(it.fromH ?? it.toH) ?? prev.cards.get(it.toH);
@@ -249,17 +252,9 @@ export function flyMoves(
     const end = landedRect && shown(landedRect) ? landedRect : dest?.rect;
     if (seat) {
       // the glow: on the destination zone, else its stand-in
-      const key = dest ? `${dest.kind}:${dest.id}` : `zone:${it.to}`;
-      if (!glowed.has(key)) {
-        glowed.add(key);
-        const el =
-          dest?.kind === 'seat'
-            ? document.querySelector<HTMLElement>(`[data-seat="${CSS.escape(dest.id)}"]`)
-            : dest?.kind === 'area'
-              ? document.querySelector<HTMLElement>(`[data-area="${CSS.escape(dest.id)}"]`)
-              : document.querySelector<HTMLElement>(`[data-z="${CSS.escape(it.to)}"]`);
-        if (el) glow(el, seat.color);
-      }
+      glowPlace(it.to, dest, seat.color, glowed);
+      // fading-player-markers: and on the zone the card left (or its stand-in: the mover's chip, an area's tab)
+      if (it.from !== it.to) glowPlace(it.from, standIn(view, it.from, now), seat.color, glowed);
     }
     if (!end) return;
     // from a stand-in: a card-sized start at its middle
@@ -278,6 +273,25 @@ export function flyMoves(
     if (landed && landedRect && shown(landedRect)) flip(landed, start!, end, delays[i]);
     else flight(old?.el, start!, end, delays[i]);
   });
+}
+
+/** Glows a zone, or the stand-in shown for it, once per batch. */
+function glowPlace(
+  zoneId: string,
+  si: { kind: 'zone' | 'area' | 'seat'; id: string } | undefined,
+  color: string,
+  glowed: Set<string>,
+) {
+  const key = si && si.kind !== 'zone' ? `${si.kind}:${si.id}` : `zone:${zoneId}`;
+  if (glowed.has(key)) return;
+  glowed.add(key);
+  const el =
+    si?.kind === 'seat'
+      ? document.querySelector<HTMLElement>(`[data-seat="${CSS.escape(si.id)}"]`)
+      : si?.kind === 'area'
+        ? document.querySelector<HTMLElement>(`[data-area="${CSS.escape(si.id)}"]`)
+        : document.querySelector<HTMLElement>(`[data-z="${CSS.escape(zoneId)}"]`);
+  if (el) glow(el, color);
 }
 
 /** FLIP: the landed card starts where it was and settles into place. */

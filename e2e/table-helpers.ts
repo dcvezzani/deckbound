@@ -135,3 +135,16 @@ export async function dropPrivateCards(page: Page) {
       await fetch(`/api/private-deck/cards/${c.id}?confirm=1`, { method: 'DELETE', headers });
   });
 }
+
+/** fading-player-markers: opens Info and picks an item from its Leave table ring (Decks, Settings, Show markers). */
+export async function infoRing(page: Page, item: string) {
+  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  const leave = page.getByRole('button', { name: 'Leave table' });
+  await leave.scrollIntoViewIfNeeded();
+  const b = (await leave.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole('menu', { name: 'Table actions' }).getByRole('menuitem', { name: item }).click();
+}
