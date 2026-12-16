@@ -51,6 +51,7 @@ import { TextSheet, TextZoneBody } from './TextZone';
 import { moverOf } from '../lib/mover';
 import { markerShown, useMarkers } from './markers';
 import { Dial } from './CardDial';
+import { NO_DRAG, scrollerAtTop, shouldClose } from './swipeClose';
 import { drawCountFor, getDrawCount, setDrawCount, useDrawCount } from '../lib/drawCount';
 import { useShared } from '../table/sharedPhone';
 import { phonePeople } from '../lib/guests';
@@ -3006,9 +3007,12 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
     notes: 'Shared notes',
     info: 'Table',
   };
+  const panel = useRef<HTMLDivElement>(null);
+  useSwipeClose(panel, onClose);
   return (
-    <div className="dk-drawer" role="region" aria-label={`${tab} panel`}>
-      <div className="row">
+    <div className="dk-drawer" role="region" aria-label={`${tab} panel`} ref={panel}>
+      <div className="dk-grab" aria-hidden data-testid="panel-grab" />
+      <div className="row dk-drawer-head">
         <h2 className="grow">{titles[tab]}</h2>
         <button className="ghost" aria-label="Close panel" onClick={onClose}>
           ✕
@@ -3074,6 +3078,93 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
       </div>
     </div>
   );
+}
+
+/**
+ * swipe-down-panels: a downward swipe closes the panel: from its header always, from its content only when that is
+ * scrolled to the top. The panel follows the finger; let go past a third of its height (or flicked) it closes,
+ * otherwise it springs back.
+ */
+function useSwipeClose(ref: React.RefObject<HTMLDivElement>, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduced = () =>
+      typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let g: {
+      x: number;
+      y: number;
+      t: number;
+      ok: boolean;
+      on: boolean;
+      dy: number;
+      v: number;
+      lt: number;
+      ly: number;
+    } | null = null;
+    const set = (dy: number, animate: boolean) => {
+      el.style.transition = animate && !reduced() ? 'transform 0.18s ease-out' : 'none';
+      el.style.transform = dy > 0 && !reduced() ? `translateY(${dy}px)` : '';
+    };
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return (g = null);
+      const target = e.target as Element;
+      if (target.closest(NO_DRAG)) return (g = null);
+      const head = !target.closest('.dk-drawer-body');
+      const t = e.touches[0];
+      g = {
+        x: t.clientX,
+        y: t.clientY,
+        t: e.timeStamp,
+        ok: head || scrollerAtTop(target, el),
+        on: false,
+        dy: 0,
+        v: 0,
+        lt: e.timeStamp,
+        ly: t.clientY,
+      };
+    };
+    const move = (e: TouchEvent) => {
+      if (!g || !g.ok) return;
+      const t = e.touches[0];
+      const dx = t.clientX - g.x;
+      const dy = t.clientY - g.y;
+      if (!g.on) {
+        if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+        // only a downward, mostly vertical drag; anything else is the content's (a scroll, a selection)
+        if (dy <= 0 || Math.abs(dx) > dy) return void (g.ok = false);
+        g.on = true;
+      }
+      e.preventDefault();
+      const dt = e.timeStamp - g.lt;
+      if (dt > 0) g.v = (t.clientY - g.ly) / dt;
+      g.lt = e.timeStamp;
+      g.ly = t.clientY;
+      g.dy = Math.max(0, dy);
+      set(g.dy, false);
+    };
+    const end = () => {
+      const d = g;
+      g = null;
+      if (!d?.on) return;
+      if (shouldClose(d.dy, el.getBoundingClientRect().height, d.v)) {
+        set(0, false);
+        close.current();
+      } else set(0, true);
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, [ref]);
 }
 
 type InfoAction = 'decks' | 'settings' | 'markers';

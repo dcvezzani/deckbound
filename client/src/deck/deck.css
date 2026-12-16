@@ -1907,3 +1907,15 @@ body.dk-dragging {
   align-items: center;
   flex-wrap: wrap;
 }
+/* swipe-down-panels: the grab handle says the panel can be swiped down; the header takes the drag */
+.dk-grab {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.3);
+  margin: -4px auto 6px;
+  flex: none;
+}
+.dk-drawer-head {
+  touch-action: none;
+}
