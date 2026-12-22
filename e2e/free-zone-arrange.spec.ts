@@ -89,20 +89,36 @@ test('a card carried past a free zone’s edge lands inside, on the outline show
 }) => {
   const { ctx, page } = await table(browser, 'off');
   const box = await freeBox(page);
-  let outline: { x: number; y: number; width: number; height: number } | null = null;
+  // positions are compared within the zone's box, measured each time (the board may scroll a little meanwhile)
+  type Box = { x: number; y: number; width: number; height: number };
+  let outline: Box | null = null;
+  let during: Box | null = null;
   await carry(page, box.x + box.width - 4, box.y + box.height * 0.6, async () => {
     const o = page.getByTestId('drop-outline');
     await expect(o).toHaveCount(1);
+    // the last finger move may still be rendering: read once the outline stops moving
+    let last = '';
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await o.boundingBox());
+        const still = now === last;
+        last = now;
+        return still;
+      })
+      .toBe(true);
     outline = await o.boundingBox();
+    during = await freeBox(page);
   });
   const o = outline!;
-  expect(o.x + o.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
-  expect(o.y + o.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+  const b1 = during!;
+  expect(o.x + o.width).toBeLessThanOrEqual(b1.x + b1.width + 0.5);
+  expect(o.y + o.height).toBeLessThanOrEqual(b1.y + b1.height + 0.5);
   await expect(pyramidCards(page)).toHaveCount(1);
   await expect(page.getByTestId('drop-outline')).toHaveCount(0);
   const landed = (await pyramidCards(page).last().locator('.card').boundingBox())!;
-  expect(Math.abs(landed.x - o.x)).toBeLessThan(2);
-  expect(Math.abs(landed.y - o.y)).toBeLessThan(2);
+  const b2 = await freeBox(page);
+  expect(Math.abs(landed.x - b2.x - (o.x - b1.x))).toBeLessThan(2);
+  expect(Math.abs(landed.y - b2.y - (o.y - b1.y))).toBeLessThan(2);
   await ctx.close();
 });
 
