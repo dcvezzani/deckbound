@@ -131,3 +131,25 @@ describe('free layout', () => {
     ]);
   });
 });
+
+describe('free-zone-height: a locked box stops cards at its bottom edge', () => {
+  const card = { w: 50, h: 70 };
+  it('inside, shift and block clamp to the bottom only when locked', () => {
+    const box = { w: 300, h: 200 };
+    expect(inside({ x: 10, y: 500 }, box, card).y).toBe(500);
+    expect(inside({ x: 10, y: 500 }, { ...box, lock: true }, card).y).toBe(130);
+    expect(
+      shift(
+        [
+          { x: 0, y: 100 },
+          { x: 60, y: 120 },
+        ],
+        0,
+        300,
+        { ...box, lock: true },
+        card,
+      ).map((p) => p.y),
+    ).toEqual([110, 130]);
+    expect(block({ x: 0, y: 190 }, [{ x: 0, y: 0 }], { ...box, lock: true }, card)[0].y).toBe(130);
+  });
+});

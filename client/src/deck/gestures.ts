@@ -876,7 +876,7 @@ function freeMove(key: string | null, x: number, y: number) {
     return;
   }
   const r = boxEl.getBoundingClientRect();
-  const box = { w: r.width, h: r.height };
+  const box = { w: r.width, h: r.height, lock: boxEl.dataset.lock === '1' };
   const card = freeCardSize(zEl);
   const opts = snapFor(z, getSnapPrefs());
   const others = z.cards

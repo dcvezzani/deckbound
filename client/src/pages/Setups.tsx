@@ -556,6 +556,8 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                     if (zz.layout !== 'free') {
                       delete zz.snap;
                       delete zz.spots;
+                      delete zz.h;
+                      delete zz.lockH;
                     }
                     // text-zones: a text zone is dealt no cards; only it has text
                     if (zz.layout === 'text') {
@@ -642,6 +644,18 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   <option value="cards">Snap to cards</option>
                   <option value="grid">Snap to cards and grid</option>
                 </select>
+              )}
+              {/* free-zone-height: locking with no set height uses one that fits the saved spots */}
+              {z.layout === 'free' && (
+                <label className="row small-text" style={{ gap: 4, margin: 0 }}>
+                  <input type="checkbox" aria-label={`Zone ${i + 1} lock height`} checked={!!z.lockH} disabled={disabled} onChange={(e) => update((c) => {
+                    const zz = c.zones[i];
+                    if (e.target.checked) {
+                      zz.lockH = true;
+                      if (!zz.h) zz.h = Math.round(Math.max(1, ...(zz.spots ?? []).map((p) => p.y + 1.4)) * 100) / 100;
+                    } else delete zz.lockH;
+                  })} /> Lock height
+                </label>
               )}
               {/* deal-source-visible: a zone that deals says which deck it deals from */}
               {content.slots.length > 0 && z.layout !== 'text' && (z.down !== 0 || z.up !== 0) && (

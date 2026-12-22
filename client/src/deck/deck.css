@@ -2126,3 +2126,35 @@ body.dk-dragging {
     transition: none;
   }
 }
+
+/* free-zone-height: the resize grip on an unlocked free zone's bottom edge (while editing) */
+.dk .dk-fresize {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  translate: -50% 0;
+  width: 64px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: ns-resize;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dk-fresize span {
+  display: block;
+  width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gold);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.dk-fresize:focus-visible span {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

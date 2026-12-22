@@ -971,7 +971,7 @@ function ZoneBox({
   } else if (zone.layout === 'column') {
     body = <ColumnView view={view} zone={zone} />;
   } else if (zone.layout === 'free') {
-    body = <FreeBody view={view} zone={zone} />;
+    body = <FreeBody view={view} zone={zone} edit={!!edit} />;
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
   else if (zone.layout === 'text') body = <TextZoneBody view={view} zone={zone} />;
   else body = <CardRowView view={view} zone={zone} />;
@@ -1291,7 +1291,7 @@ function TurnOver({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
  * free-zone-group-tools: a free zone's cards at their spots (x across the width, y in 190px units). The zone is tall
  * enough for its lowest card and half a card more, and grows under the drop preview while cards are carried.
  */
-function FreeBody({ view, zone }: { view: TableView; zone: ZoneView }) {
+function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit: boolean }) {
   const preview = useDeck((s) => {
     const fd = s.freeDrop?.zone === zone.id ? s.freeDrop : null;
     return fd
@@ -1302,9 +1302,27 @@ function FreeBody({ view, zone }: { view: TableView; zone: ZoneView }) {
       : 0;
   });
   const lowest = Math.max(0, ...zone.cards.map((c) => c.y ?? 0.1)) * BASE_H;
-  const height = `max(${BASE_H}px, calc(${zone.cards.length ? lowest : 0}px + var(--card-w) * 2.1), ${preview}px)`;
+  // free-zone-height: a set height is a floor while unlocked; locked, the zone stays at it
+  const [live, setLive] = useState<number | null>(null);
+  // the dragged height stays until the table's new height arrives (or a moment passes)
+  useEffect(() => setLive(null), [zone.h]);
+  useEffect(() => {
+    if (live === null) return;
+    const t = window.setTimeout(() => setLive(null), 3000);
+    return () => window.clearTimeout(t);
+  }, [live]);
+  const setH = (zone.h ?? 0) * BASE_H;
+  const locked = !!zone.lockH && !!zone.h;
+  const height = locked
+    ? `${setH}px`
+    : `max(${BASE_H}px, calc(${zone.cards.length ? lowest : 0}px + var(--card-w) * 2.1), ${preview}px, ${live ?? setH}px)`;
   return (
-    <div className="dk-free" data-testid={`row-${zone.name}`} style={{ height }}>
+    <div
+      className="dk-free"
+      data-testid={`row-${zone.name}`}
+      style={{ height }}
+      {...(locked ? { 'data-lock': '1' } : {})}
+    >
       {zone.cards.map((c) => (
         <div
           className="dk-fslot"
@@ -1315,7 +1333,110 @@ function FreeBody({ view, zone }: { view: TableView; zone: ZoneView }) {
         </div>
       ))}
       <FreePreview zone={zone.id} />
+      {edit && !locked && <FreeResize zone={zone} live={live} setLive={setLive} />}
     </div>
+  );
+}
+
+/** free-zone-height: lock at the height the zone shows on this screen (so no card is cut off), or unlock. */
+function lockAction(zoneId: string, on: boolean): Action {
+  if (!on) return { type: 'zoneHeight', zone: zoneId, lockH: false };
+  const el = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(zoneId)}"] .dk-free`);
+  const px = el?.getBoundingClientRect().height ?? BASE_H;
+  return { type: 'zoneHeight', zone: zoneId, h: Math.min(50, Math.max(1, px / BASE_H)), lockH: true };
+}
+
+/** free-zone-height: the grip on an unlocked free zone's bottom edge; dragging sets its height (never less than fits its cards). */
+function FreeResize({
+  zone,
+  live,
+  setLive,
+}: {
+  zone: ZoneView;
+  live: number | null;
+  setLive: (n: number | null) => void;
+}) {
+  const drag = useRef<{ y0: number; h0: number; fit: number; at: number } | null>(null);
+  const lastTap = useRef(0);
+  const fitPx = (el: HTMLElement) => {
+    const zEl = el.closest<HTMLElement>('[data-z]');
+    const card = zEl ? freeCardSize(zEl) : { w: 52, h: 73 };
+    return zone.cards.length
+      ? zoneHeight(
+          zone.cards.map((c) => (c.y ?? 0.1) * BASE_H),
+          card,
+        )
+      : BASE_H;
+  };
+  const shown = (el: HTMLElement) => el.parentElement?.getBoundingClientRect().height ?? BASE_H;
+  const send = (px: number | null) =>
+    void act({
+      type: 'zoneHeight',
+      zone: zone.id,
+      h: px === null ? null : Math.min(50, Math.max(0.5, px / BASE_H)),
+    });
+  return (
+    <button
+      type="button"
+      className="dk-fresize"
+      role="slider"
+      aria-label={`Resize ${zone.name}`}
+      aria-orientation="vertical"
+      aria-valuemin={BASE_H}
+      aria-valuemax={50 * BASE_H}
+      aria-valuenow={Math.round(live ?? (zone.h ?? 0) * BASE_H)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        const el = e.currentTarget;
+        const next = Math.max(fitPx(el), shown(el) + (e.key === 'ArrowDown' ? 19 : -19));
+        send(next);
+      }}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        drag.current = { y0: e.clientY, h0: shown(el), fit: fitPx(el), at: e.timeStamp };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const px = Math.max(d.fit, BASE_H, d.h0 + e.clientY - d.y0);
+        setLive(px);
+        // near the board's edges, scroll it (as card drags do)
+        const board = document.querySelector('.dk-board');
+        const b = board?.getBoundingClientRect();
+        if (board && b) {
+          if (e.clientY > b.bottom - 40) board.scrollBy(0, 9);
+          else if (e.clientY < b.top + 40) board.scrollBy(0, -9);
+        }
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d) return;
+        const moved = Math.abs(e.clientY - d.y0) > 4;
+        if (!moved) {
+          // a double tap returns the zone to fitting its cards
+          if (e.timeStamp - lastTap.current < 400) {
+            lastTap.current = 0;
+            setLive(null);
+            send(null);
+          } else lastTap.current = e.timeStamp;
+          return;
+        }
+        const px = Math.max(d.fit, BASE_H, d.h0 + e.clientY - d.y0);
+        setLive(px);
+        send(px);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        setLive(null);
+      }}
+    >
+      <span aria-hidden="true" />
+    </button>
   );
 }
 
@@ -1642,9 +1763,10 @@ function AlignPanel({
   /** The zone's box and card size on this screen, and the cards' spots in pixels. */
   const measure = () => {
     const zEl = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(zone.id)}"]`);
-    const r = zEl?.querySelector<HTMLElement>('.dk-free')?.getBoundingClientRect();
-    if (!zEl || !r) return null;
-    const box = { w: r.width, h: r.height };
+    const fEl = zEl?.querySelector<HTMLElement>('.dk-free');
+    const r = fEl?.getBoundingClientRect();
+    if (!zEl || !fEl || !r) return null;
+    const box = { w: r.width, h: r.height, lock: fEl.dataset.lock === '1' };
     const spots = latest.current.map((c) => ({ x: c.x * box.w, y: c.y * BASE_H }));
     return { box, card: freeCardSize(zEl), spots };
   };
@@ -2961,6 +3083,7 @@ function ZoneEditSheet({
   const [perPlayer, setPerPlayer] = useState(wasPer);
   const [copies, setCopies] = useState('viewed');
   const [newAs, setNewAs] = useState<'players' | 'zones'>('players');
+  const [lockH, setLockH] = useState(!!z?.lockH);
   if (!z) return null;
   const switching = z.kind !== 'hand' && perPlayer !== wasPer;
   // the zone's id once switched: a copy of the group (the zone's id), or the group's id back
@@ -2993,6 +3116,7 @@ function ZoneEditSheet({
               snap: snapTo !== 'default' && layout === 'free' ? snapTo : null,
               face: face !== 'default' && layout !== 'counters' && layout !== 'text' ? face : null,
             })) &&
+            (layout !== 'free' || lockH === !!z.lockH || (await act(lockAction(afterId, lockH)))) &&
             (!hasShowAs ||
               switching ||
               showAs === wasAs ||
@@ -3033,6 +3157,12 @@ function ZoneEditSheet({
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
         {layout === 'free' && <SnapChoiceSelect id="dk-es" value={snapTo} onChange={setSnapTo} />}
+        {layout === 'free' && (
+          <label className="row small-text" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={lockH} onChange={(e) => setLockH(e.target.checked)} /> Lock height
+            (cards stop at its bottom edge)
+          </label>
+        )}
         {layout !== 'counters' && layout !== 'text' && (
           <FaceChoice id="dk-ef" value={face} onChange={setFace} />
         )}

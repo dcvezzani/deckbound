@@ -11,6 +11,8 @@ export const BASE_H = 190;
 export interface Size {
   w: number;
   h: number;
+  /** free-zone-height: the zone's height is locked, so cards also stop at its bottom edge. */
+  lock?: boolean;
 }
 export interface Pt {
   x: number;
@@ -30,7 +32,8 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 /** Keeps a card inside the box's width and below its top (the zone grows downwards to fit). */
 export function inside(p: Pt, box: Size, card: Size): Pt {
-  return { x: clamp(p.x, 0, Math.max(0, box.w - card.w)), y: Math.max(0, p.y) };
+  const y = box.lock ? clamp(p.y, 0, Math.max(0, box.h - card.h)) : Math.max(0, p.y);
+  return { x: clamp(p.x, 0, Math.max(0, box.w - card.w)), y };
 }
 
 /** free-zone-group-tools: a free zone's height for cards at these tops: room for the lowest and half a card more. */
@@ -46,7 +49,8 @@ export function shift(spots: Pt[], dx: number, dy: number, box: Size, card: Size
   const lo = -Math.min(...xs);
   const hi = Math.max(lo, box.w - card.w - Math.max(...xs));
   const ddx = clamp(dx, lo, hi);
-  const ddy = Math.max(dy, -Math.min(...ys));
+  const up = -Math.min(...ys);
+  const ddy = box.lock ? clamp(dy, up, Math.max(up, box.h - card.h - Math.max(...ys))) : Math.max(dy, up);
   return spots.map((p) => ({ x: p.x + ddx, y: p.y + ddy }));
 }
 

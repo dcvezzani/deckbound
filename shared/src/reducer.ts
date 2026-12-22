@@ -251,7 +251,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; h?: number; lockH?: boolean; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -274,6 +274,8 @@ function addZone(
   if (o.overlap) z.overlap = true;
   if (o.drop) z.drop = o.drop;
   if (o.snap && o.layout === 'free') z.snap = o.snap;
+  if (o.layout === 'free' && o.h) z.h = o.h;
+  if (o.layout === 'free' && o.lockH && o.h) z.lockH = true;
   if (o.face && o.layout !== 'counters') z.face = o.face;
   s.zones[id] = z;
   let at = s.zoneOrder.length;
@@ -621,7 +623,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneHeight', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -632,6 +634,7 @@ function editAreas(s: TableState, action: AnyAction): string[] {
       if (action.area) return [action.area];
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
     case 'zoneUpdate':
+    case 'zoneHeight':
     case 'zoneSetPerPlayer':
     case 'zoneRemove':
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
@@ -1329,11 +1332,30 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       else if (action.drop) z.drop = action.drop;
       if (action.snap === null) delete z.snap;
       else if (action.snap) z.snap = action.snap;
-      if (z.layout !== 'free') delete z.snap;
+      if (z.layout !== 'free') {
+        delete z.snap;
+        delete z.h;
+        delete z.lockH;
+      }
       if (action.face !== undefined && z.kind === 'hand') fail('HAND_ZONE', 'Hands have no Face on arrival');
       if (action.face === null) delete z.face;
       else if (action.face) z.face = action.face;
       }
+      break;
+    }
+    case 'zoneHeight': {
+      // free-zone-height: every copy of a per-player zone shares the height and lock
+      const target = getZone(s, action.zone);
+      if (target.layout !== 'free') fail('NOT_FREE', 'Only free zones have a height');
+      for (const z of copiesOf(s, target)) {
+        if (action.h === null) delete z.h;
+        else if (action.h !== undefined) z.h = Math.round(action.h * 100) / 100;
+        if (action.lockH === true) z.lockH = true;
+        else if (action.lockH === false) delete z.lockH;
+      }
+      const name = target.name;
+      if (action.lockH !== undefined) log(s, now, actor, `${who} ${action.lockH ? 'locked' : 'unlocked'} the height of ${name}`, 'system');
+      else log(s, now, actor, `${who} resized ${name}`, 'system');
       break;
     }
     case 'zoneMove': {
@@ -1832,7 +1854,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
-        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.snap ? { snap: pz.snap } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.snap ? { snap: pz.snap } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.h ? { h: pz.h } : {}), ...(pz.lockH ? { lockH: true } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
         if (pz.text && pz.layout === 'text') for (const c of copiesOf(s, z)) c.text = pz.text;
         zoneOf[pz.key] = z.group ?? z.id;
       }

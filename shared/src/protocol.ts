@@ -68,6 +68,10 @@ export interface ZoneView {
   snap: 'default' | 'off' | 'cards' | 'grid';
   /** zone-arrival-face: Face on arrival. */
   face: 'default' | 'up' | 'down';
+  /** free-zone-height: the set height (190px units), or null to fit its cards. */
+  h?: number | null;
+  /** free-zone-height: locked at `h`. */
+  lockH?: boolean;
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   /** text-zones: what a text zone says (public). */

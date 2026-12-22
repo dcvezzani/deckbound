@@ -87,6 +87,10 @@ export interface Zone {
   face?: 'up' | 'down';
   /** text-zones: what a text zone says (plain text, line breaks kept). */
   text?: string;
+  /** free-zone-height: a free zone's set height, in units of its 190px base (missing = fit its cards). */
+  h?: number;
+  /** free-zone-height: the zone stays at `h` and cards stop at its bottom edge. */
+  lockH?: boolean;
 }
 
 export interface Seat {
@@ -377,6 +381,13 @@ export const ActionSchema = z.discriminatedUnion('type', [
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
+  /** free-zone-height: set (null clears) a free zone's height, and lock or unlock it. */
+  z.object({
+    type: z.literal('zoneHeight'),
+    zone: id,
+    h: z.number().min(0.5).max(FREE_Y_MAX).nullable().optional(),
+    lockH: z.boolean().optional(),
+  }),
   /** switch-per-player: make a zone one per player (cards to the actor's copy) or shared (every copy's cards gathered). */
   z.object({
     type: z.literal('zoneSetPerPlayer'),
@@ -487,6 +498,7 @@ export type AnyAction = Action | SystemAction;
 /** Card actions that the take-from-hand / turn gates and undo apply to. */
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'applySetup',
+  'zoneHeight',
   'move',
   'flip',
   'flipZone',

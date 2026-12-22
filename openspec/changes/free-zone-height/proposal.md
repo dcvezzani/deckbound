@@ -20,8 +20,8 @@ A free zone's height grows and shrinks with its lowest card, so laying out or cl
 
 ## Impact
 
-- `shared/src/table.ts`: `Zone.h`, `Zone.lockH`; `zoneUpdate` takes `h` and `lockH`.
-- `shared/src/reducer.ts`: `zoneUpdate` handling, logs, undo; `addZone`/`applySetup` pass them.
+- `shared/src/table.ts`: `Zone.h`, `Zone.lockH`; a `zoneHeight` action (undoable).
+- `shared/src/reducer.ts`: `zoneHeight` handling and logs; `zoneUpdate` drops them off Free; `addZone`/`applySetup` pass them.
 - `shared/src/setups.ts`: `SetupZone.h`, `lockH`; recorded and applied.
 - `client/src/deck/DeckTable.tsx`: `FreeBody` height and handle; Lock height switch in the zone sheet.
 - `client/src/deck/freeLayout.ts`, `client/src/deck/gestures.ts`: the bottom edge when locked.
