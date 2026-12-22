@@ -1,6 +1,7 @@
 import { cardLabel } from './cards.js';
 import {
   MAX_SEATS,
+  FREE_Y_MAX,
   rotNorm,
   UNDO_WINDOW_MS,
   UNDOABLE,
@@ -1890,6 +1891,24 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         }
       }
       for (const [slot, pool] of Object.entries(pools)) s.zones[deckOf[slot].homeZoneId].cards.push(...pool);
+      // setup-free-zone-spots: free-zone cards take the recorded spots in order; the rest fan out from the last spot
+      for (const pz of plan.zones) {
+        if (pz.layout !== 'free') continue;
+        const g = zoneOf[pz.key];
+        const first = s.zones[g] ?? Object.values(s.zones).find((x) => x.group === g);
+        if (!first) continue;
+        const spots = pz.spots ?? [];
+        for (const zc of copiesOf(s, first)) {
+          zc.cards.forEach((id, i) => {
+            if (i < spots.length) zc.pos[id] = { x: spots[i].x, y: spots[i].y };
+            else {
+              const base = spots[spots.length - 1] ?? { x: 0.1, y: 0.1 };
+              const k = spots.length ? i - spots.length + 1 : i;
+              zc.pos[id] = { x: Math.min(1, base.x + k * 0.03), y: Math.min(FREE_Y_MAX, base.y + k * 0.01) };
+            }
+          });
+        }
+      }
       if (plan.areas?.length) {
         // areas: the setup's areas in order, each listing its zones (a zone may be in several)
         // setup-areas: a per-seat zone shows the viewed copy, every copy or one seat's (by deal position), by player or as zones

@@ -154,3 +154,38 @@ test('drag-ghost-free-zone-fade: the carried card is see-through over a free zon
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await ctx.close();
 });
+
+test('setup-free-zone-spots: a free zone saved as a setup comes back with its cards on the same spots (phone)', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await table(browser, 'off');
+  await layThree(page);
+  const spots = () =>
+    pyramidCards(page).evaluateAll((els) =>
+      els.map((e) => `${(e as HTMLElement).style.left} ${(e as HTMLElement).style.top}`),
+    );
+  const before = await spots();
+  expect(new Set(before).size).toBe(3);
+  await page.getByRole('button', { name: 'Table settings' }).click();
+  await page.getByRole('button', { name: 'Save table as setup…' }).click();
+  await page.locator('#setup-name').fill(`Spots ${Date.now() % 100000}`);
+  await page.getByRole('button', { name: 'Record and review' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Use at my table' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await settle(page);
+  await expect(pyramidCards(page)).toHaveCount(3);
+  // spots are rounded to 4 decimals when saved: compare to within half a pixel
+  const after = await spots();
+  const nums = (v: string) => v.split(' ').map((n) => parseFloat(n));
+  after.forEach((a, i) => {
+    const [ax, ay] = nums(a);
+    const [bx, by] = nums(before[i]);
+    expect(Math.abs(ax - bx)).toBeLessThan(0.1);
+    expect(Math.abs(ay - by)).toBeLessThan(0.5);
+  });
+  await ctx.close();
+});

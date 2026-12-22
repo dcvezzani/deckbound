@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { TableState, Zone, ZoneLayout, ZoneWidth } from './table.js';
-import { ZONE_TEXT_MAX } from './table.js';
+import { ZONE_TEXT_MAX, FREE_Y_MAX } from './table.js';
 import { boardSlots } from './visibility.js';
 
 /**
@@ -51,6 +51,8 @@ export const SetupZoneSchema = z.object({
   private: z.boolean().optional(),
   /** Slot this zone's cards come from (defaults to the first slot). */
   slot: key.optional(),
+  /** setup-free-zone-spots: a free zone's card spots in stacking order (bottom to top). */
+  spots: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })).max(520).optional(),
   down: SetupCountSchema.default(0),
   up: SetupCountSchema.default(0),
 });
@@ -124,6 +126,8 @@ export interface PlanZone {
   perPlayer?: boolean;
   /** setup-private-cards: each player's private cards go here. */
   private?: boolean;
+  /** setup-free-zone-spots: a free zone's card spots in stacking order. */
+  spots?: { x: number; y: number }[];
 }
 export type PlanTarget = { zone: string } | { zone: string; seat: number } | { hand: number };
 export interface PlanDeal {
@@ -243,7 +247,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}), ...(z.layout === 'free' && z.spots?.length ? { spots: z.spots } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true, ...(z.private ? { private: true } : {}) });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -406,6 +410,9 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
     const down = dealt.filter((c) => !state.cards[c].faceUp).length;
     const up = dealt.length - down;
     const slot = majoritySlot(z.kind === 'player' ? copiesFor(z).flatMap((c) => c.cards) : z.cards);
+    // setup-free-zone-spots: where each card sits, bottom to top
+    const r4 = (n: number) => Math.round(n * 10000) / 10000;
+    const spots = z.layout === 'free' ? own(sample.cards).slice(0, 520).map((c) => { const p = sample.pos?.[c] ?? { x: 0.1, y: 0.1 }; return { x: r4(Math.min(1, Math.max(0, p.x))), y: r4(Math.min(FREE_Y_MAX, Math.max(0, p.y))) }; }) : [];
     return {
       key,
       name: z.name.slice(0, 40),
@@ -422,6 +429,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.kind === 'player' ? { perSeat: true } : {}),
       ...(isPrivate ? { private: true } : {}),
       ...(slot && slot !== firstSlot ? { slot } : {}),
+      ...(spots.length ? { spots } : {}),
       down,
       up,
     };

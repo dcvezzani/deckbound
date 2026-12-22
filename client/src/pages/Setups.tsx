@@ -553,7 +553,10 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                     // settings the new layout does not offer go
                     if (zz.layout !== 'column') delete zz.overlap;
                     if (zz.layout !== 'column' && zz.layout !== 'spread') delete zz.drop;
-                    if (zz.layout !== 'free') delete zz.snap;
+                    if (zz.layout !== 'free') {
+                      delete zz.snap;
+                      delete zz.spots;
+                    }
                     // text-zones: a text zone is dealt no cards; only it has text
                     if (zz.layout === 'text') {
                       zz.down = 0;
