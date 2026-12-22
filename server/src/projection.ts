@@ -142,6 +142,7 @@ export class Viewer {
       compact: !!z.compact,
       overlap: !!z.overlap,
       drop: z.drop ?? 'default',
+      snap: z.snap ?? 'default',
       face: z.face ?? 'default',
       ...(z.group ? { group: z.group } : {}),
       ...(z.layout === 'text' ? { text: z.text ?? '' } : {}),

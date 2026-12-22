@@ -43,6 +43,7 @@ export const SetupZoneSchema = z.object({
   compact: z.boolean().optional(),
   overlap: z.boolean().optional(),
   drop: z.enum(['inplace', 'lens']).optional(),
+  snap: z.enum(['off', 'cards', 'grid']).optional(),
   face: z.enum(['up', 'down']).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   perSeat: z.boolean().optional(),
@@ -114,6 +115,7 @@ export interface PlanZone {
   compact?: boolean;
   overlap?: boolean;
   drop?: 'inplace' | 'lens';
+  snap?: 'off' | 'cards' | 'grid';
   face?: 'up' | 'down';
   color?: string;
   /** text-zones: a text zone's starting text. */
@@ -241,7 +243,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true, ...(z.private ? { private: true } : {}) });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -413,6 +415,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.compact ? { compact: true } : {}),
       ...(z.overlap ? { overlap: true } : {}),
       ...(z.drop ? { drop: z.drop } : {}),
+      ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}),
       ...(z.face ? { face: z.face } : {}),
       ...(z.layout === 'text' && sample.text ? { text: sample.text } : {}),
       color: z.color,

@@ -87,6 +87,15 @@ interface DeckUI {
     index: number;
     bar: { x: number; y: number; len: number; vertical: boolean };
   } | null;
+  /** free-zone-arrange: where carried cards will land in the free zone under the finger (pixels of its box). */
+  freeDrop: {
+    zone: string;
+    box: { w: number; h: number };
+    card: { w: number; h: number };
+    spots: { x: number; y: number }[];
+    guides: ({ x: number } | { y: number })[];
+    grid: boolean;
+  } | null;
   /** A pile fanned out in place as a row (open after a scrub along it, or Select all) until a press elsewhere. */
   openPile: string | null;
   /** Where the fan opens (the finger that opened it, or the pile's middle). */
@@ -128,6 +137,7 @@ export const useDeck = create<DeckUI>((set, get) => ({
   lens: null,
   lensAt: null,
   place: null,
+  freeDrop: null,
   openPile: null,
   openPileAt: null,
   map: null,
@@ -160,6 +170,7 @@ export function resetDeckUI() {
     drag: null,
     lens: null,
     place: null,
+    freeDrop: null,
     openPile: null,
     map: null,
     loupe: null,

@@ -79,6 +79,8 @@ export interface Zone {
   overlap?: boolean;
   /** in-place-drop: how carried cards are placed (missing = each player's own default). */
   drop?: 'inplace' | 'lens';
+  /** free-zone-arrange: snapping in a free zone ('grid' = cards and grid; missing = each player's own switches). */
+  snap?: 'off' | 'cards' | 'grid';
   /** zone-arrival-face: every card placed here turns this way (missing = Default). */
   face?: 'up' | 'down';
   /** text-zones: what a text zone says (plain text, line breaks kept). */
@@ -269,6 +271,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     // multi-zone-selection: a face per card (wins over `face`), e.g. hand cards played face up among others that keep theirs
     faces: z.record(z.string(), z.enum(['up', 'down'])).optional(),
     pos: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+    /** free-zone-arrange: each card's spot in a free zone (wins over `pos`). */
+    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).optional(),
   }),
   z.object({ type: z.literal('flip'), cards: cardList }),
   z.object({ type: z.literal('flipZone'), zone: id, face: z.enum(['up', 'down']).optional() }),
@@ -277,6 +281,13 @@ export const ActionSchema = z.discriminatedUnion('type', [
   // reverse-order: reverse the selected cards among the places they occupy in their zone, or every card in a zone
   z.object({ type: z.literal('reverseCards'), cards: cardList }),
   z.object({ type: z.literal('reverseZone'), zone: id }),
+  /** free-zone-arrange: new spots for selected cards in one free zone (Align tools). */
+  z.object({
+    type: z.literal('arrangeCards'),
+    cards: cardList,
+    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })),
+    verb: z.enum(['aligned', 'spaced']).optional(),
+  }),
   z.object({ type: z.literal('rotateZone'), zone: id, by: z.number().int().min(-7).max(7).optional(), to: z.number().int().min(0).max(7).optional() }),
   z.object({ type: z.literal('shuffle'), zone: id }),
   z.object({
@@ -327,6 +338,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     compact: z.boolean().optional(),
     overlap: z.boolean().optional(),
     drop: z.enum(['inplace', 'lens']).optional(),
+    snap: z.enum(['off', 'cards', 'grid']).optional(),
     face: z.enum(['up', 'down']).optional(),
     /** One copy of the zone for every seat (per-player zone). */
     perPlayer: z.boolean().optional(),
@@ -352,6 +364,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     overlap: z.boolean().optional(),
     /** null returns to each player's own default. */
     drop: z.enum(['inplace', 'lens']).nullable().optional(),
+    /** null returns to each player's own switches. */
+    snap: z.enum(['off', 'cards', 'grid']).nullable().optional(),
     /** null returns to Default. */
     face: z.enum(['up', 'down']).nullable().optional(),
     x: z.number().min(0).max(1).optional(),
@@ -474,6 +488,7 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'rotateZone',
   'reverseCards',
   'reverseZone',
+  'arrangeCards',
   'shuffle',
   'cut',
   'draw',

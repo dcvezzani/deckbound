@@ -22,6 +22,7 @@ import { CardRow } from './CardRow';
 import { readHandChoice, useHand, type HandChoice } from '../deck/handView';
 import { CountField } from '../components/CountField';
 import { getDropMode, setDropMode, type DropMode } from '../lib/dropPrefs';
+import { getSnapPrefs, setSnapPref } from '../lib/snapPrefs';
 import { getLoupeMode, setLoupeMode, type LoupeMode } from '../lib/loupePrefs';
 
 const send = (a: any, predict?: any) => useTable.getState().send(a, predict);
@@ -884,6 +885,7 @@ function LoupeSetting() {
         </label>
       </div>
       <DropModeSetting />
+      <SnapSetting />
     </fieldset>
   );
 }
@@ -911,6 +913,28 @@ function DropModeSetting() {
           <strong>In place</strong>
           <span className="small-text muted"> Hold over a zone, then slide along its cards to pick the spot.</span>
         </span>
+      </label>
+    </div>
+  );
+}
+
+/** free-zone-arrange: this device's snapping in free zones whose Snap is Default. */
+function SnapSetting() {
+  const [prefs, setPrefs] = useState(getSnapPrefs);
+  const toggle = (k: 'cards' | 'grid') => {
+    setSnapPref(k, !prefs[k]);
+    setPrefs(getSnapPrefs());
+  };
+  return (
+    <div role="group" aria-label="Snapping in free zones" style={{ marginTop: 8 }}>
+      <span className="small-text">Placing cards in free zones</span>
+      <label className="row" style={{ gap: 8, margin: '4px 0' }}>
+        <input type="checkbox" checked={prefs.cards} onChange={() => toggle('cards')} />
+        <span>Snap to cards</span>
+      </label>
+      <label className="row" style={{ gap: 8, margin: '4px 0' }}>
+        <input type="checkbox" checked={prefs.grid} onChange={() => toggle('grid')} />
+        <span>Snap to grid</span>
       </label>
     </div>
   );

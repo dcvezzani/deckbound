@@ -553,6 +553,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                     // settings the new layout does not offer go
                     if (zz.layout !== 'column') delete zz.overlap;
                     if (zz.layout !== 'column' && zz.layout !== 'spread') delete zz.drop;
+                    if (zz.layout !== 'free') delete zz.snap;
                     // text-zones: a text zone is dealt no cards; only it has text
                     if (zz.layout === 'text') {
                       zz.down = 0;
@@ -629,6 +630,14 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                   <option value="">Drop: default</option>
                   <option value="inplace">Drop in place</option>
                   <option value="lens">Drop with lens</option>
+                </select>
+              )}
+              {z.layout === 'free' && (
+                <select aria-label={`Zone ${i + 1} snap`} value={z.snap ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].snap = e.target.value as 'off' | 'cards' | 'grid') : delete c.zones[i].snap))}>
+                  <option value="">Snap: default</option>
+                  <option value="off">Snap: off</option>
+                  <option value="cards">Snap to cards</option>
+                  <option value="grid">Snap to cards and grid</option>
                 </select>
               )}
               {/* deal-source-visible: a zone that deals says which deck it deals from */}

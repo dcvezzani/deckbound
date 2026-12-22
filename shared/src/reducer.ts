@@ -250,7 +250,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -272,6 +272,7 @@ function addZone(
   if (o.compact) z.compact = true;
   if (o.overlap) z.overlap = true;
   if (o.drop) z.drop = o.drop;
+  if (o.snap && o.layout === 'free') z.snap = o.snap;
   if (o.face && o.layout !== 'counters') z.face = o.face;
   s.zones[id] = z;
   let at = s.zoneOrder.length;
@@ -703,6 +704,7 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     case 'flip':
     case 'rotate':
     case 'reverseCards':
+    case 'arrangeCards':
       confined = action.cards.every((c) => own(loc.get(c)));
       break;
     case 'flipZone':
@@ -739,7 +741,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
   const doMove = (
     ids: string[],
     to: Zone,
-    opts: { index?: number; face?: 'up' | 'down'; faces?: Record<string, 'up' | 'down'>; pos?: { x: number; y: number } },
+    opts: { index?: number; face?: 'up' | 'down'; faces?: Record<string, 'up' | 'down'>; pos?: { x: number; y: number }; positions?: Record<string, { x: number; y: number }> },
   ) => {
     noCards(to);
     const from = detach(s, ids, loc);
@@ -760,7 +762,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     if (to.layout === 'free') {
       const base = opts.pos ?? { x: 0.1, y: 0.1 };
       ids.forEach((id, i) => {
-        to.pos[id] = { x: Math.min(1, base.x + i * 0.03), y: Math.min(1, base.y + i * 0.01) };
+        // free-zone-arrange: the client's spot for each card wins over the cascade from `pos`
+        const at = opts.positions?.[id];
+        to.pos[id] = at ? { x: at.x, y: at.y } : { x: Math.min(1, base.x + i * 0.03), y: Math.min(1, base.y + i * 0.01) };
       });
     }
     anims.push({ kind: 'move', actor, items: ids.map((card) => ({ card, from: from.get(card)!, to: to.id })) });
@@ -919,6 +923,22 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       if (!moved) break; // fewer than two cards in a zone: nothing to reverse
       log(s, now, actor, `${who} reversed ${publicDesc(s, ids, loc)}`, 'action', undefined, true);
+      break;
+    }
+    case 'arrangeCards': {
+      // free-zone-arrange: the Align tools; the client works out the spots (only it knows the card size)
+      const ids = resolveCards(s, action.cards);
+      const zid = loc.get(ids[0])!;
+      const z = s.zones[zid];
+      if (!ids.every((id) => loc.get(id) === zid) || z.layout !== 'free') fail('NOT_FREE_ZONE', 'Align cards in one free zone');
+      if (isOthersOwned(s, z, actor) && !s.settings.openHands) othersZoneError(s, z, true);
+      ids.forEach((id) => {
+        const at = action.positions[id];
+        if (!at) return;
+        z.pos[id] = { x: at.x, y: at.y };
+        touched.add(id);
+      });
+      log(s, now, actor, `${who} ${action.verb ?? 'aligned'} ${ids.length} card${ids.length === 1 ? '' : 's'} in ${zoneLabel(s, z)}`, 'action', undefined, true);
       break;
     }
     case 'reverseZone': {
@@ -1263,6 +1283,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       if (action.drop === null) delete z.drop;
       else if (action.drop) z.drop = action.drop;
+      if (action.snap === null) delete z.snap;
+      else if (action.snap) z.snap = action.snap;
+      if (z.layout !== 'free') delete z.snap;
       if (action.face !== undefined && z.kind === 'hand') fail('HAND_ZONE', 'Hands have no Face on arrival');
       if (action.face === null) delete z.face;
       else if (action.face) z.face = action.face;
@@ -1765,7 +1788,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
-        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.snap ? { snap: pz.snap } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
         if (pz.text && pz.layout === 'text') for (const c of copiesOf(s, z)) c.text = pz.text;
         zoneOf[pz.key] = z.group ?? z.id;
       }

@@ -27,6 +27,8 @@ import {
   type Span,
 } from './handling';
 import { dropMode, getDropMode } from '../lib/dropPrefs';
+import { getSnapPrefs, snapFor } from '../lib/snapPrefs';
+import { cascade, leadSpot, snap } from './freeLayout';
 
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
@@ -791,6 +793,7 @@ export function dragMove(x: number, y: number) {
       holdTimer = window.setTimeout(() => openTarget(key), HOLD_MS);
   }
   useDeck.setState({ drag: { ...d, x, y, hover: key } });
+  freeMove(key, x, y);
   if (key?.startsWith('lens:')) lensMove(x);
   const pl = useDeck.getState().place;
   if (pl && key === `zone:${pl.zone}`) placeMove(x, y);
@@ -839,6 +842,48 @@ function placeMove(x: number, y: number) {
     ...(h && h !== st.loupe
       ? { loupe: h, loupeBox: loupePlacement(zEl.getBoundingClientRect(), window.innerHeight) }
       : {}),
+  });
+}
+
+/** free-zone-arrange: the zone's card size, from a card shown in it, or its card width (cards are 2.5 by 3.5). */
+function freeCardSize(zEl: HTMLElement): { w: number; h: number } {
+  const shown = zEl.querySelector<HTMLElement>('.dk-fslot .card');
+  if (shown?.offsetWidth) return { w: shown.offsetWidth, h: shown.offsetHeight };
+  const w = parseFloat(getComputedStyle(zEl).getPropertyValue('--card-w')) || 52;
+  return { w, h: w * 1.4 };
+}
+
+/** free-zone-arrange: over a free zone, works out (and shows) where each carried card lands; elsewhere clears it. */
+function freeMove(key: string | null, x: number, y: number) {
+  const st = useDeck.getState();
+  const d = st.drag;
+  const v = view();
+  const [k, id] = key ? splitKey(key) : ['', ''];
+  const z = d && v && k === 'zone' ? zoneById(v, id) : undefined;
+  const zEl =
+    z?.layout === 'free' ? document.querySelector<HTMLElement>(`[data-z="${CSS.escape(id)}"]`) : null;
+  const boxEl = zEl?.querySelector<HTMLElement>('.dk-free');
+  if (!d || !z || !zEl || !boxEl) {
+    if (st.freeDrop) useDeck.setState({ freeDrop: null });
+    return;
+  }
+  const r = boxEl.getBoundingClientRect();
+  const box = { w: r.width, h: r.height };
+  const card = freeCardSize(zEl);
+  const opts = snapFor(z, getSnapPrefs());
+  const others = z.cards
+    .filter((c) => !d.hs.includes(c.h))
+    .map((c) => ({ x: (c.x ?? 0.1) * box.w, y: (c.y ?? 0.1) * box.h }));
+  const lead = snap(leadSpot({ x: x - r.left, y: y - r.top }, card), others, box, card, opts);
+  useDeck.setState({
+    freeDrop: {
+      zone: id,
+      box,
+      card,
+      spots: cascade(lead.spot, d.hs.length, box, card),
+      guides: lead.guides,
+      grid: opts.grid,
+    },
   });
 }
 
@@ -989,6 +1034,8 @@ async function endDrag(drop: boolean) {
   const d = st.drag;
   const pl = st.place;
   if (pl) endPlace();
+  const fd = st.freeDrop;
+  if (fd) useDeck.setState({ freeDrop: null });
   clearTimeout(holdTimer);
   scrolling = 0;
   cancelAnimationFrame(raf);
@@ -1013,15 +1060,13 @@ async function endDrag(drop: boolean) {
     const z = zoneById(v, id);
     if (!z || z.layout === 'counters' || z.layout === 'text') return;
     if (z.layout === 'free') {
-      const box = document
-        .querySelector<HTMLElement>(`[data-z="${CSS.escape(id)}"] .dk-free`)
-        ?.getBoundingClientRect();
-      if (!box) return;
-      const pos = {
-        x: clamp01((d.x - box.left) / box.width - 0.08),
-        y: clamp01((d.y - box.top) / box.height - 0.2),
-      };
-      action = { type: 'move', cards: d.hs, to: id, pos, ...faceFor(z) };
+      // free-zone-arrange: each card lands on the outline shown for it
+      if (fd?.zone !== id) return;
+      const frac = (n: number, of: number) => Math.max(0, Math.min(1, of ? n / of : 0));
+      const positions = Object.fromEntries(
+        d.hs.map((h, i) => [h, { x: frac(fd.spots[i].x, fd.box.w), y: frac(fd.spots[i].y, fd.box.h) }]),
+      );
+      action = { type: 'move', cards: d.hs, to: id, positions, ...faceFor(z) };
     } else if (pl?.zone === id)
       action = { type: 'move', cards: d.hs, to: id, index: pl.index, ...faceFor(z) };
     else if (lands(z)) action = { type: 'move', cards: d.hs, to: id, ...faceFor(z) };
@@ -1035,5 +1080,3 @@ async function endDrag(drop: boolean) {
   markDropped(d.hs); // move-animations: it is already where it lands
   await useTable.getState().send(action); // the table store shows any error or notice
 }
-
-const clamp01 = (n: number) => Math.max(0, Math.min(0.92, n));

@@ -1919,3 +1919,74 @@ body.dk-dragging {
 .dk-drawer-head {
   touch-action: none;
 }
+
+/* free-zone-arrange: where carried cards will land in a free zone */
+.dk-freeprev {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.dk-freeprev .dk-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px dashed var(--gold);
+  border-radius: 6px;
+  background: rgba(255, 215, 100, 0.08);
+}
+.dk-freeprev .dk-guide {
+  position: absolute;
+  background: var(--gold);
+  opacity: 0.8;
+}
+.dk-freeprev .dk-guide.v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.dk-freeprev .dk-guide.h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.dk-freeprev .dk-gdot {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  margin: -1px 0 0 -1px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+}
+/* free-zone-arrange: the Align tools, over the selection bar */
+.dk-align {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  z-index: 40;
+  max-width: 420px;
+  margin-inline: auto;
+  padding-block: 8px 10px;
+  border-radius: 12px;
+  background: rgba(10, 24, 18, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dk-align-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dk-align-row {
+  display: flex;
+  gap: 6px;
+}
+.dk-align-row button {
+  flex: 1;
+}
+.dk-align label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

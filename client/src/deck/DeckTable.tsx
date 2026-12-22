@@ -76,6 +76,8 @@ import {
 } from './store';
 import { PullPrivateEntry } from '../components/PrivateCards';
 import { pagesFor } from './selPages';
+import { align, alignVerb, gridPoints, type AlignHow } from './freeLayout';
+import { getSnapPrefs, setSnapPref } from '../lib/snapPrefs';
 import './deck.css';
 
 const LAYOUT_NAMES: Record<ZoneLayout, string> = {
@@ -419,6 +421,12 @@ export function DeckTable({ view }: { view: TableView }) {
               : null
           }
           spectator={view.me.spectator}
+          // free-zone-arrange: two or more cards, all in one free zone
+          free={
+            selected.length > 1 && selZoneViews.length === 1 && selZoneViews[0].layout === 'free'
+              ? selected.map((c) => ({ h: c.h, x: c.x ?? 0.1, y: c.y ?? 0.1 }))
+              : null
+          }
         />
       ) : editing && area && st.zoneSel.length > 0 ? (
         <ZoneSelBar slots={area.slots} areaId={area.id} picked={st.zoneSel} />
@@ -959,6 +967,7 @@ function ZoneBox({
             <Card view={view} card={c} />
           </div>
         ))}
+        <FreePreview zone={zone.id} />
       </div>
     );
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
@@ -1276,6 +1285,37 @@ function TurnOver({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
   );
 }
 
+/** free-zone-arrange: dashed outlines where carried cards will land in a free zone, guide lines and grid dots. */
+function FreePreview({ zone }: { zone: string }) {
+  const fd = useDeck((s) => (s.freeDrop?.zone === zone ? s.freeDrop : null));
+  if (!fd) return null;
+  const { box, card } = fd;
+  return (
+    <div className="dk-freeprev" aria-hidden data-testid="free-preview">
+      {fd.grid &&
+        gridPoints(box, card).map((p, i) => (
+          <i key={`g${i}`} className="dk-gdot" style={{ left: p.x, top: p.y }} />
+        ))}
+      {fd.guides.map((g, i) => (
+        <i
+          key={`l${i}`}
+          className={`dk-guide ${'x' in g ? 'v' : 'h'}`}
+          data-testid="snap-guide"
+          style={'x' in g ? { left: g.x } : { top: g.y }}
+        />
+      ))}
+      {fd.spots.map((p, i) => (
+        <i
+          key={`s${i}`}
+          className="dk-outline"
+          data-testid="drop-outline"
+          style={{ left: p.x, top: p.y, width: card.w, height: card.h }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /** in-place-drop: the gold bar marking where carried cards will land in the zone itself (across a column, upright in a row). */
 function PlaceCaret() {
   const bar = useDeck((s) => s.place?.bar);
@@ -1366,6 +1406,7 @@ function SelBar({
   inOthers,
   mine,
   spectator,
+  free,
 }: {
   count: number;
   zones: number;
@@ -1373,8 +1414,10 @@ function SelBar({
   inOthers: boolean;
   mine: { anyHidden: boolean; anyShown: boolean } | null;
   spectator: boolean;
+  free: { h: string; x: number; y: number }[] | null;
 }) {
   const paint = useDeck((s) => s.paint);
+  const [aligning, setAligning] = useState(false);
   const actions: BarAction[] = [];
   if (count === 1)
     actions.push({
@@ -1382,6 +1425,9 @@ function SelBar({
       label: 'Info',
       run: () => useDeck.getState().setSheet({ kind: 'cardInfo', h: handles[0] }),
     });
+  // free-zone-arrange: the Align tools open over the bar; first, so they are on the bar's first page
+  if (free && !inOthers)
+    actions.push({ key: 'align', label: 'Align', run: () => setAligning((o) => !o), pressed: aligning });
   // point-out: show everyone these cards; the selection stays, so they can be pointed at again or acted on
   if (!spectator) actions.push({ key: 'point', label: 'Point', run: () => sendPoint({ cards: handles }) });
   // hide-shown-cards: show my hand cards to everyone, or stop showing them
@@ -1457,6 +1503,7 @@ function SelBar({
     <button
       key={a.key}
       onClick={a.run}
+      {...(a.key === 'align' ? { 'aria-expanded': aligning } : {})}
       {...(a.key === 'paint'
         ? {
             'aria-pressed': a.pressed,
@@ -1468,29 +1515,103 @@ function SelBar({
     </button>
   );
   return (
-    <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection" ref={bar}>
-      <b data-testid="selection-count">{countText}</b>
-      {shown.map(btn)}
-      {pages.length > 1 && (
-        <button
-          aria-label={`More…, page ${at + 1} of ${pages.length}`}
-          onClick={() => setPage((at + 1) % pages.length)}
-        >
-          More…
-        </button>
+    <>
+      {free && aligning && !spectator && !inOthers && (
+        <AlignPanel cards={free} bar={bar} onClose={() => setAligning(false)} />
       )}
-      <button onClick={() => useDeck.getState().clearSel()}>Clear</button>
-      {/* the same buttons, unseen, to measure what fits */}
-      <div className="dk-selbar-measure" aria-hidden="true" ref={measure}>
-        <b>{countText}</b>
-        {actions.map((a) => (
-          <button key={a.key} tabIndex={-1}>
-            {a.key === 'paint' ? 'Paint off' : a.label}
+      <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection" ref={bar}>
+        <b data-testid="selection-count">{countText}</b>
+        {shown.map(btn)}
+        {pages.length > 1 && (
+          <button
+            aria-label={`More…, page ${at + 1} of ${pages.length}`}
+            onClick={() => setPage((at + 1) % pages.length)}
+          >
+            More…
           </button>
-        ))}
-        <button tabIndex={-1}>More…</button>
-        <button tabIndex={-1}>Clear</button>
+        )}
+        <button onClick={() => useDeck.getState().clearSel()}>Clear</button>
+        {/* the same buttons, unseen, to measure what fits */}
+        <div className="dk-selbar-measure" aria-hidden="true" ref={measure}>
+          <b>{countText}</b>
+          {actions.map((a) => (
+            <button key={a.key} tabIndex={-1}>
+              {a.key === 'paint' ? 'Paint off' : a.label}
+            </button>
+          ))}
+          <button tabIndex={-1}>More…</button>
+          <button tabIndex={-1}>Clear</button>
+        </div>
       </div>
+    </>
+  );
+}
+
+const ALIGN_TOOLS: [AlignHow, string][][] = [
+  [
+    ['top', 'Top'],
+    ['middle', 'Middle'],
+    ['bottom', 'Bottom'],
+  ],
+  [
+    ['left', 'Left'],
+    ['center', 'Center'],
+    ['right', 'Right'],
+  ],
+  [
+    ['spaceX', 'Space across'],
+    ['spaceY', 'Space down'],
+  ],
+];
+
+/** free-zone-arrange: the Align tools for cards in one free zone, and this device's snap switches. */
+function AlignPanel({
+  cards,
+  bar,
+  onClose,
+}: {
+  cards: { h: string; x: number; y: number }[];
+  bar: React.RefObject<HTMLDivElement>;
+  onClose: () => void;
+}) {
+  const [prefs, setPrefs] = useState(getSnapPrefs);
+  const [bottom, setBottom] = useState(60);
+  useLayoutEffect(() => {
+    const r = bar.current?.getBoundingClientRect();
+    if (r) setBottom(window.innerHeight - r.top + 6);
+  }, [bar]);
+  const run = (how: AlignHow) => {
+    const spots = align(how, cards);
+    const positions = Object.fromEntries(cards.map((c, i) => [c.h, { x: spots[i].x, y: spots[i].y }]));
+    void act({ type: 'arrangeCards', cards: cards.map((c) => c.h), positions, verb: alignVerb(how) });
+  };
+  const toggle = (k: 'cards' | 'grid') => {
+    setSnapPref(k, !prefs[k]);
+    setPrefs(getSnapPrefs());
+  };
+  return (
+    <div className="dk-align dk-px" role="group" aria-label="Align" style={{ bottom }}>
+      <div className="dk-align-head">
+        <b>Align</b>
+        <button className="dk-x" aria-label="Close Align" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      {ALIGN_TOOLS.map((row, i) => (
+        <div className="dk-align-row" key={i}>
+          {row.map(([how, label]) => (
+            <button key={how} onClick={() => run(how)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ))}
+      <label>
+        <input type="checkbox" checked={prefs.cards} onChange={() => toggle('cards')} /> Snap to cards
+      </label>
+      <label>
+        <input type="checkbox" checked={prefs.grid} onChange={() => toggle('grid')} /> Snap to grid
+      </label>
     </div>
   );
 }
@@ -2391,6 +2512,31 @@ function DropSpotChoice({
   );
 }
 
+type SnapChoice = 'default' | 'off' | 'cards' | 'grid';
+
+/** free-zone-arrange: the Snap select of the Add zone and Edit sheets (free zones only). */
+function SnapChoiceSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: SnapChoice;
+  onChange: (v: SnapChoice) => void;
+}) {
+  return (
+    <>
+      <label htmlFor={id}>Snap</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as SnapChoice)}>
+        <option value="default">Default (each player's own)</option>
+        <option value="off">Off</option>
+        <option value="cards">Cards</option>
+        <option value="grid">Cards and grid</option>
+      </select>
+    </>
+  );
+}
+
 type ArrivalFace = 'default' | 'up' | 'down';
 
 /** zone-arrival-face: the Face on arrival select of the Add zone and Edit sheets (not for counter zones). */
@@ -2422,6 +2568,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [compact, setCompact] = useState(false);
   const [overlap, setOverlap] = useState(false);
   const [drop, setDrop] = useState<DropSpot>('default');
+  const [snapTo, setSnapTo] = useState<SnapChoice>('default');
   const [face, setFace] = useState<ArrivalFace>('default');
   const [copies, setCopies] = useState('viewed');
   const [showAs, setShowAs] = useState<'players' | 'zones'>('players');
@@ -2440,6 +2587,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
             ...(compact ? { compact: true } : {}),
             ...(overlap && layout === 'column' ? { overlap: true } : {}),
             ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
+            ...(snapTo !== 'default' && layout === 'free' ? { snap: snapTo } : {}),
             ...(face !== 'default' && layout !== 'counters' && layout !== 'text' ? { face } : {}),
             ...(perPlayer
               ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
@@ -2483,6 +2631,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
+        {layout === 'free' && <SnapChoiceSelect id="dk-zs" value={snapTo} onChange={setSnapTo} />}
         {layout !== 'counters' && layout !== 'text' && (
           <FaceChoice id="dk-zf" value={face} onChange={setFace} />
         )}
@@ -2603,6 +2752,7 @@ function ZoneEditSheet({
   const [compact, setCompact] = useState(!!z?.compact);
   const [overlap, setOverlap] = useState(!!z?.overlap);
   const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
+  const [snapTo, setSnapTo] = useState<SnapChoice>(z?.snap ?? 'default');
   const [face, setFace] = useState<ArrivalFace>(z?.face ?? 'default');
   // switch-per-player: shared and one per player can be switched; the copies choice and Show as come with a new switch
   const wasPer = z?.kind === 'player';
@@ -2638,6 +2788,7 @@ function ZoneEditSheet({
               compact,
               overlap: overlap && layout === 'column',
               drop: drop !== 'default' && offersDrop(layout) ? drop : null,
+              snap: snapTo !== 'default' && layout === 'free' ? snapTo : null,
               face: face !== 'default' && layout !== 'counters' && layout !== 'text' ? face : null,
             })) &&
             (!hasShowAs ||
@@ -2679,6 +2830,7 @@ function ZoneEditSheet({
           </label>
         )}
         {offersDrop(layout) && <DropSpotChoice id="dk-ed" value={drop} onChange={setDrop} />}
+        {layout === 'free' && <SnapChoiceSelect id="dk-es" value={snapTo} onChange={setSnapTo} />}
         {layout !== 'counters' && layout !== 'text' && (
           <FaceChoice id="dk-ef" value={face} onChange={setFace} />
         )}

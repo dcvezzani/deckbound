@@ -35,7 +35,7 @@ interface RecordedCtx {
  * more-menu-stays-open: actions after which the actor is told the fresh handles of the cards they hid.
  * Deterministic card actions only: never shuffles, cuts, deals or moves, where that would reveal an order.
  */
-const RENAME_TOLD = new Set(['flip', 'rotate', 'reverseCards']);
+const RENAME_TOLD = new Set(['flip', 'rotate', 'reverseCards', 'arrangeCards']);
 
 /** Card references inside wire actions that must be translated from handles to instance ids. */
 function mapCardRefs(a: Action, f: (h: string) => string): Action {
@@ -43,6 +43,8 @@ function mapCardRefs(a: Action, f: (h: string) => string): Action {
   if ('cards' in b && Array.isArray(b.cards)) b.cards = b.cards.map(f);
   // multi-zone-selection: a move's per-card faces are keyed by card too
   if (b.type === 'move' && b.faces) b.faces = Object.fromEntries(Object.entries(b.faces).map(([h, v]) => [f(h), v]));
+  // free-zone-arrange: per-card spots are keyed by card as well
+  if ((b.type === 'move' || b.type === 'arrangeCards') && b.positions) b.positions = Object.fromEntries(Object.entries(b.positions).map(([h, v]) => [f(h), v]));
   return b as Action;
 }
 
