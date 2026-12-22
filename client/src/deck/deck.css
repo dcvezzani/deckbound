@@ -2110,3 +2110,19 @@ body.dk-dragging {
     transition: none;
   }
 }
+
+/* drag-ghost-free-zone-fade: over a free zone the carried card is see-through and shadowless */
+.dk-ghost {
+  transition:
+    opacity 120ms,
+    filter 120ms;
+}
+.dk-ghost.see {
+  opacity: 0.45;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-ghost {
+    transition: none;
+  }
+}

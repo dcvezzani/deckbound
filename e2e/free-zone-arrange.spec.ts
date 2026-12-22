@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { stripCenters, lastLog, settle } from './table-helpers';
+import { stripCenters, lastLog, settle, touchPath, line } from './table-helpers';
 import { table, freeBox, pyramidCards, carry, layThree, pickAll } from './free-helpers';
 
 // free-zone-arrange e2e
@@ -115,5 +115,42 @@ test('Space across evens the gaps; Align is not offered across zones (phone)', a
   await expect(page.getByRole('button', { name: 'Align', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   expect(await lastLog(page)).toContain('Dave spaced 3 cards in Pyramid');
+  await ctx.close();
+});
+
+test('drag-ghost-free-zone-fade: the carried card is see-through over a free zone and solid over a pile (phone)', async ({
+  browser,
+}) => {
+  const { ctx, page } = await table(browser, 'off');
+  const box = await freeBox(page);
+  const ghost = page.getByTestId('drag-ghost');
+  await carry(page, box.x + box.width * 0.5, box.y + box.height * 0.5, async () => {
+    await expect(ghost).toHaveAttribute('data-see', '');
+    await expect.poll(() => ghost.evaluate((e) => getComputedStyle(e).opacity)).toBe('0.45');
+    expect(await ghost.evaluate((e) => getComputedStyle(e).filter)).toBe('none');
+  });
+  // carried back over the Stock pile, it is solid again
+  const s = (await page.getByTestId('pile-Stock').boundingBox())!;
+  const z = await freeBox(page);
+  const cdp = await touchPath(
+    page,
+    [
+      { x: s.x + s.width / 2, y: s.y + s.height / 2 },
+      ...line(
+        { x: s.x + s.width / 2 + 6, y: s.y + s.height / 2 + 30 },
+        { x: z.x + z.width / 2, y: z.y + z.height / 2 },
+        10,
+      ),
+      ...line(
+        { x: z.x + z.width / 2, y: z.y + z.height / 2 },
+        { x: s.x + s.width / 2, y: s.y + s.height / 2 + 20 },
+        10,
+      ),
+    ],
+    { release: false },
+  );
+  await expect(ghost).not.toHaveAttribute('data-see', '');
+  await expect.poll(() => ghost.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await ctx.close();
 });

@@ -1900,9 +1900,15 @@ function Ghost({ view }: { view: TableView }) {
   const top = t.card;
   // several carried: the last card (first in order) peeks up behind the top one
   const last = drag.hs.length > 1 ? landing(findCard(view, drag.hs[0])?.card).card : null;
+  // drag-ghost-free-zone-fade: over a free zone the carried card is see-through, so what lies beneath shows
+  const over = drag.hover?.startsWith('zone:')
+    ? view.zones.find((z) => `zone:${z.id}` === drag.hover)
+    : undefined;
+  const see = over?.layout === 'free';
   return (
     <div
-      className="dk-ghost"
+      className={`dk-ghost${see ? ' see' : ''}`}
+      {...(see ? { 'data-see': '' } : {})}
       data-testid="drag-ghost"
       style={{ transform: `translate(${drag.x - 32}px, ${drag.y - 96}px)` }}
       aria-hidden
