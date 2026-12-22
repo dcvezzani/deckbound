@@ -36,7 +36,7 @@ test('Align to Zone centres the selection as one block, keeping its spacing (pho
   await selectThree(page);
   const before = await boxes(page);
   await page.getByRole('button', { name: 'Align', exact: true }).click();
-  await panel(page).getByRole('radio', { name: 'Zone' }).check();
+  await panel(page).getByRole('radio', { name: 'Zone' }).click();
   await expect(panel(page).getByRole('button', { name: 'Space across' })).toBeDisabled();
   await panel(page).getByRole('button', { name: 'Center' }).click();
   await expect.poll(async () => Math.round((await boxes(page))[0].x - before[0].x)).not.toBe(0);
@@ -123,5 +123,42 @@ test('a dragged selection keeps its shape, and a drop low in the zone grows it (
     expect(after[i].x - after[0].x).toBeCloseTo(before[i].x - before[0].x, 0);
     expect(after[i].y - after[0].y).toBeCloseTo(before[i].y - before[0].y, 0);
   }
+  await ctx.close();
+});
+
+test('align-panel-see-through: the panel is dark and slightly see-through; it fades while an arrow is held, the arrow staying solid (phone)', async ({
+  browser,
+}) => {
+  const { ctx, page } = await table(browser, 'off');
+  await selectThree(page);
+  await page.getByRole('button', { name: 'Align', exact: true }).click();
+  const p = page.getByTestId('align-panel');
+  const style = await p.evaluate((el) => {
+    const b = el.querySelector('.dk-align-row button')!;
+    return { panel: getComputedStyle(el).backgroundColor, button: getComputedStyle(b).backgroundColor };
+  });
+  expect(style.panel).toBe('rgba(10, 24, 18, 0.8)');
+  expect(style.button).toBe('rgba(255, 255, 255, 0.09)');
+  await expect(panel(page).getByRole('radio', { name: 'Each other' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  // hold Move right
+  const arrow = panel(page).getByRole('button', { name: 'Move right' });
+  const a = (await arrow.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await expect(p).toHaveAttribute('data-fade', '');
+  await expect(arrow).toHaveAttribute('data-live', '');
+  await expect
+    .poll(() =>
+      panel(page)
+        .getByRole('button', { name: 'Top', exact: true })
+        .evaluate((e) => getComputedStyle(e).opacity),
+    )
+    .toBe('0.15');
+  expect(await arrow.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+  await page.mouse.up();
+  await expect(p).not.toHaveAttribute('data-fade', '', { timeout: 3000 });
   await ctx.close();
 });

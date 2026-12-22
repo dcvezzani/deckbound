@@ -1701,8 +1701,48 @@ function AlignPanel({
     setSnapPref(k, !prefs[k]);
     setPrefs(getSnapPrefs());
   };
+  // align-panel-see-through: pressing any of its buttons fades the panel (the pressed one stays solid) until a moment
+  // after the press ends, so the cards it moves can be watched
+  const [live, setLive] = useState<Element | null>(null);
+  const fadeTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    const end = () => {
+      if (fadeTimer.current !== null) window.clearTimeout(fadeTimer.current);
+      fadeTimer.current = window.setTimeout(() => setLive(null), 1000);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, [live]);
+  useEffect(
+    () => () => {
+      if (fadeTimer.current !== null) window.clearTimeout(fadeTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    live?.setAttribute('data-live', '');
+    return () => live?.removeAttribute('data-live');
+  }, [live]);
   return (
-    <div className="dk-align dk-px" role="group" aria-label="Align" style={{ bottom }}>
+    <div
+      className="dk-align dk-px"
+      role="group"
+      aria-label="Align"
+      style={{ bottom }}
+      data-testid="align-panel"
+      {...(live ? { 'data-fade': '' } : {})}
+      onPointerDownCapture={(e) => {
+        const b = (e.target as Element).closest('button');
+        if (!b || (b as HTMLButtonElement).disabled) return;
+        if (fadeTimer.current !== null) window.clearTimeout(fadeTimer.current);
+        setLive(b);
+      }}
+    >
       <div className="dk-align-head">
         <b>Align</b>
         <button className="dk-x" aria-label="Close Align" onClick={onClose}>
@@ -1711,19 +1751,14 @@ function AlignPanel({
       </div>
       <div className="dk-align-to" role="radiogroup" aria-label="Align to">
         <span>Align to</span>
-        <label>
-          <input
-            type="radio"
-            name="dk-align-to"
-            checked={each}
-            disabled={single}
-            onChange={() => setTo('each')}
-          />{' '}
-          Each other
-        </label>
-        <label>
-          <input type="radio" name="dk-align-to" checked={!each} onChange={() => setTo('zone')} /> Zone
-        </label>
+        <div className="dk-align-seg">
+          <button role="radio" aria-checked={each} disabled={single} onClick={() => setTo('each')}>
+            Each other
+          </button>
+          <button role="radio" aria-checked={!each} onClick={() => setTo('zone')}>
+            Zone
+          </button>
+        </div>
       </div>
       {ALIGN_TOOLS.map((row, i) => (
         <div className="dk-align-row" key={i}>

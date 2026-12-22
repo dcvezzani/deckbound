@@ -1967,7 +1967,6 @@ body.dk-dragging {
   margin-inline: auto;
   padding-block: 8px 10px;
   border-radius: 12px;
-  background: rgba(10, 24, 18, 0.96);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
@@ -2048,4 +2047,66 @@ body.dk-dragging {
 .dk-layers button {
   font-size: 13px;
   padding: 0 6px;
+}
+
+/* align-panel-see-through: slightly see-through at rest; nearly gone while a button is pressed (that one stays) */
+.dk-align {
+  background: rgba(10, 24, 18, 0.8);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  transition:
+    background-color 150ms,
+    box-shadow 150ms;
+}
+.dk-align button {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--dk-line);
+  background: rgba(255, 255, 255, 0.09);
+  color: inherit;
+  font-weight: 600;
+}
+.dk-align button:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+.dk-align .dk-x {
+  min-width: 40px;
+  padding: 0;
+}
+.dk-align-seg {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.dk-align .dk-align-seg button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 14px;
+}
+.dk-align .dk-align-seg button[aria-checked='true'] {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+.dk-align :is(button, label, b, .dk-align-to > span),
+.dk-align .dk-align-seg {
+  transition: opacity 150ms;
+}
+.dk-align[data-fade] {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dk-align[data-fade] :is(button, label, b, .dk-align-to > span):not([data-live]),
+.dk-align[data-fade] .dk-align-seg {
+  opacity: 0.15;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-align,
+  .dk-align :is(button, label, b, .dk-align-to > span) {
+    transition: none;
+  }
 }
