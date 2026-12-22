@@ -54,12 +54,20 @@ The Align panel SHALL offer up, down, left and right arrows that move the select
 - **WHEN** Pyramid snaps to cards and grid and Dave taps the down arrow
 - **THEN** the selected cards move down by half a card's height
 
-### Requirement: Bringing cards to the front or back
-The Align panel SHALL offer Bring to front and Send to back, drawing the selected cards over or under every other card in the zone while keeping their order among themselves. Each use SHALL be one action with one log entry.
+### Requirement: Layering selected cards
+The Align panel SHALL offer Bring to front, Level with top, Level with bottom and Send to back. Each SHALL make the selected cards one layer, with no other card between them in the stacking order and their order among themselves kept: over every other card in the zone, at the highest selected card's level, at the lowest selected card's level, or under every other card. Each use SHALL be one action with one log entry.
 
 #### Scenario: Bring to front
 - **WHEN** a card in Pyramid lies partly under another and Dave selects it and chooses Bring to front
 - **THEN** it is drawn on top of the other card for every player
+
+#### Scenario: Level with top
+- **WHEN** Pyramid's cards stack X, A, Y, B, Z, C from bottom to top and Dave selects A, B and C and chooses Level with top
+- **THEN** they stack X, Y, A, B, C, Z
+
+#### Scenario: Level with bottom
+- **WHEN** the same cards stack X, A, Y, B, Z, C and Dave chooses Level with bottom
+- **THEN** they stack X, A, B, C, Y, Z
 
 ### Requirement: No lift in free zones
 Selected cards in a free zone SHALL be drawn where they lie, marked by the selection outline, without the lift selected cards get in other layouts.
