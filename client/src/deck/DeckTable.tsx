@@ -76,8 +76,20 @@ import {
 } from './store';
 import { PullPrivateEntry } from '../components/PrivateCards';
 import { pagesFor } from './selPages';
-import { align, alignVerb, gridPoints, type AlignHow } from './freeLayout';
-import { getSnapPrefs, setSnapPref } from '../lib/snapPrefs';
+import {
+  align,
+  alignToZone,
+  alignVerb,
+  BASE_H,
+  gridPoints,
+  shift,
+  zoneHeight,
+  type AlignHow,
+} from './freeLayout';
+import { getSnapPrefs, setSnapPref, snapFor } from '../lib/snapPrefs';
+import { freeCardSize, toStored } from './gestures';
+
+type LayerTo = 'front' | 'top' | 'bottom' | 'back';
 import './deck.css';
 
 const LAYOUT_NAMES: Record<ZoneLayout, string> = {
@@ -423,8 +435,11 @@ export function DeckTable({ view }: { view: TableView }) {
           spectator={view.me.spectator}
           // free-zone-arrange: two or more cards, all in one free zone
           free={
-            selected.length > 1 && selZoneViews.length === 1 && selZoneViews[0].layout === 'free'
-              ? selected.map((c) => ({ h: c.h, x: c.x ?? 0.1, y: c.y ?? 0.1 }))
+            selZoneViews.length === 1 && selZoneViews[0].layout === 'free'
+              ? {
+                  zone: selZoneViews[0],
+                  cards: selected.map((c) => ({ h: c.h, x: c.x ?? 0.1, y: c.y ?? 0.1 })),
+                }
               : null
           }
         />
@@ -956,20 +971,7 @@ function ZoneBox({
   } else if (zone.layout === 'column') {
     body = <ColumnView view={view} zone={zone} />;
   } else if (zone.layout === 'free') {
-    body = (
-      <div className="dk-free" data-testid={`row-${zone.name}`}>
-        {zone.cards.map((c) => (
-          <div
-            className="dk-fslot"
-            key={c.h}
-            style={{ left: `${(c.x ?? 0.1) * 100}%`, top: `${(c.y ?? 0.1) * 100}%` }}
-          >
-            <Card view={view} card={c} />
-          </div>
-        ))}
-        <FreePreview zone={zone.id} />
-      </div>
-    );
+    body = <FreeBody view={view} zone={zone} />;
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
   else if (zone.layout === 'text') body = <TextZoneBody view={view} zone={zone} />;
   else body = <CardRowView view={view} zone={zone} />;
@@ -1285,6 +1287,38 @@ function TurnOver({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) {
   );
 }
 
+/**
+ * free-zone-group-tools: a free zone's cards at their spots (x across the width, y in 190px units). The zone is tall
+ * enough for its lowest card and half a card more, and grows under the drop preview while cards are carried.
+ */
+function FreeBody({ view, zone }: { view: TableView; zone: ZoneView }) {
+  const preview = useDeck((s) => {
+    const fd = s.freeDrop?.zone === zone.id ? s.freeDrop : null;
+    return fd
+      ? zoneHeight(
+          fd.spots.map((p) => p.y),
+          fd.card,
+        )
+      : 0;
+  });
+  const lowest = Math.max(0, ...zone.cards.map((c) => c.y ?? 0.1)) * BASE_H;
+  const height = `max(${BASE_H}px, calc(${zone.cards.length ? lowest : 0}px + var(--card-w) * 2.1), ${preview}px)`;
+  return (
+    <div className="dk-free" data-testid={`row-${zone.name}`} style={{ height }}>
+      {zone.cards.map((c) => (
+        <div
+          className="dk-fslot"
+          key={c.h}
+          style={{ left: `${(c.x ?? 0.1) * 100}%`, top: `${(c.y ?? 0.1) * BASE_H}px` }}
+        >
+          <Card view={view} card={c} />
+        </div>
+      ))}
+      <FreePreview zone={zone.id} />
+    </div>
+  );
+}
+
 /** free-zone-arrange: dashed outlines where carried cards will land in a free zone, guide lines and grid dots. */
 function FreePreview({ zone }: { zone: string }) {
   const fd = useDeck((s) => (s.freeDrop?.zone === zone ? s.freeDrop : null));
@@ -1414,7 +1448,7 @@ function SelBar({
   inOthers: boolean;
   mine: { anyHidden: boolean; anyShown: boolean } | null;
   spectator: boolean;
-  free: { h: string; x: number; y: number }[] | null;
+  free: { zone: ZoneView; cards: { h: string; x: number; y: number }[] } | null;
 }) {
   const paint = useDeck((s) => s.paint);
   const [aligning, setAligning] = useState(false);
@@ -1517,7 +1551,7 @@ function SelBar({
   return (
     <>
       {free && aligning && !spectator && !inOthers && (
-        <AlignPanel cards={free} bar={bar} onClose={() => setAligning(false)} />
+        <AlignPanel zone={free.zone} cards={free.cards} bar={bar} onClose={() => setAligning(false)} />
       )}
       <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection" ref={bar}>
         <b data-testid="selection-count">{countText}</b>
@@ -1564,26 +1598,104 @@ const ALIGN_TOOLS: [AlignHow, string][][] = [
   ],
 ];
 
-/** free-zone-arrange: the Align tools for cards in one free zone, and this device's snap switches. */
+const LAYERS: [LayerTo, string][] = [
+  ['front', 'Bring to front'],
+  ['top', 'Level with top'],
+  ['bottom', 'Level with bottom'],
+  ['back', 'Send to back'],
+];
+const ARROWS: [string, string, number, number][] = [
+  ['up', 'Move up', 0, -1],
+  ['left', 'Move left', -1, 0],
+  ['right', 'Move right', 1, 0],
+  ['down', 'Move down', 0, 1],
+];
+
+/**
+ * free-zone-arrange, free-zone-group-tools: the Align tools for cards in one free zone (the selection is one block),
+ * the Move arrows, layering, and this device's snap switches.
+ */
 function AlignPanel({
+  zone,
   cards,
   bar,
   onClose,
 }: {
+  zone: ZoneView;
   cards: { h: string; x: number; y: number }[];
   bar: React.RefObject<HTMLDivElement>;
   onClose: () => void;
 }) {
   const [prefs, setPrefs] = useState(getSnapPrefs);
+  const [to, setTo] = useState<'each' | 'zone'>(cards.length > 1 ? 'each' : 'zone');
   const [bottom, setBottom] = useState(60);
   useLayoutEffect(() => {
     const r = bar.current?.getBoundingClientRect();
     if (r) setBottom(window.innerHeight - r.top + 6);
   }, [bar]);
+  // the latest cards, for arrows held down while the table updates
+  const latest = useRef(cards);
+  latest.current = cards;
+  const hs = cards.map((c) => c.h);
+  const single = cards.length < 2;
+  const each = to === 'each' && !single;
+  /** The zone's box and card size on this screen, and the cards' spots in pixels. */
+  const measure = () => {
+    const zEl = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(zone.id)}"]`);
+    const r = zEl?.querySelector<HTMLElement>('.dk-free')?.getBoundingClientRect();
+    if (!zEl || !r) return null;
+    const box = { w: r.width, h: r.height };
+    const spots = latest.current.map((c) => ({ x: c.x * box.w, y: c.y * BASE_H }));
+    return { box, card: freeCardSize(zEl), spots };
+  };
+  const send = (spots: { x: number; y: number }[], width: number, verb: 'aligned' | 'spaced' | 'moved') => {
+    const now = latest.current;
+    const positions = Object.fromEntries(now.map((c, i) => [c.h, toStored(spots[i], width)]));
+    void act({ type: 'arrangeCards', cards: now.map((c) => c.h), positions, verb });
+  };
   const run = (how: AlignHow) => {
-    const spots = align(how, cards);
-    const positions = Object.fromEntries(cards.map((c, i) => [c.h, { x: spots[i].x, y: spots[i].y }]));
-    void act({ type: 'arrangeCards', cards: cards.map((c) => c.h), positions, verb: alignVerb(how) });
+    if (each) {
+      const spots = align(how, cards);
+      const positions = Object.fromEntries(cards.map((c, i) => [c.h, { x: spots[i].x, y: spots[i].y }]));
+      void act({ type: 'arrangeCards', cards: hs, positions, verb: alignVerb(how) });
+      return;
+    }
+    const m = measure();
+    if (!m || how === 'spaceX' || how === 'spaceY') return;
+    send(alignToZone(how, m.spots, m.box, m.card), m.box.w, 'aligned');
+  };
+  // steps in quick succession build on the spots last sent, not on a table update still on its way
+  const sent = useRef<{ key: string; at: number; spots: { x: number; y: number }[] } | null>(null);
+  const step = (dx: number, dy: number) => {
+    const m = measure();
+    if (!m) return;
+    const key = latest.current.map((c) => c.h).join(' ');
+    const base =
+      sent.current?.key === key && Date.now() - sent.current.at < 1500 ? sent.current.spots : m.spots;
+    const grid = snapFor(zone, getSnapPrefs()).grid;
+    const sx = grid ? m.card.w / 2 : 1;
+    const sy = grid ? m.card.h / 2 : 1;
+    const spots = shift(base, dx * sx, dy * sy, m.box, m.card);
+    sent.current = { key, at: Date.now(), spots };
+    send(spots, m.box.w, 'moved');
+  };
+  // holding an arrow repeats
+  const timer = useRef<number | null>(null);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  const press = (dx: number, dy: number) => {
+    stop();
+    step(dx, dy);
+    const again = (delay: number) => {
+      timer.current = window.setTimeout(() => {
+        step(dx, dy);
+        again(80);
+      }, delay);
+    };
+    again(400);
   };
   const toggle = (k: 'cards' | 'grid') => {
     setSnapPref(k, !prefs[k]);
@@ -1597,15 +1709,64 @@ function AlignPanel({
           ✕
         </button>
       </div>
+      <div className="dk-align-to" role="radiogroup" aria-label="Align to">
+        <span>Align to</span>
+        <label>
+          <input
+            type="radio"
+            name="dk-align-to"
+            checked={each}
+            disabled={single}
+            onChange={() => setTo('each')}
+          />{' '}
+          Each other
+        </label>
+        <label>
+          <input type="radio" name="dk-align-to" checked={!each} onChange={() => setTo('zone')} /> Zone
+        </label>
+      </div>
       {ALIGN_TOOLS.map((row, i) => (
         <div className="dk-align-row" key={i}>
           {row.map(([how, label]) => (
-            <button key={how} onClick={() => run(how)}>
+            <button key={how} onClick={() => run(how)} disabled={!each && how.startsWith('space')}>
               {label}
             </button>
           ))}
         </div>
       ))}
+      <div className="dk-align-move">
+        <div className="dk-arrows" role="group" aria-label="Move">
+          {ARROWS.map(([k, label, dx, dy]) => (
+            <button
+              key={k}
+              className={`dk-arrow ${k}`}
+              aria-label={label}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                press(dx, dy);
+              }}
+              onPointerUp={stop}
+              onPointerLeave={stop}
+              onPointerCancel={stop}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  step(dx, dy);
+                }
+              }}
+            >
+              {{ up: '▲', down: '▼', left: '◀', right: '▶' }[k]}
+            </button>
+          ))}
+        </div>
+        <div className="dk-layers" role="group" aria-label="Layer">
+          {LAYERS.map(([k, label]) => (
+            <button key={k} onClick={() => void act({ type: 'layerCards', cards: hs, to: k })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label>
         <input type="checkbox" checked={prefs.cards} onChange={() => toggle('cards')} /> Snap to cards
       </label>

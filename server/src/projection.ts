@@ -157,6 +157,7 @@ export class Viewer {
     if (e.announce) v.announce = true;
     if (e.played) v.played = e.played;
     if (e.moved) v.moved = e.moved;
+    if (e.replaces) v.replaces = e.replaces;
     return v;
   }
 

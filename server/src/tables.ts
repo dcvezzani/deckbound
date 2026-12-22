@@ -35,7 +35,7 @@ interface RecordedCtx {
  * more-menu-stays-open: actions after which the actor is told the fresh handles of the cards they hid.
  * Deterministic card actions only: never shuffles, cuts, deals or moves, where that would reveal an order.
  */
-const RENAME_TOLD = new Set(['flip', 'rotate', 'reverseCards', 'arrangeCards']);
+const RENAME_TOLD = new Set(['flip', 'rotate', 'reverseCards', 'arrangeCards', 'layerCards']);
 
 /** Card references inside wire actions that must be translated from handles to instance ids. */
 function mapCardRefs(a: Action, f: (h: string) => string): Action {

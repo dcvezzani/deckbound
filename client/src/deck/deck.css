@@ -1990,3 +1990,62 @@ body.dk-dragging {
   align-items: center;
   gap: 8px;
 }
+
+/* free-zone-group-tools: selected cards in a free zone stay where they lie (the outline marks them) */
+.dk .dk-free .card.dk-sel {
+  translate: none;
+}
+.dk-align {
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+}
+.dk-align-to {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dk-align-to span {
+  opacity: 0.8;
+}
+.dk-align button:disabled {
+  opacity: 0.4;
+}
+.dk-align-move {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.dk-arrows {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 2px;
+  flex: none;
+}
+.dk-arrows .dk-arrow {
+  min-width: 0;
+  padding: 0;
+  touch-action: none;
+}
+.dk-arrow.up {
+  grid-area: 1 / 2;
+}
+.dk-arrow.left {
+  grid-area: 2 / 1;
+}
+.dk-arrow.right {
+  grid-area: 2 / 3;
+}
+.dk-arrow.down {
+  grid-area: 3 / 2;
+}
+.dk-layers {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.dk-layers button {
+  font-size: 13px;
+  padding: 0 6px;
+}

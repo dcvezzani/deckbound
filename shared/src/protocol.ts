@@ -122,6 +122,8 @@ export interface LogView {
   played?: number;
   /** log-moved-tag: cards a move entry (not a play) moved. */
   moved?: number;
+  /** free-zone-group-tools: replaces the entry with this id. */
+  replaces?: number;
 }
 
 /** player-views: a participant viewing another seat's table. */

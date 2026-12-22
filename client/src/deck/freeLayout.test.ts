@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { align, alignVerb, cascade, gridPoints, inside, leadSpot, snap } from './freeLayout';
+import {
+  align,
+  alignToZone,
+  alignVerb,
+  block,
+  cascade,
+  gridPoints,
+  inside,
+  leadSpot,
+  shift,
+  snap,
+  zoneHeight,
+} from './freeLayout';
 
 const box = { w: 300, h: 190 };
 const card = { w: 50, h: 70 };
 const off = { cards: false, grid: false };
 
 describe('free layout', () => {
-  it('keeps a card inside the box', () => {
-    expect(inside({ x: 280, y: 180 }, box, card)).toEqual({ x: 250, y: 120 });
+  it('keeps a card inside the width and below the top; the bottom is open', () => {
+    expect(inside({ x: 280, y: 180 }, box, card)).toEqual({ x: 250, y: 180 });
     expect(inside({ x: -5, y: -9 }, box, card)).toEqual({ x: 0, y: 0 });
   });
   it('the lead spot keeps the finger where it is on the ghost', () => {
@@ -70,5 +82,52 @@ describe('free layout', () => {
     expect(r).toEqual([0.1, 0.7, 0.3, 0.5]);
     expect(alignVerb('spaceY')).toBe('spaced');
     expect(alignVerb('left')).toBe('aligned');
+  });
+
+  it('a zone is tall enough for its lowest card and half a card more', () => {
+    expect(zoneHeight([], card)).toBe(190);
+    expect(zoneHeight([10, 200], card)).toBe(305);
+  });
+  it('a block moves as one, stopping at the sides and the top', () => {
+    const s = [
+      { x: 10, y: 5 },
+      { x: 60, y: 40 },
+    ];
+    expect(shift(s, 3, 0, box, card)).toEqual([
+      { x: 13, y: 5 },
+      { x: 63, y: 40 },
+    ]);
+    expect(shift(s, -50, -50, box, card)).toEqual([
+      { x: 0, y: 0 },
+      { x: 50, y: 35 },
+    ]);
+    expect(shift(s, 500, 300, box, card)[1]).toEqual({ x: 250, y: 340 });
+  });
+  it('aligns a block to the zone keeping its spacing', () => {
+    const s = [
+      { x: 10, y: 5 },
+      { x: 60, y: 40 },
+    ];
+    const c = alignToZone('center', s, box, card);
+    expect(c[0].x).toBe(100);
+    expect(c[1].x - c[0].x).toBe(50);
+    expect(alignToZone('bottom', s, box, card)[1].y).toBe(120);
+    expect(alignToZone('top', s, box, card)[0].y).toBe(0);
+    expect(alignToZone('right', s, box, card)[1].x).toBe(250);
+  });
+  it('a carried block keeps its shape', () => {
+    const b = block(
+      { x: 100, y: 30 },
+      [
+        { x: 0, y: 0 },
+        { x: 60, y: -10 },
+      ],
+      box,
+      card,
+    );
+    expect(b).toEqual([
+      { x: 100, y: 30 },
+      { x: 160, y: 20 },
+    ]);
   });
 });

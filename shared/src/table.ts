@@ -9,6 +9,8 @@ export type TableMode = 'realtime' | 'turn';
 export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters' | 'text';
 export type ZoneWidth = 'fit' | 'half' | 'full';
 const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters', 'text'] as const;
+/** free-zone-group-tools: a free zone grows downwards; y is in units of its 190px base height. */
+export const FREE_Y_MAX = 50;
 /** text-zones: the longest text a text zone holds. */
 export const ZONE_TEXT_MAX = 500;
 const WIDTHS = ['fit', 'half', 'full'] as const;
@@ -145,6 +147,8 @@ export interface LogEntry {
   played?: number;
   /** log-moved-tag: number of cards a move entry (not a play) moved. */
   moved?: number;
+  /** free-zone-group-tools: this entry stands in for an earlier one (back-to-back moves share one line). */
+  replaces?: number;
 }
 
 /** card-rotation: a card turns in eight 45° steps. */
@@ -272,7 +276,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     faces: z.record(z.string(), z.enum(['up', 'down'])).optional(),
     pos: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
     /** free-zone-arrange: each card's spot in a free zone (wins over `pos`). */
-    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).optional(),
+    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })).optional(),
   }),
   z.object({ type: z.literal('flip'), cards: cardList }),
   z.object({ type: z.literal('flipZone'), zone: id, face: z.enum(['up', 'down']).optional() }),
@@ -285,9 +289,11 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('arrangeCards'),
     cards: cardList,
-    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })),
-    verb: z.enum(['aligned', 'spaced']).optional(),
+    positions: z.record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })),
+    verb: z.enum(['aligned', 'spaced', 'moved']).optional(),
   }),
+  /** free-zone-group-tools: the selected cards become one layer in their free zone's stacking order. */
+  z.object({ type: z.literal('layerCards'), cards: cardList, to: z.enum(['front', 'top', 'bottom', 'back']) }),
   z.object({ type: z.literal('rotateZone'), zone: id, by: z.number().int().min(-7).max(7).optional(), to: z.number().int().min(0).max(7).optional() }),
   z.object({ type: z.literal('shuffle'), zone: id }),
   z.object({
@@ -489,6 +495,7 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'reverseCards',
   'reverseZone',
   'arrangeCards',
+  'layerCards',
   'shuffle',
   'cut',
   'draw',

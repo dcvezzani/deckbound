@@ -62,12 +62,12 @@ The Align panel SHALL offer Bring to front, Level with top, Level with bottom an
 - **THEN** it is drawn on top of the other card for every player
 
 #### Scenario: Level with top
-- **WHEN** Pyramid's cards stack X, A, Y, B, Z, C from bottom to top and Dave selects A, B and C and chooses Level with top
-- **THEN** they stack X, Y, A, B, C, Z
+- **WHEN** Pyramid's cards stack X, A, Y, B, Z, C, W from bottom to top and Dave selects A, B and C and chooses Level with top
+- **THEN** they stack X, Y, Z, A, B, C, W
 
 #### Scenario: Level with bottom
-- **WHEN** the same cards stack X, A, Y, B, Z, C and Dave chooses Level with bottom
-- **THEN** they stack X, A, B, C, Y, Z
+- **WHEN** the same cards stack X, A, Y, B, Z, C, W and Dave chooses Level with bottom
+- **THEN** they stack X, A, B, C, Y, Z, W
 
 ### Requirement: No lift in free zones
 Selected cards in a free zone SHALL be drawn where they lie, marked by the selection outline, without the lift selected cards get in other layouts.

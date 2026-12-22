@@ -76,7 +76,11 @@ export function applyPatch(t: TableView, p: TablePatch): TableView {
     n.zones = p.zoneOrder.map((id) => byId.get(id)!).filter(Boolean);
   }
   if (p.meta) Object.assign(n, p.meta);
-  if (p.log) n.log = n.log.concat(p.log).slice(-300);
+  if (p.log) {
+    // free-zone-group-tools: an entry may stand in for an earlier one
+    const gone = new Set(p.log.flatMap((e) => (e.replaces ? [e.replaces] : [])));
+    n.log = n.log.filter((e) => !gone.has(e.id)).concat(p.log).slice(-300);
+  }
   return n;
 }
 

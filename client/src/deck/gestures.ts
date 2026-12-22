@@ -8,7 +8,7 @@
  * - tap a player chip: see their side of the table; hold it: turns.
  * - swipe the empty board sideways: change areas.
  */
-import type { TableView, ZoneView } from '@vct/shared';
+import { FREE_Y_MAX, type TableView, type ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useHand } from './handView';
 import { markDropped } from './anims';
@@ -28,7 +28,7 @@ import {
 } from './handling';
 import { dropMode, getDropMode } from '../lib/dropPrefs';
 import { getSnapPrefs, snapFor } from '../lib/snapPrefs';
-import { cascade, leadSpot, snap } from './freeLayout';
+import { BASE_H, block, cascade, leadSpot, snap } from './freeLayout';
 
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
@@ -845,8 +845,16 @@ function placeMove(x: number, y: number) {
   });
 }
 
+/** free-zone-group-tools: a spot in pixels as the table stores it (x a fraction of the width, y in 190px units). */
+export function toStored(p: { x: number; y: number }, width: number): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.min(1, width ? p.x / width : 0)),
+    y: Math.max(0, Math.min(FREE_Y_MAX, p.y / BASE_H)),
+  };
+}
+
 /** free-zone-arrange: the zone's card size, from a card shown in it, or its card width (cards are 2.5 by 3.5). */
-function freeCardSize(zEl: HTMLElement): { w: number; h: number } {
+export function freeCardSize(zEl: HTMLElement): { w: number; h: number } {
   const shown = zEl.querySelector<HTMLElement>('.dk-fslot .card');
   if (shown?.offsetWidth) return { w: shown.offsetWidth, h: shown.offsetHeight };
   const w = parseFloat(getComputedStyle(zEl).getPropertyValue('--card-w')) || 52;
@@ -873,18 +881,38 @@ function freeMove(key: string | null, x: number, y: number) {
   const opts = snapFor(z, getSnapPrefs());
   const others = z.cards
     .filter((c) => !d.hs.includes(c.h))
-    .map((c) => ({ x: (c.x ?? 0.1) * box.w, y: (c.y ?? 0.1) * box.h }));
+    .map((c) => ({ x: (c.x ?? 0.1) * box.w, y: (c.y ?? 0.1) * BASE_H }));
   const lead = snap(leadSpot({ x: x - r.left, y: y - r.top }, card), others, box, card, opts);
+  const shape = blockShape(v!, d.hs);
   useDeck.setState({
     freeDrop: {
       zone: id,
       box,
       card,
-      spots: cascade(lead.spot, d.hs.length, box, card),
+      spots: shape ? block(lead.spot, shape, box, card) : cascade(lead.spot, d.hs.length, box, card),
       guides: lead.guides,
       grid: opts.grid,
     },
   });
+}
+
+/**
+ * free-zone-group-tools: when every carried card comes from one free zone, each card's offset (px) from the card the
+ * ghost shows on top (the last carried), so the block lands in its own arrangement; otherwise null (a cascade).
+ */
+function blockShape(v: TableView, hs: string[]): { x: number; y: number }[] | null {
+  if (hs.length < 2) return null;
+  const from = v.zones.find((z) => z.cards.some((c) => c.h === hs[0]));
+  if (!from || from.layout !== 'free') return null;
+  const cards = hs.map((h) => from.cards.find((c) => c.h === h));
+  if (cards.some((c) => !c)) return null;
+  const w = document
+    .querySelector<HTMLElement>(`[data-z="${CSS.escape(from.id)}"] .dk-free`)
+    ?.getBoundingClientRect().width;
+  if (!w) return null;
+  const at = (c: (typeof cards)[number]) => ({ x: (c!.x ?? 0.1) * w, y: (c!.y ?? 0.1) * BASE_H });
+  const lead = at(cards[cards.length - 1]);
+  return cards.map((c) => ({ x: at(c).x - lead.x, y: at(c).y - lead.y }));
 }
 
 /** in-place-drop: takes the caret away (the finger left the zone, or the drag ended). */
@@ -1062,10 +1090,7 @@ async function endDrag(drop: boolean) {
     if (z.layout === 'free') {
       // free-zone-arrange: each card lands on the outline shown for it
       if (fd?.zone !== id) return;
-      const frac = (n: number, of: number) => Math.max(0, Math.min(1, of ? n / of : 0));
-      const positions = Object.fromEntries(
-        d.hs.map((h, i) => [h, { x: frac(fd.spots[i].x, fd.box.w), y: frac(fd.spots[i].y, fd.box.h) }]),
-      );
+      const positions = Object.fromEntries(d.hs.map((h, i) => [h, toStored(fd.spots[i], fd.box.w)]));
       action = { type: 'move', cards: d.hs, to: id, positions, ...faceFor(z) };
     } else if (pl?.zone === id)
       action = { type: 'move', cards: d.hs, to: id, index: pl.index, ...faceFor(z) };

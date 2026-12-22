@@ -1,8 +1,12 @@
 /**
  * free-zone-arrange: where carried cards land in a free zone, snapping, and the Align tools.
  * Spots are card top-left corners. Landing and snapping work in pixels of the zone's box (only the screen knows the
- * card size); the table stores fractions of the box.
+ * card size); the table stores x as a fraction of the box's width and y in units of the zone's 190px base height
+ * (free-zone-group-tools: the zone grows downwards to fit its cards).
  */
+
+/** free-zone-group-tools: a free zone's least height, and the unit its stored y is measured in. */
+export const BASE_H = 190;
 
 export interface Size {
   w: number;
@@ -24,9 +28,55 @@ export const CASCADE = { x: 0.03, y: 0.01 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-/** Keeps a card wholly inside the box. */
+/** Keeps a card inside the box's width and below its top (the zone grows downwards to fit). */
 export function inside(p: Pt, box: Size, card: Size): Pt {
-  return { x: clamp(p.x, 0, Math.max(0, box.w - card.w)), y: clamp(p.y, 0, Math.max(0, box.h - card.h)) };
+  return { x: clamp(p.x, 0, Math.max(0, box.w - card.w)), y: Math.max(0, p.y) };
+}
+
+/** free-zone-group-tools: a free zone's height for cards at these tops: room for the lowest and half a card more. */
+export function zoneHeight(tops: number[], card: Size): number {
+  return Math.max(BASE_H, ...tops.map((y) => y + card.h * 1.5));
+}
+
+/** Moves a block of spots by (dx, dy), as far as it can go and still sit inside the width and below the top. */
+export function shift(spots: Pt[], dx: number, dy: number, box: Size, card: Size): Pt[] {
+  if (!spots.length) return [];
+  const xs = spots.map((p) => p.x);
+  const ys = spots.map((p) => p.y);
+  const lo = -Math.min(...xs);
+  const hi = Math.max(lo, box.w - card.w - Math.max(...xs));
+  const ddx = clamp(dx, lo, hi);
+  const ddy = Math.max(dy, -Math.min(...ys));
+  return spots.map((p) => ({ x: p.x + ddx, y: p.y + ddy }));
+}
+
+/** free-zone-group-tools: the selection as one block, moved to an edge or the middle of the zone (pixels). */
+export function alignToZone(
+  how: Exclude<AlignHow, 'spaceX' | 'spaceY'>,
+  spots: Pt[],
+  box: Size,
+  card: Size,
+): Pt[] {
+  if (!spots.length) return [];
+  const left = Math.min(...spots.map((p) => p.x));
+  const right = Math.max(...spots.map((p) => p.x)) + card.w;
+  const top = Math.min(...spots.map((p) => p.y));
+  const bottom = Math.max(...spots.map((p) => p.y)) + card.h;
+  let dx = 0;
+  let dy = 0;
+  if (how === 'left') dx = -left;
+  else if (how === 'right') dx = box.w - right;
+  else if (how === 'center') dx = (box.w - (right - left)) / 2 - left;
+  else if (how === 'top') dy = -top;
+  else if (how === 'bottom') dy = box.h - bottom;
+  else dy = (box.h - (bottom - top)) / 2 - top;
+  return shift(spots, dx, dy, box, card);
+}
+
+/** free-zone-group-tools: the carried block keeps its shape: each card at the lead's spot plus its own offset. */
+export function block(lead: Pt, offsets: Pt[], box: Size, card: Size): Pt[] {
+  const spots = offsets.map((o) => ({ x: lead.x + o.x, y: lead.y + o.y }));
+  return shift(spots, 0, 0, box, card);
 }
 
 /** The lead card's spot under the finger (`finger` relative to the box): where the ghost's card is drawn, at the zone's card size. */
@@ -39,7 +89,7 @@ export function leadSpot(finger: Pt, card: Size): Pt {
 export function cascade(lead: Pt, n: number, box: Size, card: Size): Pt[] {
   const first = inside(lead, box, card);
   return Array.from({ length: n }, (_, i) =>
-    inside({ x: first.x + i * CASCADE.x * box.w, y: first.y + i * CASCADE.y * box.h }, box, card),
+    inside({ x: first.x + i * CASCADE.x * box.w, y: first.y + i * CASCADE.y * BASE_H }, box, card),
   );
 }
 

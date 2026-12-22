@@ -492,6 +492,28 @@ function insert(s: TableState, zone: Zone, ids: string[], index: number | undefi
   for (const id of ids) loc.set(id, zone.id);
 }
 
+/** free-zone-group-tools: back-to-back moves within this time share one log line and one Undo. */
+export const MOVE_MERGE_MS = 10_000;
+
+/**
+ * free-zone-group-tools: `order` with the picked cards gathered into one run (their order kept): at the end (front),
+ * the start (back), where the highest picked card was (top) or where the lowest was (bottom).
+ */
+export function layerOrder(order: string[], picked: Set<string>, to: 'front' | 'top' | 'bottom' | 'back'): string[] {
+  const sel = order.filter((c) => picked.has(c));
+  const rest = order.filter((c) => !picked.has(c));
+  let at: number;
+  if (to === 'front') at = rest.length;
+  else if (to === 'back') at = 0;
+  else {
+    const idx = order.flatMap((c, i) => (picked.has(c) ? [i] : []));
+    const anchor = to === 'top' ? idx[idx.length - 1] : idx[0];
+    // the unselected cards below the anchor stay below the run
+    at = order.slice(0, anchor).filter((c) => !picked.has(c)).length;
+  }
+  return [...rest.slice(0, at), ...sel, ...rest.slice(at)];
+}
+
 function resolveCards(s: TableState, ids: string[]): string[] {
   const uniq = [...new Set(ids)];
   for (const id of uniq) if (!s.cards[id]) fail('NO_CARD', 'That card is no longer there');
@@ -705,6 +727,7 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
     case 'rotate':
     case 'reverseCards':
     case 'arrangeCards':
+    case 'layerCards':
       confined = action.cards.every((c) => own(loc.get(c)));
       break;
     case 'flipZone':
@@ -938,7 +961,27 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         z.pos[id] = { x: at.x, y: at.y };
         touched.add(id);
       });
-      log(s, now, actor, `${who} ${action.verb ?? 'aligned'} ${ids.length} card${ids.length === 1 ? '' : 's'} in ${zoneLabel(s, z)}`, 'action', undefined, true);
+      const text = `${who} ${action.verb ?? 'aligned'} ${ids.length} card${ids.length === 1 ? '' : 's'} in ${zoneLabel(s, z)}`;
+      // free-zone-group-tools: back-to-back moves by the same player in the same zone share one line
+      const last = s.log[s.log.length - 1];
+      const merge = action.verb === 'moved' && last && last.actor === actor && last.text === text && now - last.at <= MOVE_MERGE_MS;
+      if (merge) s.log.pop();
+      log(s, now, actor, text, 'action', undefined, true);
+      if (merge) s.log[s.log.length - 1].replaces = last.id;
+      break;
+    }
+    case 'layerCards': {
+      // free-zone-group-tools: the selected cards become one run in the stacking order (later = drawn on top)
+      const ids = resolveCards(s, action.cards);
+      const zid = loc.get(ids[0])!;
+      const z = s.zones[zid];
+      if (!ids.every((id) => loc.get(id) === zid) || z.layout !== 'free') fail('NOT_FREE_ZONE', 'Layer cards in one free zone');
+      if (isOthersOwned(s, z, actor) && !s.settings.openHands) othersZoneError(s, z, true);
+      z.cards = layerOrder(z.cards, new Set(ids), action.to);
+      for (const id of ids) touched.add(id);
+      const n = `${ids.length} card${ids.length === 1 ? '' : 's'}`;
+      const how = { front: `brought ${n} to the front`, top: `levelled ${n} with the top`, bottom: `levelled ${n} with the bottom`, back: `sent ${n} to the back` }[action.to];
+      log(s, now, actor, `${who} ${how} in ${zoneLabel(s, z)}`, 'action', undefined, true);
       break;
     }
     case 'reverseZone': {
@@ -2191,7 +2234,11 @@ export interface UndoInfo {
   actor: string;
   at: number;
   prev: TableState;
+  /** free-zone-group-tools: back-to-back moves with the same key keep the first snapshot (`moved:<zone>`). */
+  merge?: string;
 }
+
+const zoneOfCard = (s: TableState, id: string) => Object.values(s.zones).find((z) => z.cards.includes(id))?.id ?? '';
 
 export class TableEngine {
   undo: UndoInfo | null = null;
@@ -2204,8 +2251,12 @@ export class TableEngine {
     this.state = res.state;
     // request bookkeeping (expiry, an asker leaving the view) is not anyone's action: it must not end an undo window
     if (action.type === 'requestExpire' || action.type === 'seeDrop') return res;
-    if (actor && UNDOABLE.has(action.type)) this.undo = { actor, at: ctx.now, prev };
-    else this.undo = null;
+    if (actor && UNDOABLE.has(action.type)) {
+      // free-zone-group-tools: one Undo takes back a run of step moves
+      const key = action.type === 'arrangeCards' && action.verb === 'moved' ? `moved:${zoneOfCard(prev, action.cards[0])}` : undefined;
+      const keep = key && this.undo?.merge === key && this.undo.actor === actor && ctx.now - this.undo.at <= MOVE_MERGE_MS;
+      this.undo = { actor, at: ctx.now, prev: keep ? this.undo!.prev : prev, ...(key ? { merge: key } : {}) };
+    } else this.undo = null;
     return res;
   }
 
