@@ -17,6 +17,9 @@ export type DeckSheet =
   | { kind: 'cardInfo'; h: string }
   | { kind: 'deal'; zone: string }
   | { kind: 'zonesMove' }
+  /** zone-group-edits */
+  | { kind: 'zonesEdit' }
+  | { kind: 'removeEmpty' }
   /** text-zones: write a text zone's text */
   | { kind: 'text'; zone: string };
 

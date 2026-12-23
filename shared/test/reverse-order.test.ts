@@ -90,11 +90,17 @@ describe('reversing card order (1.1)', () => {
     eng.dispatch({ type: 'move', cards: cards.slice(0, 3), to: alexHand }, ALEX.playerId, ctx());
     const mine = list(eng, alexHand);
     expectFail(() => eng.dispatch({ type: 'reverseCards', cards: mine }, SAM.playerId, ctx()), 'OTHERS_HAND');
-    expectFail(() => eng.dispatch({ type: 'reverseZone', zone: alexHand }, SAM.playerId, ctx()), 'OTHERS_HAND');
+    expectFail(
+      () => eng.dispatch({ type: 'reverseZone', zone: alexHand }, SAM.playerId, ctx()),
+      'OTHERS_HAND',
+    );
     // turn mode: Sam is not the active player, but may reverse his own hand
     eng.dispatch({ type: 'setMode', mode: 'turn' }, ALEX.playerId, ctx());
     const sam = hand(eng.state, SAM.playerId).id;
-    const samCards = eng.state.zones[eng.state.decks[Object.keys(eng.state.decks)[0]].homeZoneId].cards.slice(10, 13);
+    const samCards = eng.state.zones[eng.state.decks[Object.keys(eng.state.decks)[0]].homeZoneId].cards.slice(
+      10,
+      13,
+    );
     eng.dispatch({ type: 'move', cards: samCards, to: sam }, ALEX.playerId, ctx());
     expect(() => eng.dispatch({ type: 'reverseZone', zone: sam }, SAM.playerId, ctx())).not.toThrow();
   });
@@ -114,12 +120,12 @@ describe('reversing card order (1.1)', () => {
 });
 
 describe('moved cards keep their order (1.1)', () => {
-  it('a hand onto a pile: the first card is on top', () => {
+  it('a hand onto a pile: the last card, drawn on top in the fan, is on top (pile-top-stays-on-top)', () => {
     const { eng, discard, alexHand, cards } = table();
     eng.dispatch({ type: 'move', cards: cards.slice(0, 4), to: alexHand }, ALEX.playerId, ctx());
     const inHand = list(eng, alexHand);
     eng.dispatch({ type: 'move', cards: inHand, to: discard }, ALEX.playerId, ctx());
-    expect(list(eng, discard)).toEqual(inHand);
+    expect(list(eng, discard)).toEqual([...inHand].reverse());
   });
 
   it('a pile onto a spread keeps left-to-right order', () => {
@@ -129,23 +135,23 @@ describe('moved cards keep their order (1.1)', () => {
     expect(list(eng, spread)).toEqual(top3);
   });
 
-  it('reversing first gives the other stacking: the card that was uncovered ends on top', () => {
+  it("reversing first gives the other stacking: the hand's first card ends on top", () => {
     const { eng, discard, alexHand, cards } = table();
     eng.dispatch({ type: 'move', cards: cards.slice(0, 4), to: alexHand }, ALEX.playerId, ctx());
     const inHand = list(eng, alexHand);
     eng.dispatch({ type: 'reverseCards', cards: inHand }, ALEX.playerId, ctx());
     eng.dispatch({ type: 'move', cards: list(eng, alexHand), to: discard }, ALEX.playerId, ctx());
-    expect(list(eng, discard)).toEqual([...inHand].reverse());
-    expect(list(eng, discard)[0]).toBe(inHand[3]); // D, which nothing covered in the hand, is on top
+    expect(list(eng, discard)).toEqual(inHand);
+    expect(list(eng, discard)[0]).toBe(inHand[0]); // A, first in the hand before reversing, is on top
   });
 
-  it('a column run keeps its order onto a pile', () => {
+  it('a column run onto a pile puts its lowest card, drawn on top, on top', () => {
     const { eng, discard, cards } = table();
     eng.dispatch({ type: 'zoneAdd', name: 'Col', layout: 'column' } as any, ALEX.playerId, ctx());
     const col = zoneByName(eng.state, 'Col').id;
     eng.dispatch({ type: 'move', cards: cards.slice(0, 4), to: col, face: 'up' }, ALEX.playerId, ctx());
     const run = list(eng, col).slice(1);
     eng.dispatch({ type: 'move', cards: run, to: discard }, ALEX.playerId, ctx());
-    expect(list(eng, discard)).toEqual(run);
+    expect(list(eng, discard)).toEqual([...run].reverse());
   });
 });

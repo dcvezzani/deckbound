@@ -401,6 +401,7 @@ export function DeckTable({ view }: { view: TableView }) {
               + Show zones from other areas
             </button>
             <button onClick={() => st.setSheet({ kind: 'renameArea' })}>Rename, move or remove area</button>
+            <button onClick={() => st.setSheet({ kind: 'removeEmpty' })}>Remove empty zones</button>
           </div>
         )}
         {view.decks.length === 0 && view.me.isHost && (
@@ -728,6 +729,12 @@ function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string
         →
       </button>
       <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
+      <button onClick={() => void act({ type: 'zonesDuplicate', area: areaId, slots: picked })}>
+        Duplicate
+      </button>
+      {picked.length > 1 && (
+        <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesEdit' })}>Edit…</button>
+      )}
       <button onClick={() => useDeck.setState({ zoneSel: [] })}>Clear</button>
     </div>
   );
@@ -781,6 +788,349 @@ function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: st
         <button type="button" onClick={onClose}>
           Cancel
         </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** zone-group-edits: the zone an area slot shows (a per-player group's first copy). */
+const zoneOfSlot = (view: TableView, slot: string) => {
+  const g = slot.includes(':') ? slot.slice(0, slot.indexOf(':')) : slot;
+  return view.zones.find((z) => z.id === g || z.group === g);
+};
+
+/** zone-group-edits: one value shared by every zone, or undefined when they differ. */
+function common<T>(vals: T[]): T | undefined {
+  return vals.every((v) => v === vals[0]) ? vals[0] : undefined;
+}
+
+/** zone-group-edits: a select whose untouched value is the zones' shared one, or Mixed. */
+function MixedSelect<T extends string>({
+  id,
+  label,
+  current,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  current: T | undefined;
+  value: T | undefined;
+  onChange: (v: T) => void;
+  options: [T, string][];
+}) {
+  const shown = value ?? current ?? '';
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={shown} onChange={(e) => onChange(e.target.value as T)}>
+        {shown === '' && <option value="">Mixed</option>}
+        {options.map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+/** zone-group-edits: a checkbox that shows Mixed (indeterminate) until it is changed. */
+function MixedCheck({
+  label,
+  current,
+  value,
+  onChange,
+}: {
+  label: string;
+  current: boolean | undefined;
+  value: boolean | undefined;
+  onChange: (v: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const shown = value ?? current;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = shown === undefined;
+  });
+  return (
+    <label className="row small-text" style={{ marginTop: 8 }}>
+      <input ref={ref} type="checkbox" checked={!!shown} onChange={(e) => onChange(e.target.checked)} />{' '}
+      {label}
+      {shown === undefined && <span className="muted"> (mixed)</span>}
+    </label>
+  );
+}
+
+/** zone-group-edits: Edit… for two or more picked zones: the settings they all have, Kind and Name as. */
+function ZonesEditSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
+  const picked = useDeck((s) => s.zoneSel);
+  const area = view.areas.find((a) => a.id === areaId);
+  const slots = (area?.slots ?? []).filter((x) => picked.includes(x));
+  const zones = slots.map((x) => zoneOfSlot(view, x)).filter((z): z is ZoneView => !!z);
+  const [nameAs, setNameAs] = useState('');
+  const [kind, setKind] = useState<ZoneLayout>();
+  const [width, setWidth] = useState<'fit' | 'half' | 'full'>();
+  const [newRow, setNewRow] = useState<boolean>();
+  const [compact, setCompact] = useState<boolean>();
+  const [overlap, setOverlap] = useState<boolean>();
+  const [drop, setDrop] = useState<DropSpot>();
+  const [snap, setSnap] = useState<SnapChoice>();
+  const [face, setFace] = useState<ArrivalFace>();
+  const [lockH, setLockH] = useState<boolean>();
+  const [slotSnap, setSlotSnap] = useState<boolean>();
+  if (!area || zones.length < 2) return null;
+  const curKind = common(zones.map((z) => z.layout));
+  const kinds = kind ? [kind] : [...new Set(zones.map((z) => z.layout))];
+  const all = (f: (l: ZoneLayout) => boolean) => kinds.every(f);
+  const isFree = all((l) => l === 'free');
+  const allSlots = isFree && !kind && zones.every((z) => !!z.slots?.length);
+  const losing =
+    kind && kind !== 'free' ? zones.filter((z) => z.layout === 'free' && z.cards.length).length : 0;
+  const mustEmpty = kind === 'counters' || kind === 'text' ? zones.filter((z) => z.cards.length) : [];
+  const save = async () => {
+    const set: Record<string, unknown> = {};
+    if (width) set.width = width;
+    if (newRow !== undefined) set.newRow = newRow;
+    if (compact !== undefined) set.compact = compact;
+    if (overlap !== undefined && all((l) => l === 'column')) set.overlap = overlap;
+    if (drop && all(offersDrop)) set.drop = drop === 'default' ? null : drop;
+    if (snap && isFree) set.snap = snap === 'default' ? null : snap;
+    if (face && all((l) => l !== 'counters' && l !== 'text')) set.face = face === 'default' ? null : face;
+    if (lockH !== undefined && isFree) set.lockH = lockH;
+    if (slotSnap !== undefined && allSlots) set.slotSnap = slotSnap;
+    const heights: Record<string, number> = {};
+    if (lockH)
+      for (const z of zones) {
+        const el = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(z.id)}"] .dk-free`);
+        if (el) heights[z.id] = Math.min(50, Math.max(1, el.getBoundingClientRect().height / BASE_H));
+      }
+    const ok = await act({
+      type: 'zonesEdit',
+      area: areaId,
+      slots,
+      set,
+      ...(kind && kind !== curKind ? { kind } : {}),
+      ...(nameAs.trim() ? { nameAs: nameAs.trim() } : {}),
+      ...(Object.keys(heights).length ? { heights } : {}),
+    });
+    if (ok) onClose();
+  };
+  const cur = <T,>(f: (z: ZoneView) => T) => common(zones.map(f));
+  return (
+    <Sheet title={`Edit ${zones.length} zones`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label htmlFor="dk-gn">Name as</label>
+        <input
+          id="dk-gn"
+          value={nameAs}
+          maxLength={36}
+          placeholder="Keep their names"
+          onChange={(e) => setNameAs(e.target.value)}
+        />
+        {nameAs.trim() && (
+          <p className="small-text muted" data-testid="name-as-note">
+            {nameAs.trim()} 1 to {nameAs.trim()} {zones.length}, in board order
+          </p>
+        )}
+        <MixedSelect
+          id="dk-gk"
+          label="Kind"
+          current={curKind}
+          value={kind}
+          onChange={setKind}
+          options={(Object.keys(LAYOUT_NAMES) as ZoneLayout[]).map((l) => [l, LAYOUT_NAMES[l]])}
+        />
+        {losing > 0 && (
+          <p className="small-text" role="alert" data-testid="kind-warning">
+            {losing === 1 ? '1 free zone' : `${losing} free zones`} will lose their card spots and positions.
+          </p>
+        )}
+        {mustEmpty.length > 0 && (
+          <p className="small-text" role="alert" data-testid="kind-refused">
+            Empty {mustEmpty.map((z) => z.name).join(', ')} first.
+          </p>
+        )}
+        <MixedSelect
+          id="dk-gw"
+          label="Width"
+          current={cur((z) => z.width ?? 'fit')}
+          value={width}
+          onChange={setWidth}
+          options={[
+            ['fit', 'Fit its cards'],
+            ['half', 'Half the row'],
+            ['full', 'Full row'],
+          ]}
+        />
+        <MixedCheck
+          label="Start a new row"
+          current={cur((z) => !!z.newRow)}
+          value={newRow}
+          onChange={setNewRow}
+        />
+        <MixedCheck
+          label="Compact (small cards, only the room they need)"
+          current={cur((z) => !!z.compact)}
+          value={compact}
+          onChange={setCompact}
+        />
+        {all((l) => l === 'column') && (
+          <MixedCheck
+            label="Overlap with neighbouring columns (bigger cards)"
+            current={cur((z) => !!z.overlap)}
+            value={overlap}
+            onChange={setOverlap}
+          />
+        )}
+        {all(offersDrop) && (
+          <MixedSelect
+            id="dk-gd"
+            label="Drop spot"
+            current={cur((z) => (z.drop ?? 'default') as DropSpot)}
+            value={drop}
+            onChange={setDrop}
+            options={[
+              ['default', "Default (each player's own)"],
+              ['inplace', 'In place'],
+              ['lens', 'Choose with the lens'],
+            ]}
+          />
+        )}
+        {isFree && (
+          <MixedSelect
+            id="dk-gs"
+            label="Snap"
+            current={cur((z) => (z.snap ?? 'default') as SnapChoice)}
+            value={snap}
+            onChange={setSnap}
+            options={[
+              ['default', "Default (each player's own)"],
+              ['off', 'Off'],
+              ['cards', 'To other cards'],
+              ['grid', 'To a grid'],
+            ]}
+          />
+        )}
+        {isFree && (
+          <MixedCheck
+            label="Lock height (cards stop at its bottom edge)"
+            current={kind ? false : cur((z) => !!z.lockH)}
+            value={lockH}
+            onChange={setLockH}
+          />
+        )}
+        {allSlots && (
+          <MixedCheck
+            label="Snap to card positions"
+            current={cur((z) => z.slotSnap !== false)}
+            value={slotSnap}
+            onChange={setSlotSnap}
+          />
+        )}
+        {all((l) => l !== 'counters' && l !== 'text') && (
+          <MixedSelect
+            id="dk-gf"
+            label="Face on arrival"
+            current={cur((z) => (z.face ?? 'default') as ArrivalFace)}
+            value={face}
+            onChange={setFace}
+            options={[
+              ['default', 'Default'],
+              ['up', 'Face up'],
+              ['down', 'Face down'],
+            ]}
+          />
+        )}
+        <div className="actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={mustEmpty.length > 0}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/** zone-group-edits: the area's zones Remove empty zones would take off the table. */
+function emptyZones(view: TableView, areaId: string) {
+  const area = view.areas.find((a) => a.id === areaId);
+  const homes = new Set(view.decks.map((d) => d.homeZoneId));
+  const seen = new Set<string>();
+  const out: { id: string; name: string; also: string[] }[] = [];
+  for (const slot of area?.slots ?? []) {
+    const z = zoneOfSlot(view, slot);
+    if (!z || z.kind === 'hand' || z.layout === 'text' || z.layout === 'counters') continue;
+    const id = z.kind === 'player' && z.group ? z.group : z.id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const copies = z.kind === 'player' ? view.zones.filter((x) => x.group === z.group) : [z];
+    if (copies.some((c) => c.cards.length || homes.has(c.id))) continue;
+    const of = (sl: string) => (sl.includes(':') ? sl.slice(0, sl.indexOf(':')) : sl) === id;
+    const also = view.areas.filter((a) => a.id !== areaId && a.slots.some(of)).map((a) => a.name);
+    out.push({ id, name: z.name, also });
+  }
+  return out;
+}
+
+/** zone-group-edits: Remove empty zones: a confirm listing them (and where else each is shown). */
+function RemoveEmptySheet({
+  view,
+  areaId,
+  onClose,
+}: {
+  view: TableView;
+  areaId: string;
+  onClose: () => void;
+}) {
+  const list = emptyZones(view, areaId);
+  const area = view.areas.find((a) => a.id === areaId);
+  return (
+    <Sheet title="Remove empty zones" onClose={onClose}>
+      {list.length === 0 ? (
+        <p data-testid="no-empty-zones">{area?.name ?? 'This area'} has no empty zones to remove.</p>
+      ) : (
+        <>
+          <p>
+            Remove {list.length === 1 ? 'this zone' : `these ${list.length} zones`} from the table? Text and
+            counter zones and decks&apos; home piles are kept.
+          </p>
+          <ul aria-label="Empty zones" className="dk-empty-list">
+            {list.map((z) => (
+              <li key={z.id}>
+                {z.name}
+                {z.also.length > 0 && (
+                  <span className="muted small-text">
+                    {' '}
+                    (also in {z.also.join(', ')}: removing it takes it off the table)
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="actions">
+        <button onClick={onClose}>Cancel</button>
+        {list.length > 0 && (
+          <button
+            className="danger"
+            onClick={async () =>
+              (await act({ type: 'zonesRemoveEmpty', area: areaId, zones: list.map((z) => z.id) })) &&
+              onClose()
+            }
+          >
+            Remove {list.length === 1 ? '1 zone' : `${list.length} zones`}
+          </button>
+        )}
       </div>
     </Sheet>
   );
@@ -2366,6 +2716,10 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <RenameAreaSheet view={view} areaId={areaId} onClose={close} />;
     case 'zonesMove':
       return <ZonesMoveSheet view={view} areaId={areaId} onClose={close} />;
+    case 'zonesEdit':
+      return <ZonesEditSheet view={view} areaId={areaId} onClose={close} />;
+    case 'removeEmpty':
+      return <RemoveEmptySheet view={view} areaId={areaId} onClose={close} />;
     case 'text':
       return <TextSheet view={view} zoneId={sheet.zone} onClose={close} />;
   }

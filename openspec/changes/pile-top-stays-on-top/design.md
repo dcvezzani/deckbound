@@ -8,6 +8,8 @@
 - **Everything else is unchanged:** non-pile destinations keep the carried order (dealing from a pile into a spread still puts the old top card leftmost); single-card moves are unaffected; the log text, undo and the `positions` record are untouched.
 - **Where:** the reducer (shared), so every path that moves a group onto a pile (drag, drop on a chip into a pile-layout hand is not a pile; selection bar Move to…) behaves the same, and the server is the single source of truth.
 
+- **Earlier tests:** the reverse-order change's unit tests encoded the old stacking (a hand's first card on top, Reverse first for the other way). No spec stated it; those tests now expect the new stacking, and Reverse before moving gives the old one.
+
 ## Risks / Trade-offs
 
 - A player used to the old order sees the opposite stacking after gathering a hand; the new order matches what they see before letting go.

@@ -19,7 +19,7 @@ import {
   type Zone,
   DEFAULT_IDLE_DAYS,
 } from './table.js';
-import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
+import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, parseSlot, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
 export interface Rng {
@@ -357,6 +357,23 @@ function privatePileGroup(s: TableState): string | undefined {
   return g && Object.values(s.zones).some((z) => z.group === g) ? g : undefined;
 }
 
+/** zone-group-edits: the zone an area slot shows (a per-player group's first copy). */
+function slotZone(s: TableState, slot: string): Zone | undefined {
+  const g = slotGroup(slot);
+  return s.zones[g] ?? s.zoneOrder.map((id) => s.zones[id]).find((z) => z?.kind === 'player' && z.group === g);
+}
+
+/** zone-group-edits: "Pyramid" -> "Pyramid 2" (or the next number no zone on the table has); a trailing number is replaced. */
+function copyName(s: TableState, name: string): string {
+  const taken = new Set(Object.values(s.zones).map((z) => z.name));
+  const base = name.replace(/ \d+$/, '') || name;
+  for (let n = 2; ; n++) {
+    const suffix = ` ${n}`;
+    const out = base.slice(0, 40 - suffix.length) + suffix;
+    if (!taken.has(out)) return out;
+  }
+}
+
 function pruneAreaRefs(s: TableState) {
   const live = new Set(Object.values(s.zones).map(slotOf));
   const keep = (sl: string) => {
@@ -520,6 +537,26 @@ export function layerOrder(order: string[], picked: Set<string>, to: 'front' | '
   return [...rest.slice(0, at), ...sel, ...rest.slice(at)];
 }
 
+/**
+ * pile-top-stays-on-top: the order several cards are stacked in on a pile, top first. The carried list is turned over as
+ * a whole (a hand's, spread's or column's last card and a free zone's frontmost card were drawn on top), then each run
+ * that came from a pile is turned back so that pile's top card stays on top.
+ */
+export function pileStackOrder(s: TableState, ids: string[], loc: Map<string, string>): string[] {
+  const rev = [...ids].reverse();
+  const out: string[] = [];
+  for (let i = 0; i < rev.length; ) {
+    const z = loc.get(rev[i]);
+    let j = i + 1;
+    while (j < rev.length && loc.get(rev[j]) === z) j++;
+    const run = rev.slice(i, j);
+    if (z && s.zones[z]?.layout === 'pile') run.reverse();
+    out.push(...run);
+    i = j;
+  }
+  return out;
+}
+
 function resolveCards(s: TableState, ids: string[]): string[] {
   const uniq = [...new Set(ids)];
   for (const id of uniq) if (!s.cards[id]) fail('NO_CARD', 'That card is no longer there');
@@ -626,7 +663,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneHeight', 'zoneSlots', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneHeight', 'zoneSlots', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'zonesDuplicate', 'zonesEdit', 'zonesRemoveEmpty', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -643,6 +680,9 @@ function editAreas(s: TableState, action: AnyAction): string[] {
     case 'zoneRemove':
       return s.zones[action.zone] ? areasOf(s, s.zones[action.zone]).map((a) => a.id) : [];
     case 'zonesMove':
+    case 'zonesDuplicate':
+    case 'zonesEdit':
+    case 'zonesRemoveEmpty':
     case 'areaUpdate':
     case 'areaRemove':
     case 'areaMove':
@@ -896,8 +936,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
   switch (action.type) {
     // ----------------------------------------------------------------- cards
     case 'move': {
-      const ids = resolveCards(s, action.cards);
+      let ids = resolveCards(s, action.cards);
       const to = getZone(s, action.to);
+      if (to.layout === 'pile' && ids.length > 1) ids = pileStackOrder(s, ids, loc);
       const from = doMove(ids, to, action);
       logMove(ids, from, to);
       break;
@@ -1576,6 +1617,130 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (next.every((x, i) => x === a.slots[i])) break;
       a.slots = next;
       log(s, now, actor, `${who} moved ${what} in ${a.name}`, 'system');
+      break;
+    }
+    case 'zonesDuplicate': {
+      const a = getArea(s, action.area);
+      const picks = a.slots.filter((x) => action.slots.includes(x));
+      if (!picks.length) fail('NOT_IN_AREA', `Those zones are not in ${a.name}`);
+      const names: string[] = [];
+      for (const slot of picks) {
+        const src = slotZone(s, slot);
+        if (!src || src.kind === 'hand') continue;
+        const per = src.kind === 'player' && !!src.group;
+        const parsed = parseSlot(slot, s.zones);
+        const copies = parsed.kind === 'all' ? 'all' : parsed.kind === 'seat' ? parsed.seatId : 'viewed';
+        const after = per ? copiesOf(s, src).at(-1)!.id : src.id;
+        const z = addZone(
+          s,
+          {
+            name: copyName(s, src.name),
+            layout: src.layout,
+            color: src.color,
+            width: src.width,
+            newRow: src.newRow,
+            compact: src.compact,
+            overlap: src.overlap,
+            drop: src.drop,
+            snap: src.snap,
+            face: src.face,
+            h: src.h,
+            lockH: src.lockH,
+            slots: src.slots,
+            slotSnap: src.slotSnap,
+            text: src.text,
+            perPlayer: per,
+            area: a.id,
+            copies,
+            as: a.asZones?.includes(slot) ? 'zones' : undefined,
+          },
+          { after },
+        );
+        // the copy's slot goes right after the original's in this area
+        const mine = a.slots.find((x) => slotGroup(x) === slotOf(z))!;
+        a.slots = a.slots.filter((x) => x !== mine);
+        a.slots.splice(a.slots.indexOf(slot) + 1, 0, mine);
+        if (per) normalizeOrder(s);
+        names.push(src.name);
+      }
+      if (!names.length) break;
+      log(s, now, actor, `${who} duplicated ${names.length === 1 ? names[0] : `${names.length} zones`}`, 'system');
+      break;
+    }
+    case 'zonesEdit': {
+      const a = getArea(s, action.area);
+      const picks = a.slots.filter((x) => action.slots.includes(x));
+      const zones = picks.map((x) => slotZone(s, x)).filter((z): z is Zone => !!z);
+      if (!zones.length) fail('NOT_IN_AREA', `Those zones are not in ${a.name}`);
+      if (zones.some((z) => z.kind === 'hand')) fail('HAND_ZONE', 'Hands are edited one at a time');
+      const kind = action.kind;
+      if (kind === 'counters' || kind === 'text') {
+        const full = zones.filter((z) => copiesOf(s, z).some((c) => c.cards.length));
+        if (full.length) fail('ZONE_NOT_EMPTY', `Empty ${full.map((z) => z.name).join(', ')} first`);
+      }
+      const set = action.set ?? {};
+      zones.forEach((target, i) => {
+        for (const z of copiesOf(s, target)) {
+          if (action.nameAs) z.name = `${action.nameAs} ${i + 1}`;
+          if (kind && kind !== z.layout) {
+            if (kind !== 'text') delete z.text;
+            z.layout = kind;
+            z.pos = {};
+          }
+          if (set.color) z.color = set.color;
+          if (set.width === null) delete z.width;
+          else if (set.width) z.width = set.width;
+          const flag = (k: 'newRow' | 'compact' | 'overlap', v: boolean | undefined) => {
+            if (v === true) z[k] = true;
+            else if (v === false) delete z[k];
+          };
+          flag('newRow', set.newRow);
+          flag('compact', set.compact);
+          flag('overlap', set.overlap);
+          if (set.drop === null) delete z.drop;
+          else if (set.drop) z.drop = set.drop;
+          if (set.face === null) delete z.face;
+          else if (set.face && z.layout !== 'counters') z.face = set.face;
+          if (z.layout === 'free') {
+            if (set.snap === null) delete z.snap;
+            else if (set.snap) z.snap = set.snap;
+            if (set.lockH === true) {
+              z.h = Math.round((action.heights?.[target.id] ?? z.h ?? 1) * 100) / 100;
+              z.lockH = true;
+            } else if (set.lockH === false) delete z.lockH;
+            if (set.slotSnap === false) z.slotSnap = false;
+            else if (set.slotSnap === true) delete z.slotSnap;
+          } else {
+            delete z.snap;
+            delete z.h;
+            delete z.lockH;
+            delete z.slots;
+            delete z.slotSnap;
+          }
+        }
+      });
+      if (kind === 'counters') for (const z of zones) s.counters = s.counters.filter((c) => c.zone !== z.id);
+      log(s, now, actor, `${who} edited ${zones.length} zones`, 'system');
+      break;
+    }
+    case 'zonesRemoveEmpty': {
+      const a = getArea(s, action.area);
+      const inArea = new Set(a.slots.map(slotGroup));
+      const removed: string[] = [];
+      for (const zid of action.zones) {
+        if (!inArea.has(zid)) continue;
+        const z = slotZone(s, zid);
+        if (!z || z.kind === 'hand' || z.layout === 'text' || z.layout === 'counters') continue;
+        const all = copiesOf(s, z);
+        if (all.some((c) => c.cards.length)) continue;
+        if (Object.values(s.decks).some((d) => all.some((c) => c.id === d.homeZoneId))) continue;
+        for (const c of all) delete s.zones[c.id];
+        removed.push(z.name);
+      }
+      if (!removed.length) break;
+      s.zoneOrder = s.zoneOrder.filter((x) => s.zones[x]);
+      pruneAreaRefs(s);
+      log(s, now, actor, `${who} removed ${removed.length === 1 ? removed[0] : `${removed.length} empty zones`} from ${a.name}`, 'system');
       break;
     }
     case 'areaEdit': {

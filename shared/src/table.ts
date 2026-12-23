@@ -455,6 +455,37 @@ export const ActionSchema = z.discriminatedUnion('type', [
     slots: z.array(z.string().max(200)).min(1).max(100),
     to: z.union([z.object({ step: z.union([z.literal(-1), z.literal(1)]) }), z.object({ index: z.number().int().min(0) }), z.object({ area: id })]),
   }),
+  /** zone-group-edits: an empty copy of each picked slot of `area`, right after it, with the next free numbered name. */
+  z.object({ type: z.literal('zonesDuplicate'), area: id, slots: z.array(z.string().max(200)).min(1).max(100) }),
+  /**
+   * zone-group-edits: change the picked slots' zones together. `set` holds only the settings being changed; `kind` changes
+   * every zone's layout (all or nothing); `nameAs` names them "<nameAs> 1…n" in the area's order. `heights`: a free
+   * zone's shown height (in card heights) to keep when its height is locked.
+   */
+  z.object({
+    type: z.literal('zonesEdit'),
+    area: id,
+    slots: z.array(z.string().max(200)).min(2).max(100),
+    set: z
+      .object({
+        color: zoneColor.optional(),
+        width: z.enum(WIDTHS).nullable().optional(),
+        newRow: z.boolean().optional(),
+        compact: z.boolean().optional(),
+        overlap: z.boolean().optional(),
+        drop: z.enum(['inplace', 'lens']).nullable().optional(),
+        snap: z.enum(['off', 'cards', 'grid']).nullable().optional(),
+        face: z.enum(['up', 'down']).nullable().optional(),
+        lockH: z.boolean().optional(),
+        slotSnap: z.boolean().optional(),
+      })
+      .default({}),
+    kind: z.enum(LAYOUTS).optional(),
+    nameAs: z.string().min(1).max(36).optional(),
+    heights: z.record(z.string().max(100), z.number().min(0.5).max(FREE_Y_MAX)).optional(),
+  }),
+  /** zone-group-edits: remove the listed zones of `area` that are still empty (never text, counters or a deck's home). */
+  z.object({ type: z.literal('zonesRemoveEmpty'), area: id, zones: z.array(id).min(1).max(200) }),
   // --- areas (editing needs the area's lock: areaEdit on)
   z.object({ type: z.literal('areaAdd'), name: z.string().min(1).max(40) }),
   z.object({ type: z.literal('areaUpdate'), area: id, name: z.string().min(1).max(40) }),
@@ -571,4 +602,8 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'setNotes',
   // move-zone-groups: moving several zones together is one Undo step
   'zonesMove',
+  // zone-group-edits: each is one Undo step
+  'zonesDuplicate',
+  'zonesEdit',
+  'zonesRemoveEmpty',
 ]);
