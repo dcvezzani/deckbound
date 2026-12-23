@@ -91,6 +91,10 @@ export interface Zone {
   h?: number;
   /** free-zone-height: the zone stays at `h` and cards stop at its bottom edge. */
   lockH?: boolean;
+  /** free-zone-card-positions: where cards belong, in order (same units as `pos`). */
+  slots?: { x: number; y: number }[];
+  /** free-zone-card-positions: false turns snapping to the positions off (missing = on). */
+  slotSnap?: false;
 }
 
 export interface Seat {
@@ -388,6 +392,13 @@ export const ActionSchema = z.discriminatedUnion('type', [
     h: z.number().min(0.5).max(FREE_Y_MAX).nullable().optional(),
     lockH: z.boolean().optional(),
   }),
+  /** free-zone-card-positions: set (null clears) a free zone's card positions, and turn snapping to them on or off. */
+  z.object({
+    type: z.literal('zoneSlots'),
+    zone: id,
+    slots: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })).max(520).nullable().optional(),
+    slotSnap: z.boolean().optional(),
+  }),
   /** switch-per-player: make a zone one per player (cards to the actor's copy) or shared (every copy's cards gathered). */
   z.object({
     type: z.literal('zoneSetPerPlayer'),
@@ -499,6 +510,7 @@ export type AnyAction = Action | SystemAction;
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'applySetup',
   'zoneHeight',
+  'zoneSlots',
   'move',
   'flip',
   'flipZone',

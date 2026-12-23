@@ -2158,3 +2158,13 @@ body.dk-dragging {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+
+/* free-zone-card-positions: a faint outline where a card belongs and none sits */
+.dk-fpos {
+  position: absolute;
+  width: var(--card-w);
+  aspect-ratio: 5 / 7;
+  border: 2px dashed rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  pointer-events: none;
+}

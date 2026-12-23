@@ -72,6 +72,9 @@ export interface ZoneView {
   h?: number | null;
   /** free-zone-height: locked at `h`. */
   lockH?: boolean;
+  /** free-zone-card-positions: where cards belong, in order, and whether carried cards snap to them. */
+  slots?: { x: number; y: number }[];
+  slotSnap?: boolean;
   /** Per-player zones: the definition every seat's copy shares. */
   group?: string;
   /** text-zones: what a text zone says (public). */

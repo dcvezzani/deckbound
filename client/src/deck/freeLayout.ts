@@ -201,3 +201,32 @@ export function align(how: AlignHow, spots: Pt[]): Pt[] {
 /** The log verb for an Align tool. */
 export const alignVerb = (how: AlignHow): 'aligned' | 'spaced' =>
   how.startsWith('space') ? 'spaced' : 'aligned';
+
+/**
+ * free-zone-card-positions: the position (pixels) nearest the lead card's spot, within a third of a card's width,
+ * filled or not (a card can stack on another); -1 when none is near.
+ */
+export function nearestSlot(lead: Pt, slots: Pt[], box: Size, card: Size): number {
+  const at = inside(lead, box, card);
+  let best = -1;
+  let bestD = card.w / 3;
+  slots.forEach((p, i) => {
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d <= bestD) {
+      best = i;
+      bestD = d;
+    }
+  });
+  return best;
+}
+
+/** free-zone-card-positions: one card to a position from `start` on, in order; cards past the end fan out from the last. */
+export function slotSpots(start: number, n: number, slots: Pt[], box: Size, card: Size): Pt[] {
+  const last = slots[slots.length - 1];
+  return Array.from({ length: n }, (_, i) => {
+    const p = slots[start + i];
+    if (p) return { x: p.x, y: p.y };
+    const k = start + i - (slots.length - 1);
+    return inside({ x: last.x + k * CASCADE.x * box.w, y: last.y + k * CASCADE.y * BASE_H }, box, card);
+  });
+}

@@ -8,7 +8,9 @@ import {
   gridPoints,
   inside,
   leadSpot,
+  nearestSlot,
   shift,
+  slotSpots,
   snap,
   zoneHeight,
 } from './freeLayout';
@@ -151,5 +153,28 @@ describe('free-zone-height: a locked box stops cards at its bottom edge', () => 
       ).map((p) => p.y),
     ).toEqual([110, 130]);
     expect(block({ x: 0, y: 190 }, [{ x: 0, y: 0 }], { ...box, lock: true }, card)[0].y).toBe(130);
+  });
+});
+
+describe('free-zone-card-positions: snapping to positions', () => {
+  const box = { w: 300, h: 190 };
+  const card = { w: 50, h: 70 };
+  const slots = [
+    { x: 100, y: 0 },
+    { x: 60, y: 40 },
+    { x: 140, y: 40 },
+  ];
+  it('picks the nearest position within a third of a card, filled or not', () => {
+    expect(nearestSlot({ x: 105, y: 5 }, slots, box, card)).toBe(0);
+    expect(nearestSlot({ x: 135, y: 45 }, slots, box, card)).toBe(2);
+    expect(nearestSlot({ x: 200, y: 100 }, slots, box, card)).toBe(-1);
+  });
+  it('gives one card to each position in order, then fans out from the last', () => {
+    expect(slotSpots(1, 2, slots, box, card)).toEqual([slots[1], slots[2]]);
+    const s = slotSpots(1, 4, slots, box, card);
+    expect(s.slice(0, 2)).toEqual([slots[1], slots[2]]);
+    expect(s[2].x).toBeCloseTo(140 + 9);
+    expect(s[3].x).toBeCloseTo(140 + 18);
+    expect(s[3].y).toBeCloseTo(40 + 3.8);
   });
 });

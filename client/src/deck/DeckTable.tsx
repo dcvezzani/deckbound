@@ -1323,6 +1323,14 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
       style={{ height }}
       {...(locked ? { 'data-lock': '1' } : {})}
     >
+      {openSlots(zone).map((p, i) => (
+        <div
+          className="dk-fpos"
+          key={`pos${i}`}
+          aria-hidden="true"
+          style={{ left: `${p.x * 100}%`, top: `${p.y * BASE_H}px` }}
+        />
+      ))}
       {zone.cards.map((c) => (
         <div
           className="dk-fslot"
@@ -1336,6 +1344,15 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
       {edit && !locked && <FreeResize zone={zone} live={live} setLive={setLive} />}
     </div>
   );
+}
+
+/** free-zone-card-positions: the zone's positions with no card on them (outlined). */
+function openSlots(zone: ZoneView): { x: number; y: number }[] {
+  const slots = zone.slots ?? [];
+  if (!slots.length) return [];
+  const on = (p: { x: number; y: number }) =>
+    zone.cards.some((c) => Math.abs((c.x ?? 0.1) - p.x) < 0.005 && Math.abs((c.y ?? 0.1) - p.y) < 0.02);
+  return slots.filter((p) => !on(p));
 }
 
 /** free-zone-height: lock at the height the zone shows on this screen (so no card is cut off), or unlock. */
@@ -3084,7 +3101,9 @@ function ZoneEditSheet({
   const [copies, setCopies] = useState('viewed');
   const [newAs, setNewAs] = useState<'players' | 'zones'>('players');
   const [lockH, setLockH] = useState(!!z?.lockH);
+  const [slotSnap, setSlotSnap] = useState(z?.slotSnap !== false);
   if (!z) return null;
+  const hasSlots = !!z.slots?.length;
   const switching = z.kind !== 'hand' && perPlayer !== wasPer;
   // the zone's id once switched: a copy of the group (the zone's id), or the group's id back
   const seatIds = view.seats.map((x) => x.id);
@@ -3117,6 +3136,10 @@ function ZoneEditSheet({
               face: face !== 'default' && layout !== 'counters' && layout !== 'text' ? face : null,
             })) &&
             (layout !== 'free' || lockH === !!z.lockH || (await act(lockAction(afterId, lockH)))) &&
+            (layout !== 'free' ||
+              !hasSlots ||
+              slotSnap === (z.slotSnap !== false) ||
+              (await act({ type: 'zoneSlots', zone: afterId, slotSnap }))) &&
             (!hasShowAs ||
               switching ||
               showAs === wasAs ||
@@ -3162,6 +3185,41 @@ function ZoneEditSheet({
             <input type="checkbox" checked={lockH} onChange={(e) => setLockH(e.target.checked)} /> Lock height
             (cards stop at its bottom edge)
           </label>
+        )}
+        {layout === 'free' && z.layout === 'free' && (
+          <div className="dk-slot-tools" role="group" aria-label="Card positions">
+            <p className="small-text muted" style={{ margin: '8px 0 4px' }}>
+              Card positions: {hasSlots ? z.slots!.length : 'none'}
+            </p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={!z.cards.length}
+                onClick={() =>
+                  void act({
+                    type: 'zoneSlots',
+                    zone: z.id,
+                    slots: z.cards.slice(0, 520).map((c) => ({ x: c.x ?? 0.1, y: c.y ?? 0.1 })),
+                  })
+                }
+              >
+                Use current spots as card positions
+              </button>
+              <button
+                type="button"
+                disabled={!hasSlots}
+                onClick={() => void act({ type: 'zoneSlots', zone: z.id, slots: null })}
+              >
+                Clear card positions
+              </button>
+            </div>
+            {hasSlots && (
+              <label className="row small-text" style={{ marginTop: 8 }}>
+                <input type="checkbox" checked={slotSnap} onChange={(e) => setSlotSnap(e.target.checked)} />{' '}
+                Snap to card positions
+              </label>
+            )}
+          </div>
         )}
         {layout !== 'counters' && layout !== 'text' && (
           <FaceChoice id="dk-ef" value={face} onChange={setFace} />

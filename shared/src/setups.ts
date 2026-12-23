@@ -56,6 +56,9 @@ export const SetupZoneSchema = z.object({
   /** free-zone-height: a free zone's set height (190px units) and lock. */
   h: z.number().min(0.5).max(FREE_Y_MAX).optional(),
   lockH: z.boolean().optional(),
+  /** free-zone-card-positions: a free zone's card positions and position snapping. */
+  slots: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })).max(520).optional(),
+  slotSnap: z.boolean().optional(),
   down: SetupCountSchema.default(0),
   up: SetupCountSchema.default(0),
 });
@@ -134,6 +137,9 @@ export interface PlanZone {
   /** free-zone-height */
   h?: number;
   lockH?: boolean;
+  /** free-zone-card-positions */
+  slots?: { x: number; y: number }[];
+  slotSnap?: false;
 }
 export type PlanTarget = { zone: string } | { zone: string; seat: number } | { hand: number };
 export interface PlanDeal {
@@ -253,7 +259,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}), ...(z.layout === 'free' && z.spots?.length ? { spots: z.spots } : {}), ...(z.layout === 'free' && z.h ? { h: z.h } : {}), ...(z.layout === 'free' && z.h && z.lockH ? { lockH: true } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}), ...(z.layout === 'free' && z.spots?.length ? { spots: z.spots } : {}), ...(z.layout === 'free' && z.h ? { h: z.h } : {}), ...(z.layout === 'free' && z.h && z.lockH ? { lockH: true } : {}), ...(z.layout === 'free' && z.slots?.length ? { slots: z.slots } : {}), ...(z.layout === 'free' && z.slotSnap === false ? { slotSnap: false as const } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true, ...(z.private ? { private: true } : {}) });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -438,6 +444,8 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(spots.length ? { spots } : {}),
       ...(z.layout === 'free' && z.h ? { h: z.h } : {}),
       ...(z.layout === 'free' && z.h && z.lockH ? { lockH: true } : {}),
+      ...(z.layout === 'free' && z.slots?.length ? { slots: z.slots.map((p) => ({ ...p })) } : {}),
+      ...(z.layout === 'free' && z.slotSnap === false ? { slotSnap: false } : {}),
       down,
       up,
     };

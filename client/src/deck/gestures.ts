@@ -28,7 +28,7 @@ import {
 } from './handling';
 import { dropMode, getDropMode } from '../lib/dropPrefs';
 import { getSnapPrefs, snapFor } from '../lib/snapPrefs';
-import { BASE_H, block, cascade, leadSpot, snap } from './freeLayout';
+import { BASE_H, block, cascade, leadSpot, nearestSlot, slotSpots, snap } from './freeLayout';
 
 export const HOLD_MS = 500;
 /** card-full-view: pressing and holding still on a card opens it in full view. */
@@ -882,8 +882,26 @@ function freeMove(key: string | null, x: number, y: number) {
   const others = z.cards
     .filter((c) => !d.hs.includes(c.h))
     .map((c) => ({ x: (c.x ?? 0.1) * box.w, y: (c.y ?? 0.1) * BASE_H }));
-  const lead = snap(leadSpot({ x: x - r.left, y: y - r.top }, card), others, box, card, opts);
+  const raw = leadSpot({ x: x - r.left, y: y - r.top }, card);
   const shape = blockShape(v!, d.hs);
+  // free-zone-card-positions: a position near the lead wins over the zone's Snap (one card per position, in order)
+  const slotPx =
+    z.slotSnap !== false ? (z.slots ?? []).map((p) => ({ x: p.x * box.w, y: p.y * BASE_H })) : [];
+  const hit = nearestSlot(raw, slotPx, box, card);
+  if (hit >= 0) {
+    useDeck.setState({
+      freeDrop: {
+        zone: id,
+        box,
+        card,
+        spots: shape ? block(slotPx[hit], shape, box, card) : slotSpots(hit, d.hs.length, slotPx, box, card),
+        guides: [],
+        grid: false,
+      },
+    });
+    return;
+  }
+  const lead = snap(raw, others, box, card, opts);
   useDeck.setState({
     freeDrop: {
       zone: id,

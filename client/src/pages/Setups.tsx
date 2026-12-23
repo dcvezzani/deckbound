@@ -558,6 +558,8 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                       delete zz.spots;
                       delete zz.h;
                       delete zz.lockH;
+                      delete zz.slots;
+                      delete zz.slotSnap;
                     }
                     // text-zones: a text zone is dealt no cards; only it has text
                     if (zz.layout === 'text') {

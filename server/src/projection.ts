@@ -144,7 +144,7 @@ export class Viewer {
       drop: z.drop ?? 'default',
       snap: z.snap ?? 'default',
       face: z.face ?? 'default',
-      ...(z.layout === 'free' ? { h: z.h ?? null, lockH: !!z.lockH } : {}),
+      ...(z.layout === 'free' ? { h: z.h ?? null, lockH: !!z.lockH, slots: z.slots ?? [], slotSnap: z.slotSnap !== false } : {}),
       ...(z.group ? { group: z.group } : {}),
       ...(z.layout === 'text' ? { text: z.text ?? '' } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
