@@ -1306,7 +1306,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (action.name) z.name = action.name;
       if (action.layout === 'counters' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a counter zone`);
       if (action.layout === 'text' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a text zone`);
-      if (action.layout) {
+      // keep-spots-on-zone-save: only a real change of kind lays the cards out afresh
+      if (action.layout && action.layout !== z.layout) {
         // text-zones: a zone that stops being text forgets its text
         if (action.layout !== 'text') delete z.text;
         z.layout = action.layout;

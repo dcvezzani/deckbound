@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settle } from './table-helpers';
-import { table, freeBox, pyramidCards, carry } from './free-helpers';
+import { table, freeBox, pyramidCards, carry, layThree } from './free-helpers';
 
 const height = async (page: Page) => (await freeBox(page)).height;
 const handle = (page: Page) => page.getByRole('slider', { name: 'Resize Pyramid' });
@@ -84,5 +84,26 @@ test('free-zone-height: the handle resizes the zone (not below its cards), a dou
   await page.getByLabel('Lock height').uncheck();
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(handle(page)).toBeVisible();
+  await ctx.close();
+});
+
+test('keep-spots-on-zone-save: turning on Lock height and saving leaves the cards where they were (phone)', async ({
+  browser,
+}) => {
+  const { ctx, page } = await table(browser, 'off');
+  await layThree(page);
+  const spots = () =>
+    pyramidCards(page).evaluateAll((els) =>
+      els.map((e) => `${(e as HTMLElement).style.left} ${(e as HTMLElement).style.top}`),
+    );
+  const before = await spots();
+  expect(new Set(before).size).toBe(3);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Pyramid' }).click();
+  await page.getByLabel('Lock height').check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await settle(page);
+  expect(await spots()).toEqual(before);
   await ctx.close();
 });
