@@ -12,15 +12,23 @@ The editor of a free zone SHALL be able to record its cards' current spots as it
 - **THEN** Pyramid shows a faint outline at each of its 28 positions
 
 ### Requirement: Snapping to card positions
-With Snap to card positions on (the default for a zone with positions), a carried card whose landing spot comes within about a third of a card of an open position SHALL land exactly on it, the landing outline showing it before the drop; several carried cards SHALL take the nearest open positions in turn. With no open position near, the zone's Snap setting SHALL apply.
+With Snap to card positions on (the default for a zone with positions), a carried card whose landing spot comes within about a third of a card of a position SHALL land exactly on it, even on a card already there, the landing outline showing it first. Carried cards SHALL go one to a position: the lead to the nearest, each next card to the next position in the recorded order, the rest fanning out from the last. With no position near, the zone's Snap SHALL apply.
 
 #### Scenario: Landing on a position
-- **WHEN** Dave carries a card over Pyramid and its landing spot comes near the top open position
+- **WHEN** Dave carries a card over Pyramid and its landing spot comes near the top position
 - **THEN** the landing outline jumps to that position and the card lands exactly there
 
-#### Scenario: Filled positions are skipped
-- **WHEN** the top position holds a card and Dave carries another card near it
-- **THEN** the card does not snap to the filled position
+#### Scenario: Stacking on a position
+- **WHEN** the top position holds a card and Dave carries one more card near it
+- **THEN** the card lands exactly on that position, on top of the card already there
+
+#### Scenario: A group fills positions in order
+- **WHEN** Dave carries three cards and drops them near the second position
+- **THEN** one card lands on each of the second, third and fourth positions, in the recorded order
+
+#### Scenario: More cards than positions
+- **WHEN** Dave drops five cards near the second-to-last position
+- **THEN** one card lands on each of the last two positions and the other three fan out from the last
 
 #### Scenario: Switched off
 - **WHEN** Snap to card positions is off for Pyramid

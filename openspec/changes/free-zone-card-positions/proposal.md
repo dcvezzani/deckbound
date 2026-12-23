@@ -7,7 +7,7 @@ Rebuilding a free-zone layout (a pyramid, a clock, a cross) means placing every 
 - Any free zone can have **card positions**: places where cards belong, kept apart from where cards currently sit.
 - The zone's Edit sheet offers "Use current spots as card positions" and "Clear card positions"; each is one undoable log entry.
 - Open positions (no card on them) show as faint outlines.
-- "Snap to card positions" (on by default when a zone has positions): a carried card whose landing spot comes within about a third of a card of an open position lands exactly on it, and the landing outline shows it first. Several carried cards take the nearest open positions in turn. With no position near, the zone's usual Snap applies.
+- "Snap to card positions" (on by default when a zone has positions): a carried card whose landing spot comes within about a third of a card of a position lands exactly on it, even on top of a card already there (so positions can hold stacks), and the landing outline shows it first. A group of carried cards goes one card per position: the lead on the nearest, each next card on the next position in the recorded order, the rest fanning out from the last. With no position near, the zone's usual Snap applies.
 - Setups carry card positions; cards dealt into such a zone on apply fill the positions first, then saved spots, then fan out.
 
 ## Capabilities
