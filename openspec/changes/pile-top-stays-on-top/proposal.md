@@ -13,7 +13,7 @@ Several cards carried onto a pile land with the first carried card on top. From 
 
 ### Modified Capabilities
 
-- `table-play`: Moving cards: a group landing on a pile keeps what was on top on top.
+- `table-play`: Moving cards defers to a new requirement, Stacking a group on a pile: what was on top stays on top.
 
 ## Impact
 
