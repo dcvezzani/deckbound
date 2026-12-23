@@ -251,7 +251,7 @@ function removeSeat(s: TableState, seatId: string) {
 
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; h?: number; lockH?: boolean; slots?: Zone['slots']; slotSnap?: false; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; h?: number; lockH?: boolean; slots?: Zone['slots']; slotSnap?: boolean; text?: string; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -278,6 +278,7 @@ function addZone(
   if (o.layout === 'free' && o.lockH && o.h) z.lockH = true;
   if (o.layout === 'free' && o.slots?.length) z.slots = o.slots.map((p) => ({ ...p }));
   if (o.layout === 'free' && o.slotSnap === false) z.slotSnap = false;
+  if (o.layout === 'text' && o.text) z.text = o.text;
   if (o.face && o.layout !== 'counters') z.face = o.face;
   s.zones[id] = z;
   let at = s.zoneOrder.length;

@@ -32,7 +32,7 @@ test('image library: bulk import, rename, pick a front, create cards from images
   // Rename
   await grid.getByRole('button', { name: 'red', exact: true }).click();
   await page.getByLabel('Name').fill('Red Knight');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(grid.getByRole('button', { name: 'Red Knight' })).toBeVisible();
 
   // Pick a card front from the library

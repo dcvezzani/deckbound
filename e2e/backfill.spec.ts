@@ -50,7 +50,7 @@ test('profile-rename: renaming in the "You" sheet shows on other players’ seat
   await sam.goto('/');
   await sam.getByRole('button', { name: 'Player menu' }).click();
   await sam.getByLabel('Display name').fill('Samantha');
-  await sam.getByRole('button', { name: 'Save' }).click();
+  await sam.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sam.getByText('Name updated')).toBeVisible();
   await expect(alex.getByTestId('seat-Samantha')).toBeVisible();
   const { ctx: c3, page: kim } = await newPlayer(browser, 'Kim', PHONE);

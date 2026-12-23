@@ -14,12 +14,15 @@ import {
   type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api, ApiError } from '../lib/api';
+import { zoneAddFields, zoneDefOf, zoneSummary } from '../lib/zoneDef';
 import {
   groupOrder,
   parseSlot,
   slotGroup,
   type Action,
   type CardView,
+  type SavedZone,
   type TableView,
   type ZoneLayout,
   type ZoneView,
@@ -1342,6 +1345,108 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
       ))}
       <FreePreview zone={zone.id} />
       {edit && !locked && <FreeResize zone={zone} live={live} setLive={setLive} />}
+    </div>
+  );
+}
+
+/** zone-library: Save to My zones… in a zone's Edit sheet (a name; a taken name asks before replacing). */
+function SaveToLibrary({ zone }: { zone: ZoneView }) {
+  const toast = useApp((s) => s.toast);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(zone.name);
+  const [done, setDone] = useState('');
+  const save = async () => {
+    const n = name.trim();
+    if (!n) return;
+    const def = zoneDefOf(zone, n);
+    try {
+      await api('POST', '/api/zones', { name: n, def });
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'NAME_TAKEN') return toast((e as Error).message, 'error');
+      if (!window.confirm(`You already have a zone named ${n}. Replace it?`)) return;
+      try {
+        await api('POST', '/api/zones', { name: n, def, replace: true });
+      } catch (e2) {
+        return toast((e2 as Error).message, 'error');
+      }
+    }
+    setDone(`Saved ${n} to My zones`);
+    setOpen(false);
+  };
+  return (
+    <div className="dk-save-zone" style={{ marginTop: 12 }}>
+      {!open ? (
+        <button type="button" onClick={() => (setOpen(true), setDone(''))}>
+          Save to My zones…
+        </button>
+      ) : (
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label htmlFor="dk-szn" className="small-text">
+            Saved zone name
+          </label>
+          <input id="dk-szn" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <button type="button" onClick={() => void save()}>
+            Save zone
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {done && (
+        <p className="small-text muted" role="status">
+          {done}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** zone-library: Add zone's From My zones list; each Add puts an empty copy in the area being edited. */
+function SavedZonePicker({ areaId }: { areaId: string }) {
+  const toast = useApp((s) => s.toast);
+  const [zones, setZones] = useState<SavedZone[] | null>(null);
+  const [added, setAdded] = useState('');
+  useEffect(() => {
+    api('GET', '/api/zones')
+      .then((r) => setZones(r.zones))
+      .catch((e) => (toast(e.message, 'error'), setZones([])));
+  }, []);
+  if (!zones) return <p className="small-text muted">Loading…</p>;
+  if (!zones.length)
+    return (
+      <p className="small-text muted" data-testid="no-saved-zones">
+        You have no saved zones yet. To save one, open a zone&apos;s Edit sheet and choose Save to My zones…
+      </p>
+    );
+  return (
+    <div className="dk-saved-zones">
+      <ul className="dk-saved-list" aria-label="My zones">
+        {zones.map((sz) => (
+          <li key={sz.id}>
+            <span>
+              <b>{sz.name}</b> <span className="small-text muted">{zoneSummary(sz.def)}</span>
+            </span>
+            <button
+              type="button"
+              aria-label={`Add ${sz.name}`}
+              onClick={async () => {
+                if (
+                  await act({ type: 'zoneAdd', ...zoneAddFields({ ...sz.def, name: sz.name }), area: areaId })
+                )
+                  setAdded(`Added ${sz.name}`);
+              }}
+            >
+              Add
+            </button>
+          </li>
+        ))}
+      </ul>
+      {added && (
+        <p className="small-text muted" role="status">
+          {added}
+        </p>
+      )}
     </div>
   );
 }
@@ -2914,80 +3019,93 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [copies, setCopies] = useState('viewed');
   const [showAs, setShowAs] = useState<'players' | 'zones'>('players');
   const [added, setAdded] = useState('');
+  const [from, setFrom] = useState<'new' | 'saved'>('new');
   return (
     <Sheet title="Add a zone" onClose={onClose}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!name.trim()) return;
-          const ok = await act({
-            type: 'zoneAdd',
-            name: name.trim(),
-            layout,
-            area: areaId,
-            ...(compact ? { compact: true } : {}),
-            ...(overlap && layout === 'column' ? { overlap: true } : {}),
-            ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
-            ...(snapTo !== 'default' && layout === 'free' ? { snap: snapTo } : {}),
-            ...(face !== 'default' && layout !== 'counters' && layout !== 'text' ? { face } : {}),
-            ...(perPlayer
-              ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
-              : {}),
-          });
-          // the sheet stays open with its entries, so similar zones can be added one after another
-          if (ok) setAdded(`Added ${name.trim()}`);
-        }}
-      >
-        <label htmlFor="dk-zn">Name</label>
-        <input
-          id="dk-zn"
-          value={name}
-          maxLength={40}
-          placeholder="e.g. Discard"
-          onChange={(e) => (setName(e.target.value), setAdded(''))}
-          autoFocus
-        />
-        <label htmlFor="dk-zl">Kind</label>
-        <select id="dk-zl" value={layout} onChange={(e) => setLayout(e.target.value as ZoneLayout)}>
-          {(Object.keys(LAYOUT_NAMES) as ZoneLayout[]).map((l) => (
-            <option key={l} value={l}>
-              {LAYOUT_NAMES[l]}
-            </option>
-          ))}
-        </select>
-        <label className="row small-text" style={{ marginTop: 8 }}>
-          <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
-          per player (each player gets their own)
-        </label>
-        {perPlayer && <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-zc" />}
-        {perPlayer && <ShowAsChoice value={showAs} onChange={setShowAs} id="dk-zs" />}
-        <label className="row small-text" style={{ marginTop: 8 }}>
-          <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact
-          (small cards, only the room they need)
-        </label>
-        {layout === 'column' && (
+      <div className="dk-seg" role="radiogroup" aria-label="Add">
+        <button type="button" role="radio" aria-checked={from === 'new'} onClick={() => setFrom('new')}>
+          New
+        </button>
+        <button type="button" role="radio" aria-checked={from === 'saved'} onClick={() => setFrom('saved')}>
+          From My zones
+        </button>
+      </div>
+      {from === 'saved' ? (
+        <SavedZonePicker areaId={areaId} />
+      ) : (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            const ok = await act({
+              type: 'zoneAdd',
+              name: name.trim(),
+              layout,
+              area: areaId,
+              ...(compact ? { compact: true } : {}),
+              ...(overlap && layout === 'column' ? { overlap: true } : {}),
+              ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
+              ...(snapTo !== 'default' && layout === 'free' ? { snap: snapTo } : {}),
+              ...(face !== 'default' && layout !== 'counters' && layout !== 'text' ? { face } : {}),
+              ...(perPlayer
+                ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
+                : {}),
+            });
+            // the sheet stays open with its entries, so similar zones can be added one after another
+            if (ok) setAdded(`Added ${name.trim()}`);
+          }}
+        >
+          <label htmlFor="dk-zn">Name</label>
+          <input
+            id="dk-zn"
+            value={name}
+            maxLength={40}
+            placeholder="e.g. Discard"
+            onChange={(e) => (setName(e.target.value), setAdded(''))}
+            autoFocus
+          />
+          <label htmlFor="dk-zl">Kind</label>
+          <select id="dk-zl" value={layout} onChange={(e) => setLayout(e.target.value as ZoneLayout)}>
+            {(Object.keys(LAYOUT_NAMES) as ZoneLayout[]).map((l) => (
+              <option key={l} value={l}>
+                {LAYOUT_NAMES[l]}
+              </option>
+            ))}
+          </select>
           <label className="row small-text" style={{ marginTop: 8 }}>
-            <input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} /> Overlap
-            with neighbouring columns (bigger cards)
+            <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
+            per player (each player gets their own)
           </label>
-        )}
-        {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
-        {layout === 'free' && <SnapChoiceSelect id="dk-zs" value={snapTo} onChange={setSnapTo} />}
-        {layout !== 'counters' && layout !== 'text' && (
-          <FaceChoice id="dk-zf" value={face} onChange={setFace} />
-        )}
-        <p className="small-text" role="status" data-testid="zone-added">
-          {added}
-        </p>
-        <div className="actions">
-          <button type="button" onClick={onClose}>
-            Done
-          </button>
-          <button className="primary" disabled={!name.trim()}>
-            Add
-          </button>
-        </div>
-      </form>
+          {perPlayer && <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-zc" />}
+          {perPlayer && <ShowAsChoice value={showAs} onChange={setShowAs} id="dk-zs" />}
+          <label className="row small-text" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact
+            (small cards, only the room they need)
+          </label>
+          {layout === 'column' && (
+            <label className="row small-text" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />{' '}
+              Overlap with neighbouring columns (bigger cards)
+            </label>
+          )}
+          {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
+          {layout === 'free' && <SnapChoiceSelect id="dk-zs" value={snapTo} onChange={setSnapTo} />}
+          {layout !== 'counters' && layout !== 'text' && (
+            <FaceChoice id="dk-zf" value={face} onChange={setFace} />
+          )}
+          <p className="small-text" role="status" data-testid="zone-added">
+            {added}
+          </p>
+          <div className="actions">
+            <button type="button" onClick={onClose}>
+              Done
+            </button>
+            <button className="primary" disabled={!name.trim()}>
+              Add
+            </button>
+          </div>
+        </form>
+      )}
     </Sheet>
   );
 }
@@ -3247,6 +3365,7 @@ function ZoneEditSheet({
         {hasShowAs && !switching && (
           <ShowAsChoice id="dk-es" label={`In ${area!.name}: Show as`} value={showAs} onChange={setShowAs} />
         )}
+        {z.kind !== 'hand' && <SaveToLibrary zone={z} />}
         <div className="actions">
           <button type="button" onClick={onClose}>
             Cancel

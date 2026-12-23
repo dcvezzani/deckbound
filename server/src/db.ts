@@ -191,6 +191,18 @@ const MIGRATIONS: string[] = [
   ALTER TABLE decks ADD COLUMN kind TEXT NOT NULL DEFAULT 'standard';
   CREATE UNIQUE INDEX decks_private_owner ON decks(owner_id) WHERE kind = 'private';
   `,
+  // 8: zone-library (each player's saved zone definitions)
+  `
+  CREATE TABLE saved_zones (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    def_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX saved_zones_owner_name ON saved_zones(owner_id, name);
+  `,
 ];
 
 /** Image ids a deck's content uses, each with a readable name: "<card> (front)", "<card> (back)" or "Deck back". */

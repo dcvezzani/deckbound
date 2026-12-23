@@ -72,7 +72,7 @@ test('create a deck with 2 cards, custom metadata, abilities and art (8.3)', asy
   await ab.getByLabel('Ability target').fill('Self');
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByTestId('unsaved')).toBeVisible();
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Deck saved')).toBeVisible();
   await expect(page.getByTestId('card-row')).toHaveCount(2);
   await expect(page.getByText('2 definitions · 6 cards')).toBeVisible();
@@ -99,7 +99,7 @@ test('unsaved edits survive a reload; discard restores the saved version (8.2)',
   const { ctx, page } = await newPlayer(browser, 'Alex');
   await newDeck(page, 'Drafty');
   await addCard(page, 'Knight', 1);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Deck saved')).toBeVisible();
   await addCard(page, 'Rook', 2);
   await page.getByRole('button', { name: 'Duplicate Knight' }).click();
@@ -134,7 +134,7 @@ test('gallery: B finds A’s public deck, clones and edits it; A’s deck is unc
   await newDeck(a, 'Tarot Major');
   await addCard(a, 'The Fool', 1);
   await addCard(a, 'The Magician', 1);
-  await a.getByRole('button', { name: 'Save' }).click();
+  await a.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(a.getByText('Deck saved')).toBeVisible();
   await a.getByRole('button', { name: 'Deck settings' }).click();
   await a.locator('#dvis').selectOption('public');
@@ -152,7 +152,7 @@ test('gallery: B finds A’s public deck, clones and edits it; A’s deck is unc
   await row.getByRole('button', { name: 'Clone' }).click();
   await expect(b.getByText('Cloned from Tarot Major by Alex')).toBeVisible();
   await addCard(b, 'The Empress', 1);
-  await b.getByRole('button', { name: 'Save' }).click();
+  await b.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(b.getByTestId('card-row')).toHaveCount(3);
 
   await a.reload();
@@ -194,7 +194,7 @@ test('export and re-import a deck; a text-only card renders its name (8.4)', asy
   await newDeck(page, 'Portable');
   await addCard(page, 'Text Only Card', 2, [['power', 'number', '7']]);
   await addCard(page, 'Painted', 1, [], await png('#aa3355'));
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Deck saved')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Text Only Card' }).first()).toContainText('Text Only Card');
   await page.getByRole('button', { name: 'Deck settings' }).click();

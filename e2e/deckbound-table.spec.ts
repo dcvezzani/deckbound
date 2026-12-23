@@ -1139,7 +1139,7 @@ test('zone rows and width on a phone: seven compact columns share one line; Star
   await editMode(true);
   await dave.getByRole('button', { name: 'Edit P4' }).click();
   await dave.getByText('Start a new row').click();
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dave.getByRole('dialog')).toHaveCount(0);
   await editMode(false);
   await expect(async () => {
@@ -1156,7 +1156,7 @@ test('zone rows and width on a phone: seven compact columns share one line; Star
   for (const n of ['Table', 'Middle']) {
     await dave.getByRole('button', { name: `Edit ${n}` }).click();
     await dave.locator('#dk-ew').selectOption('half');
-    await dave.getByRole('button', { name: 'Save' }).click();
+    await dave.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dave.getByRole('dialog')).toHaveCount(0);
   }
   await editMode(false);
@@ -1246,7 +1246,7 @@ test('overlapped columns on a phone: seven bigger columns share one line; a new 
   await expect(dave.getByRole('button', { name: 'Move P4 later' })).toBeVisible();
   await dave.getByRole('button', { name: 'Edit P4' }).click();
   await dave.getByText('Start a new row').click();
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dave.getByRole('dialog')).toHaveCount(0);
   await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
   await expect(dave.getByTestId('overlap-group')).toHaveCount(2);
@@ -2451,7 +2451,7 @@ test('per-area-zone-views: the same per-player zones drawn as zones in one area 
   await dave.getByRole('button', { name: 'Edit P1' }).click();
   await expect(dave.locator('#dk-es')).toHaveValue('zones');
   await dave.locator('#dk-es').selectOption('players');
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await dave.getByRole('button', { name: 'Done', exact: true }).first().click();
   await expect(dave.getByRole('region', { name: 'P1, by player' })).toBeVisible();
   await expect(og.locator('.dk-ocol')).toHaveCount(2);
@@ -2880,7 +2880,7 @@ test('switch per player: a shared zone with a card becomes one per player (card 
   await expect(dave.getByTestId('switch-note')).toHaveText('Its cards go to your own copy.');
   await dave.locator('#dk-ec').selectOption('all');
   await dave.locator('#dk-eas').selectOption('zones');
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sam.getByText('Dave made Character one per player')).toBeVisible();
   await expect(dave.getByRole('region', { name: "Dave's Character" }).locator('[data-h]')).toHaveCount(1);
   await expect(dave.getByRole('region', { name: "Sam's Character" })).toBeVisible();
@@ -2893,7 +2893,7 @@ test('switch per player: a shared zone with a card becomes one per player (card 
     .click();
   await dave.getByRole('dialog').getByText('One per player').click();
   await expect(dave.getByTestId('switch-note')).toContainText('gathered into one zone');
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sam.getByText('Dave made Character shared')).toBeVisible();
   await expect(dave.getByRole('region', { name: 'Character' }).locator('[data-h]')).toHaveCount(1);
   await expect(dave.getByRole('region', { name: "Sam's Character" })).toHaveCount(0);
@@ -3181,7 +3181,7 @@ test('text zones: write a reminder that everyone sees, with a glow and a log lin
   await dave.getByTestId('text-Conditions').click();
   await dave.getByLabel('Text of Conditions').fill('Dark Arts active');
   await expect(dave.getByTestId('text-count')).toHaveText('16/500');
-  await dave.getByRole('button', { name: 'Save' }).click();
+  await dave.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sam.getByTestId('text-Conditions')).toHaveText('Dark Arts active');
   await expect(sam.locator('[data-z][data-glow="move"]')).toHaveAttribute('aria-label', 'Conditions');
   await expect(sam.getByTestId('text-tag')).toHaveText('Dave');
@@ -3207,7 +3207,7 @@ test('text zones: write a reminder that everyone sees, with a glow and a log lin
   await expect(sam.getByLabel(/Text of .*Status/)).toBeVisible();
   await sam.mouse.up();
   await sam.getByLabel(/Text of .*Status/).fill('Stunned');
-  await sam.getByRole('button', { name: 'Save' }).click();
+  await sam.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dave.getByTestId('text-Status')).toHaveText('Stunned');
   await expect(dave.getByTestId('text-tag')).toHaveText('Sam');
   // Sam's own copy is unchanged
@@ -3409,7 +3409,7 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await expect(section.getByText('No private cards yet.')).toBeVisible();
   await section.getByRole('button', { name: 'New card' }).click();
   const maker = dave.getByRole('dialog', { name: 'Card maker' });
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(maker.getByRole('alert')).toHaveText('Add text or a colour');
   // "Yes": white half-height text over a green half block
   await maker.getByLabel('Card text').fill('Yes');
@@ -3418,11 +3418,11 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await maker.getByLabel('Colour block').check();
   await maker.getByRole('radio', { name: '#2e9d4f' }).click();
   await expect(maker.getByRole('img', { name: 'Preview' }).getByTestId('cf-text')).toHaveText('Yes');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(maker).toHaveCount(0);
   await section.getByRole('button', { name: 'New card' }).click();
   await maker.getByLabel('Card text').fill('No');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await section.getByRole('button', { name: 'Clone Yes' }).click();
   const cards = section.getByTestId('private-card');
   await expect(cards).toHaveCount(3);
@@ -3472,7 +3472,7 @@ test('private cards: make Yes and No in Decks and clone one; pull them in; every
   await dave.getByRole('menu', { name: 'Card actions' }).getByRole('menuitem', { name: 'Edit card' }).click();
   await expect(maker).toBeVisible();
   await maker.getByLabel('Card text').fill('Later');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(maker).toHaveCount(0);
   await expect(onTable(sam).getByTestId('cf-text')).toHaveText('Later');
   await expect(onTable(sam)).toHaveCount(1);
@@ -3534,7 +3534,7 @@ test('private card line breaks: a two-line card shows on two lines and is named 
     'innerText',
     'No\ntouchie',
   );
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   const card = section.getByTestId('private-card').getByRole('img', { name: 'No touchie' });
   await expect(card.getByTestId('cf-text')).toHaveJSProperty('innerText', 'No\ntouchie');
   await ctx.close();
@@ -3557,7 +3557,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
     .getByRole('button', { name: 'New card' })
     .click();
   await sam.getByRole('dialog', { name: 'Card maker' }).getByLabel('Card text').fill('Yes');
-  await sam.getByRole('dialog', { name: 'Card maker' }).getByRole('button', { name: 'Save' }).click();
+  await sam.getByRole('dialog', { name: 'Card maker' }).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sam.getByRole('region', { name: 'My private cards' }).getByTestId('private-card')).toHaveCount(
     1,
   );
@@ -3585,7 +3585,7 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
   await entry(dave).click();
   const maker = dave.getByRole('dialog', { name: 'Card maker' });
   await maker.getByLabel('Card text').fill('Wait');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(maker).toHaveCount(0);
   await expect(areas(dave).getByRole('button', { name: 'Private', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -3675,7 +3675,7 @@ test('clone a private card at the table: Clone card in full view opens the maker
   await section.getByRole('button', { name: 'New card' }).click();
   const maker = dave.getByRole('dialog', { name: 'Card maker' });
   await maker.getByLabel('Card text').fill('No touchie');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(section.getByTestId('private-card')).toHaveCount(1);
 
   await dave.goto('/');
@@ -3728,7 +3728,7 @@ test('clone a private card at the table: Clone card in full view opens the maker
   // a variant: saved as a new card, the original unchanged, the copy in my pile
   await (await ring()).getByRole('menuitem', { name: 'Clone card' }).click();
   await maker.getByLabel('Card text').fill('Yes touchie');
-  await maker.getByRole('button', { name: 'Save' }).click();
+  await maker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(maker).toHaveCount(0);
   await expect(pile.locator('.dk-ct')).toHaveText('1');
   await expect(inHand.getByTestId('cf-text')).toHaveText('No touchie');
@@ -3748,7 +3748,7 @@ test('delete a private card at the table: Delete card in full view asks first, n
   for (const text of ['One', 'Two']) {
     await section.getByRole('button', { name: 'New card' }).click();
     await maker.getByLabel('Card text').fill(text);
-    await maker.getByRole('button', { name: 'Save' }).click();
+    await maker.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(maker).toHaveCount(0);
   }
   await expect(section.getByTestId('private-card')).toHaveCount(2);

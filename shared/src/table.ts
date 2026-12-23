@@ -258,6 +258,35 @@ export interface TableState {
 const id = z.string().min(1).max(100);
 const cardList = z.array(id).min(1).max(600);
 const zoneColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+/** free-zone-card-positions: a free zone's card positions. */
+const slotList = z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(FREE_Y_MAX) })).max(520);
+
+/** zone-library: a zone's definition as saved to a player's library (no cards). */
+export const ZoneDefSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  layout: z.enum(LAYOUTS),
+  color: zoneColor.optional(),
+  width: z.enum(WIDTHS).optional(),
+  newRow: z.boolean().optional(),
+  compact: z.boolean().optional(),
+  overlap: z.boolean().optional(),
+  drop: z.enum(['inplace', 'lens']).optional(),
+  snap: z.enum(['off', 'cards', 'grid']).optional(),
+  face: z.enum(['up', 'down']).optional(),
+  perPlayer: z.boolean().optional(),
+  text: z.string().max(ZONE_TEXT_MAX).optional(),
+  h: z.number().min(0.5).max(FREE_Y_MAX).optional(),
+  lockH: z.boolean().optional(),
+  slots: slotList.optional(),
+  slotSnap: z.boolean().optional(),
+});
+export type ZoneDef = z.infer<typeof ZoneDefSchema>;
+export interface SavedZone {
+  id: string;
+  name: string;
+  def: ZoneDef;
+  updatedAt: number;
+}
 
 export const TableDeckSchema = z.object({
   id,
@@ -364,6 +393,12 @@ export const ActionSchema = z.discriminatedUnion('type', [
     as: z.literal('zones').optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
+    /** zone-library: the rest of a saved zone's definition (each only where the layout has it). */
+    text: z.string().max(ZONE_TEXT_MAX).optional(),
+    h: z.number().min(0.5).max(FREE_Y_MAX).optional(),
+    lockH: z.boolean().optional(),
+    slots: slotList.optional(),
+    slotSnap: z.boolean().optional(),
   }),
   z.object({
     type: z.literal('zoneUpdate'),

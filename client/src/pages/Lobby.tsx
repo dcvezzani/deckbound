@@ -32,6 +32,9 @@ export function Lobby({ onSwitchPlayer }: { onSwitchPlayer: () => void }) {
         <Link to="/setups">
           <button>Setups</button>
         </Link>
+        <Link to="/zones">
+          <button>Zones</button>
+        </Link>
         <button aria-label="Player menu" onClick={() => setMenu(true)}>
           <span className="dot" style={{ background: me?.color }} /> {me?.name}
         </button>
