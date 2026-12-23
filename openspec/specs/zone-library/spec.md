@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change zone-library. Update Purpose after archive.
+Each player keeps a private library of saved zone definitions (settings, height, lock and card positions, no cards) that they can rename, delete and add as independent copies to any table they are editing.
 
 ## Requirements
 
