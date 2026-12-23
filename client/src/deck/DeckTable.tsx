@@ -1654,6 +1654,9 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
         )
       : 0;
   });
+  // card-positions-on-carry: open positions show while editing, or while this player carries cards over this zone
+  const carrying = useDeck((s) => s.freeDrop?.zone === zone.id);
+  const showPos = edit || carrying;
   const lowest = Math.max(0, ...zone.cards.map((c) => c.y ?? 0.1)) * BASE_H;
   // free-zone-height: a set height is a floor while unlocked; locked, the zone stays at it
   const [live, setLive] = useState<number | null>(null);
@@ -1676,7 +1679,7 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
       style={{ height }}
       {...(locked ? { 'data-lock': '1' } : {})}
     >
-      {openSlots(zone).map((p, i) => (
+      {(showPos ? openSlots(zone) : []).map((p, i) => (
         <div
           className="dk-fpos"
           key={`pos${i}`}

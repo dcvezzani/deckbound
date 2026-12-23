@@ -2167,6 +2167,14 @@ body.dk-dragging {
   border: 2px dashed rgba(255, 255, 255, 0.28);
   border-radius: 6px;
   pointer-events: none;
+  /* card-positions-on-carry: fade in when shown */
+  animation: dk-fpos-in 0.15s ease-out;
+}
+
+@keyframes dk-fpos-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* zone-library: Add zone's New / From My zones toggle and the saved zones list */

@@ -29,12 +29,14 @@ test('zone-library: a zone saved to My zones is listed on Zones, pulls into the 
   await page.getByRole('button', { name: `Add ${saved}` }).click();
   await expect(page.getByRole('status').filter({ hasText: `Added ${saved}` })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).first().click();
-  await settle(page);
   const copy = page.getByTestId(`row-${saved}`);
   await expect(copy).toHaveCount(1);
   await expect(copy.locator('.dk-fslot')).toHaveCount(0);
+  // card-positions-on-carry: outlines show in Edit mode
   await expect(copy.locator('.dk-fpos')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Done', exact: true }).first().click();
+  await settle(page);
+  await expect(copy.locator('.dk-fpos')).toHaveCount(0);
   const tableUrl = page.url();
 
   // rename and delete it on the Zones page
@@ -51,6 +53,7 @@ test('zone-library: a zone saved to My zones is listed on Zones, pulls into the 
   // the table's copy is unchanged
   await page.goto(tableUrl);
   await settle(page);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByTestId(`row-${saved}`).locator('.dk-fpos')).toHaveCount(3);
 
   // another player has none
