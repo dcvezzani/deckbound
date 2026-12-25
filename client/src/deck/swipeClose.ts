@@ -21,4 +21,5 @@ export function scrollerAtTop(target: Element, root: Element): boolean {
 }
 
 /** Controls a drag must never start on. */
-export const NO_DRAG = 'input, textarea, select, button, a, [contenteditable="true"]';
+// log-rewind: a log entry that can be gone back to is a button, but a swipe may start on it
+export const NO_DRAG = 'input, textarea, select, button:not(.dk-log-go), a, [contenteditable="true"]';

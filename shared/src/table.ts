@@ -486,6 +486,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
   }),
   /** zone-group-edits: remove the listed zones of `area` that are still empty (never text, counters or a deck's home). */
   z.object({ type: z.literal('zonesRemoveEmpty'), area: id, zones: z.array(id).min(1).max(200) }),
+  /** log-rewind: return the table to how it was right after log entry `to` (one of the last 50 states). */
+  z.object({ type: z.literal('rewind'), to: z.number().int().min(1) }),
   // --- areas (editing needs the area's lock: areaEdit on)
   z.object({ type: z.literal('areaAdd'), name: z.string().min(1).max(40) }),
   z.object({ type: z.literal('areaUpdate'), area: id, name: z.string().min(1).max(40) }),

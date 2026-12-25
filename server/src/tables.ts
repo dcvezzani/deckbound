@@ -127,6 +127,7 @@ export class TableSession {
       phoneHosts: this.phoneHosts(),
       undoFor: (pid) =>
         this.engine.undo && this.engine.undo.actor === pid ? Math.max(0, 10_000 - (now - this.engine.undo.at)) : 0,
+      rewindIds: this.engine.history.map((h) => h.logId),
       newerVersion: (deckId) => this.app.decks?.hasNewerVersion(this.state.decks[deckId]) ?? false,
       viewers: this.viewerList(),
       requestTtlMs: this.app.opts.requestTtlMs,
@@ -346,6 +347,8 @@ export class TableSession {
     const res = this.engine.dispatch(action, actor, ctx);
     this.version += 1;
     this.persist(action, actor, { now: ctx.now, draws: rng!.draws, connected: [...ctx.connected] });
+    // log-rewind: a rewind needs history a replay would not have, so its result is saved at once
+    if (action.type === 'rewind') this.snapshot();
     // more-menu-stays-open: the player who flipped, rotated or reversed cards learns their fresh handles
     this.broadcast(res, actor !== null && RENAME_TOLD.has(action.type) ? actor : null);
     this.armRequestTimers();

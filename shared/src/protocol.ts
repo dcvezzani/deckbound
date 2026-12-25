@@ -178,6 +178,8 @@ export interface TableView {
   canUndo: boolean;
   /** Milliseconds left in the undo window for my last action (approximate). */
   undoMsLeft: number;
+  /** log-rewind: log ids of the kept table states, oldest first; the last is now, the others can be gone back to. */
+  rewindIds: number[];
   /** The setup last applied here (table-setups: Play again); null when none. */
   lastSetup: { id: string; versionId: string; name: string; slots?: Record<string, string> } | null;
   /** Areas in tab order; slots are shared zone ids or per-player group ids. */

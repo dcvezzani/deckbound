@@ -724,6 +724,7 @@ const ALWAYS_ALLOWED = new Set([
   'setNotes',
   'zoneText',
   'undo',
+  'rewind',
 ]);
 
 export function authorize(s: TableState, action: AnyAction, actor: string | null, loc: Map<string, string>) {
@@ -1900,6 +1901,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'undo':
       fail('NO_UNDO', 'Nothing to undo'); // handled by TableEngine
       break;
+    case 'rewind':
+      fail('NO_HISTORY', 'Nothing to go back to'); // log-rewind: handled by TableEngine
+      break;
     // ---------------------------------------------------------- host/seats
     case 'setHost':
     case 'autoHost': {
@@ -2472,15 +2476,85 @@ export interface UndoInfo {
 
 const zoneOfCard = (s: TableState, id: string) => Object.values(s.zones).find((z) => z.cards.includes(id))?.id ?? '';
 
+/** log-rewind: how many table states can be gone back to. */
+export const REWIND_MAX = 50;
+
+/** log-rewind: actions that change no table state that going back restores (they keep no history entry). */
+const NO_HISTORY = new Set([
+  'spectate',
+  'renamePlayer',
+  'autoHost',
+  'autoPass',
+  'passwordChanged',
+  'setHost',
+  'settings',
+  'setMode',
+  'endTurn',
+  'reverse',
+  'skip',
+  'setActive',
+  'seeAsk',
+  'seeRespond',
+  'seeCancel',
+  'seeDrop',
+  'requestExpire',
+  'view',
+  'unview',
+  'areaEdit',
+]);
+
+/** log-rewind: membership and deck changes cannot be rolled back: going back stops at them. */
+const HISTORY_BARRIER = new Set([
+  'seatJoin',
+  'seatLeave',
+  'loadDeck',
+  'reloadDeck',
+  'pullPrivate',
+  'deckDefs',
+  'applySetup',
+  'reset',
+  'unloadDeck',
+  'clearSeat',
+  'moveSeat',
+  'resolveVacated',
+]);
+
+export interface HistoryEntry {
+  logId: number;
+  state: TableState;
+}
+
 export class TableEngine {
   undo: UndoInfo | null = null;
+  /** log-rewind: the most recent table states, oldest first; each is the table right after log entry `logId`. */
+  history: HistoryEntry[] = [];
   constructor(public state: TableState) {}
+
+  /** log-rewind: the log ids that can be gone back to (every kept state but the newest, which is now). */
+  rewindable(): number[] {
+    return this.history.slice(0, -1).map((h) => h.logId);
+  }
+
+  private record(action: AnyAction, before: number) {
+    if (NO_HISTORY.has(action.type)) return;
+    if (HISTORY_BARRIER.has(action.type)) this.history = [];
+    const s = this.state;
+    if (s.logSeq > before) {
+      this.history.push({ logId: s.logSeq, state: structuredClone(s) });
+      if (this.history.length > REWIND_MAX) this.history.splice(0, this.history.length - REWIND_MAX);
+    } else if (this.history.length) {
+      // a change that wrote no log line belongs to the newest state
+      this.history[this.history.length - 1].state = structuredClone(s);
+    }
+  }
 
   dispatch(action: AnyAction, actor: string | null, ctx: Ctx): ReduceResult {
     if (action.type === 'undo') return this.applyUndo(actor, ctx);
+    if (action.type === 'rewind') return this.applyRewind(action.to, actor, ctx);
     const prev = this.state;
     const res = reduce(prev, action, actor, ctx);
     this.state = res.state;
+    this.record(action, prev.logSeq);
     // request bookkeeping (expiry, an asker leaving the view) is not anyone's action: it must not end an undo window
     if (action.type === 'requestExpire' || action.type === 'seeDrop') return res;
     if (actor && UNDOABLE.has(action.type)) {
@@ -2502,6 +2576,9 @@ export class TableEngine {
     if (!seatOfPlayer(this.state, actor)) throw new ActionError('SPECTATOR', 'Spectators cannot change the table');
     const cur = this.state;
     const restored: TableState = structuredClone(this.undo.prev);
+    // log-rewind: the states the undo takes back are no longer there to go back to
+    const base = this.undo.prev.logSeq;
+    this.history = this.history.filter((h) => h.logId <= base);
     // Keep the history: the log and id sequence move forward.
     restored.log = structuredClone(cur.log);
     restored.logSeq = cur.logSeq;
@@ -2521,6 +2598,48 @@ export class TableEngine {
       .map(([card, to]) => ({ card, from: before.get(card)!, to }));
     this.state = restored;
     this.undo = null;
+    return { state: restored, touched, anims: items.length ? [{ kind: 'move', actor, items }] : [] };
+  }
+
+  /** log-rewind: the table as it was right after log entry `to`, everything since undone; itself one undoable state. */
+  private applyRewind(to: number, actor: string | null, ctx: Ctx): ReduceResult {
+    if (!actor) throw new ActionError('NO_HISTORY', 'Nothing to go back to');
+    if (!seatOfPlayer(this.state, actor)) throw new ActionError('SPECTATOR', 'Spectators cannot change the table');
+    const at = this.history.findIndex((h) => h.logId === to);
+    if (at < 0 || at === this.history.length - 1) throw new ActionError('NO_HISTORY', 'That point can no longer be gone back to');
+    const cur = this.state;
+    const undone = this.history.length - 1 - at;
+    const restored: TableState = structuredClone(this.history[at].state);
+    // what goes back: cards, zones, areas, counters and notes; what stays: the log, people, settings, turn and locks
+    restored.log = structuredClone(cur.log);
+    restored.logSeq = cur.logSeq;
+    restored.idSeq = Math.max(restored.idSeq, cur.idSeq);
+    restored.seeRequests = structuredClone(cur.seeRequests ?? []);
+    restored.areaLocks = structuredClone(cur.areaLocks ?? {});
+    restored.views = structuredClone(cur.views ?? []).filter((v) => restored.zones[v.zone]);
+    restored.hostId = cur.hostId;
+    restored.settings = structuredClone(cur.settings);
+    restored.mode = cur.mode;
+    restored.turn = structuredClone(cur.turn);
+    restored.seats = structuredClone(cur.seats);
+    restored.spectators = structuredClone(cur.spectators);
+    restored.guests = structuredClone(cur.guests);
+    restored.seatedOrder = structuredClone(cur.seatedOrder);
+    restored.vacated = structuredClone(cur.vacated);
+    const entry = cur.log.find((e) => e.id === to);
+    const what = entry ? `“${entry.text}”` : 'an earlier point';
+    log(restored, ctx.now, actor, `${playerName(restored, actor)} went back to ${what}, undoing ${undone === 1 ? '1 action' : `${undone} actions`}`, 'system');
+    restored.log[restored.log.length - 1].announce = true;
+    const touched = new Set([...Object.keys(cur.cards), ...Object.keys(restored.cards)]);
+    const before = locate(cur);
+    const after = locate(restored);
+    const items = [...after.entries()]
+      .filter(([c, z]) => before.get(c) !== z && before.has(c))
+      .map(([card, to]) => ({ card, from: before.get(card)!, to }));
+    this.state = restored;
+    this.undo = { actor, at: ctx.now, prev: cur };
+    this.history.push({ logId: restored.logSeq, state: structuredClone(restored) });
+    if (this.history.length > REWIND_MAX) this.history.splice(0, this.history.length - REWIND_MAX);
     return { state: restored, touched, anims: items.length ? [{ kind: 'move', actor, items }] : [] };
   }
 }

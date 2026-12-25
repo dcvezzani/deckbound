@@ -35,6 +35,8 @@ export interface ProjectionExtras {
   /** shared-phone-host-seat: players who have guests playing on their phone at this table. */
   phoneHosts: ReadonlySet<string>;
   undoFor: (playerId: string) => number; // ms left, 0 if none
+  /** log-rewind: log ids of the kept table states (oldest first). */
+  rewindIds: number[];
   newerVersion: (deckId: string) => boolean;
   /** player-views: live viewing presence. */
   viewers: ViewerPresence[];
@@ -233,6 +235,7 @@ export class Viewer {
       me: { playerId: me, seatId: mySeat?.id ?? null, isHost, spectator: !mySeat },
       canUndo: undoMs > 0,
       undoMsLeft: undoMs,
+      rewindIds: mySeat ? x.rewindIds : [],
       lastSetup: s.lastSetup ?? null,
       areas: s.areas,
       areaLocks: s.areaLocks,

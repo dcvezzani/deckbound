@@ -55,5 +55,7 @@ test('a footer panel closes when swiped down from its header, or from its conten
   await body.evaluate((el) => (el.scrollTop = 0));
   await swipe(dave, mid, h / 2);
   await expect(log).toHaveCount(0);
+  // log-rewind: swiping over log entries does not open the go-back sheet
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
   await ctx.close();
 });

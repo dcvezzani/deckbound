@@ -793,6 +793,51 @@ function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: st
   );
 }
 
+/** log-rewind: confirm going back to the table as it was right after a log entry, listing what it undoes. */
+function RewindSheet({ view, to, onClose }: { view: TableView; to: number; onClose: () => void }) {
+  const ids = view.rewindIds ?? [];
+  const entry = view.log.find((e) => e.id === to);
+  const later = new Set(ids.filter((id) => id > to));
+  const undone = view.log.filter((e) => later.has(e.id));
+  const gone = !ids.slice(0, -1).includes(to);
+  return (
+    <Sheet title="Go back to here?" onClose={onClose}>
+      <p className="dk-rewind-entry">
+        <b>{entry?.text ?? 'An earlier point'}</b>
+        {entry && (
+          <span className="muted small-text">
+            {' '}
+            ({new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+          </span>
+        )}
+      </p>
+      {gone ? (
+        <p data-testid="rewind-gone">That point can no longer be gone back to.</p>
+      ) : (
+        <>
+          <p>This undoes {later.size === 1 ? '1 action' : `${later.size} actions`}:</p>
+          <ul aria-label="Actions undone" className="dk-rewind-list">
+            {undone.map((e) => (
+              <li key={e.id}>{e.text}</li>
+            ))}
+          </ul>
+          <p className="muted small-text">
+            Everyone at the table is told. You can Undo it for a few seconds.
+          </p>
+        </>
+      )}
+      <div className="actions">
+        <button onClick={onClose}>Cancel</button>
+        {!gone && (
+          <button className="primary" onClick={async () => (await act({ type: 'rewind', to })) && onClose()}>
+            Go back
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 /** zone-group-edits: the zone an area slot shows (a per-player group's first copy). */
 const zoneOfSlot = (view: TableView, slot: string) => {
   const g = slot.includes(':') ? slot.slice(0, slot.indexOf(':')) : slot;
@@ -2723,6 +2768,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <ZonesEditSheet view={view} areaId={areaId} onClose={close} />;
     case 'removeEmpty':
       return <RemoveEmptySheet view={view} areaId={areaId} onClose={close} />;
+    case 'rewind':
+      return <RewindSheet view={view} to={sheet.to} onClose={close} />;
     case 'text':
       return <TextSheet view={view} zoneId={sheet.zone} onClose={close} />;
   }
@@ -4018,6 +4065,8 @@ function PlayerChips({
 
 function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClose: () => void }) {
   const playCounts = useMemo(() => turnPlayCounts(view.log), [view.log]);
+  // log-rewind: every kept state but the newest (now) can be gone back to
+  const canGoBack = useMemo(() => new Set((view.rewindIds ?? []).slice(0, -1)), [view.rewindIds]);
   const titles = {
     room: 'Room chat',
     lobby: 'Lobby chat',
@@ -4060,8 +4109,8 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
                     </li>
                   );
                 const n = playCounts.get(e.id);
-                return (
-                  <li key={e.id} className={e.kind + (e.played ? ' played' : '')}>
+                const body = (
+                  <>
                     <span className="muted small-text">{time}</span>{' '}
                     {e.played ? (
                       <>
@@ -4074,6 +4123,22 @@ function Drawer({ view, tab, onClose }: { view: TableView; tab: DrawerTab; onClo
                     ) : null}
                     {e.text}
                     {n ? <span className="muted small-text"> · {n} this turn</span> : null}
+                  </>
+                );
+                return (
+                  <li key={e.id} className={e.kind + (e.played ? ' played' : '')}>
+                    {canGoBack.has(e.id) ? (
+                      <button
+                        type="button"
+                        className="dk-log-go"
+                        aria-label={`Go back to: ${e.text}`}
+                        onClick={() => useDeck.getState().setSheet({ kind: 'rewind', to: e.id })}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      body
+                    )}
                   </li>
                 );
               })}

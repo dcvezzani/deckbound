@@ -20,6 +20,8 @@ export type DeckSheet =
   /** zone-group-edits */
   | { kind: 'zonesEdit' }
   | { kind: 'removeEmpty' }
+  /** log-rewind: confirm going back to the table right after log entry `to` */
+  | { kind: 'rewind'; to: number }
   /** text-zones: write a text zone's text */
   | { kind: 'text'; zone: string };
 
