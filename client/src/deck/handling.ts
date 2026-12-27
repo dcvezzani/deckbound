@@ -19,6 +19,11 @@ export function displayToPileIndex(i: number, n: number): number {
  * every card cascaded on top of it (a solitaire run); a closed pile gives its top card (or the selection, when it
  * holds selected cards); otherwise just the card.
  */
+/** The selected cards in the order a drag of the selection carries them: zone by zone, each in its zone's order. */
+export function selectionHs(sel: Sel, cardsIn: (zone: string) => string[]): string[] {
+  return selZones(sel).flatMap((z) => cardsIn(z).filter((h) => selHas(sel, h)));
+}
+
 export function dragSet(
   zone: Pick<ZoneView, 'id' | 'layout' | 'cards'>,
   pressed: string,
@@ -27,8 +32,7 @@ export function dragSet(
   cardsIn: (zone: string) => string[],
 ): string[] {
   const hs = zone.cards.map((c) => c.h);
-  const whole = () =>
-    selZones(sel).flatMap((z) => (z === zone.id ? hs : cardsIn(z)).filter((h) => selHas(sel, h)));
+  const whole = () => selectionHs(sel, (z) => (z === zone.id ? hs : cardsIn(z)));
   if (selHas(sel, pressed)) return whole();
   if (zone.layout === 'pile' && !pileOpen) return selIn(sel, zone.id).length ? whole() : hs.slice(0, 1);
   if (zone.layout === 'column') {

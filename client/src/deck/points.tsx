@@ -157,29 +157,3 @@ export function sendPoint(body: { cards?: string[]; zone?: string }) {
   if (!tableId || !s) return;
   s.request({ t: 'table.point', tableId, ...body }).catch(() => {});
 }
-
-/** A zone header's small menu (outside Edit mode): Point out. Closes on any press outside it. */
-export function ZoneMenu({ zone, onClose }: { zone: string; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const away = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
-  }, [onClose]);
-  return (
-    <div className="dk-zmenu" role="menu" ref={ref}>
-      <button
-        role="menuitem"
-        onClick={(e) => {
-          e.stopPropagation();
-          sendPoint({ zone });
-          onClose();
-        }}
-      >
-        Point out
-      </button>
-    </div>
-  );
-}

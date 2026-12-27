@@ -4,7 +4,6 @@ import { turnedFit } from '../table/rotation';
 import { ReactButton, ReactionBubbles } from './Reactions';
 import {
   Fragment,
-  useCallback,
   useEffect,
   useMemo,
   useLayoutEffect,
@@ -45,12 +44,11 @@ import {
   lensMove,
   refreshFocus,
   turnCarried,
-  closeOgMenu,
 } from './gestures';
-import { cascadeHeight, pileDisplay, telescopeLayout, telescopeRole } from './handling';
+import { cascadeHeight, pileDisplay, selectionHs, telescopeLayout, telescopeRole } from './handling';
 import { FullView } from './CardInfo';
-import { useTableAnims } from './anims';
-import { sendPoint, usePointPulses, ZoneMenu } from './points';
+import { markDropped, useTableAnims } from './anims';
+import { sendPoint, usePointPulses } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
 import { moverOf } from '../lib/mover';
 import { markerShown, useMarkers } from './markers';
@@ -91,7 +89,7 @@ import {
   type AlignHow,
 } from './freeLayout';
 import { getSnapPrefs, setSnapPref, snapFor } from '../lib/snapPrefs';
-import { freeCardSize, toStored } from './gestures';
+import { freeCardSize, selectionMove, toStored } from './gestures';
 
 type LayerTo = 'front' | 'top' | 'bottom' | 'back';
 import './deck.css';
@@ -151,7 +149,7 @@ export function DeckTable({ view }: { view: TableView }) {
   useEffect(
     () =>
       installGestures({
-        onPile: (zone) => useDeck.getState().setSheet({ kind: 'pile', zone }),
+        onPile: (zone) => useDeck.getState().setSheet({ kind: 'zone', zone }),
         onInfo: (h) => useDeck.getState().setSheet({ kind: 'cardInfo', h }),
         onChipTap: (seat) =>
           useDeck.setState({
@@ -1428,9 +1426,7 @@ function ZoneBox({
   const hot = useDeck((s) => s.drag?.hover === `zone:${zone.id}`);
   const picked = useDeck((s) => !!edit && s.zoneSel.includes(edit.slot));
   const title = zone.kind === 'player' ? zoneTitle(view, zone, false) : zone.name;
-  // point-out: tapping the header outside Edit mode opens a small menu (piles have their action sheet)
-  const [menu, setMenu] = useState(false);
-  const closeMenu = useCallback(() => setMenu(false), []);
+  // move-selection-here: tapping the header outside Edit mode opens the zone's actions sheet (piles open it on a tap too)
   const menuable = !edit && zone.layout !== 'pile' && !view.me.spectator;
   let body: ReactNode;
   if (zone.layout === 'pile') {
@@ -1469,7 +1465,8 @@ function ZoneBox({
           : menuable
             ? {
                 onClick: (e) => {
-                  if (!(e.target as Element).closest('button, input')) setMenu((m) => !m);
+                  if (!(e.target as Element).closest('button, input'))
+                    useDeck.getState().setSheet({ kind: 'zone', zone: zone.id });
                 },
               }
             : {})}
@@ -1478,7 +1475,6 @@ function ZoneBox({
         {zone.layout !== 'counters' && zone.layout !== 'text' && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
         {edit && <EditControls zone={zone} edit={edit} />}
-        {menu && menuable && <ZoneMenu zone={zone.id} onClose={closeMenu} />}
       </div>
       {body}
     </section>
@@ -1509,7 +1505,6 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
   const focus = useDeck((s) => s.focus?.zone ?? null);
   const front = useDeck((s) => s.ogFront);
   const pick = useDeck((s) => s.ogPick);
-  const ogMenu = useDeck((s) => s.ogMenu);
   const hover = useDeck((s) => s.drag?.hover ?? null);
   const cardW = typeof window !== 'undefined' && window.innerWidth >= 900 ? 80 : 64;
   // even strips, as a spread at rest: the layout never changes for a scrub
@@ -1539,7 +1534,7 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
           return (
             <Fragment key={`${it.slot}#${i}`}>
               <div
-                className={`dk-ohead${pick === z.id ? ' pick' : ''}${ogMenu === z.id && up ? ' menu' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
+                className={`dk-ohead${pick === z.id ? ' pick' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
                 style={{ left: lay.left[i], width: strip(i) }}
                 // (its own attribute: zone lookups by data-z find the column itself)
                 data-zh={z.id}
@@ -1548,9 +1543,6 @@ function OverlapGroup({ view, items }: { view: TableView; items: Extract<AreaIte
               >
                 <b>{title}</b>
                 <span>{z.cards.length}</span>
-                {ogMenu === z.id && up && !view.me.spectator && (
-                  <ZoneMenu zone={z.id} onClose={closeOgMenu} />
-                )}
               </div>
               <section
                 className={`dk-zone k-column dk-ocol${up ? ' front' : ''}${hover === `zone:${z.id}` ? ' hot' : ''}`}
@@ -2290,6 +2282,7 @@ function SelBar({
       {free && aligning && !spectator && !inOthers && (
         <AlignPanel zone={free.zone} cards={free.cards} bar={bar} onClose={() => setAligning(false)} />
       )}
+      {!spectator && <MoveHint bar={bar} />}
       <div className="dk-selbar dk-px" role="toolbar" aria-label="Selection" ref={bar}>
         <b data-testid="selection-count">{countText}</b>
         {shown.map(btn)}
@@ -2830,8 +2823,8 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
   const close = () => useDeck.getState().setSheet(null);
   if (!sheet) return null;
   switch (sheet.kind) {
-    case 'pile':
-      return <PileSheet view={view} zoneId={sheet.zone} onClose={close} />;
+    case 'zone':
+      return <ZoneSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'peek':
       return <PeekSheet view={view} zoneId={sheet.zone} onClose={close} />;
     case 'turn':
@@ -2973,10 +2966,83 @@ function DrawButton({ view, onDraw }: { view: TableView; onDraw: (count: number)
   );
 }
 
-function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
+/** move-selection-here: the first-selection hint above the toolbar, once per browser. */
+const HINT_KEY = 'dk-hint-move-here';
+const hintSeen = () => {
+  try {
+    return !!localStorage.getItem(HINT_KEY);
+  } catch {
+    return true;
+  }
+};
+const setHintSeen = () => {
+  try {
+    localStorage.setItem(HINT_KEY, '1');
+  } catch {
+    /* private mode: shown again next time */
+  }
+};
+function MoveHint({ bar }: { bar: React.RefObject<HTMLDivElement> }) {
+  const [open, setOpen] = useState(() => !hintSeen());
+  const [bottom, setBottom] = useState(60);
+  useLayoutEffect(() => {
+    const r = bar.current?.getBoundingClientRect();
+    if (r) setBottom(window.innerHeight - r.top + 6);
+  }, [bar]);
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => hintSeen() && setOpen(false), 500);
+    return () => clearInterval(t);
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="dk-hint" role="note" style={{ bottom }}>
+      <span>Tap a zone&apos;s name to move them there</span>
+      <button
+        aria-label="Close hint"
+        onClick={() => {
+          setHintSeen();
+          setOpen(false);
+        }}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+/** move-selection-here: Move N selected cards here, as a drop of the selection on this zone would. */
+function MoveHere({ view, zone, onClose }: { view: TableView; zone: ZoneView; onClose: () => void }) {
+  const sel = useDeck((s) => s.sel);
+  if (!sel.items.length || view.me.spectator) return null;
+  const hs = selectionHs(sel, (id) => view.zones.find((x) => x.id === id)?.cards.map((c) => c.h) ?? []);
+  if (!hs.length || hs.every((h) => zone.cards.some((c) => c.h === h))) return null;
+  return (
+    <button
+      onClick={async () => {
+        markDropped(hs);
+        if (await act(selectionMove(view, hs, zone))) {
+          useDeck.getState().clearSel();
+          setHintSeen();
+          onClose();
+        }
+      }}
+    >
+      Move {hs.length} selected card{hs.length === 1 ? '' : 's'} here
+    </button>
+  );
+}
+
+/**
+ * move-selection-here: every zone's actions sheet (a pile's, or any zone's header). Piles keep their full set; spreads,
+ * columns and free zones share the zone-wide actions; counter and text zones only Point out.
+ */
+function ZoneSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
   const z = view.zones.find((x) => x.id === zoneId);
   if (!z) return null;
-  const hidden = z.cards.some((c) => !c.known);
+  const pile = z.layout === 'pile';
+  const cardy = z.layout !== 'counters' && z.layout !== 'text';
+  const hidden = cardy && z.cards.some((c) => !c.known);
   const myHand = handOf(view, view.me.seatId);
   const ro = view.me.spectator;
   const run = (a: Action) => {
@@ -2985,8 +3051,8 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
   };
   return (
     <Sheet title={`${zoneTitle(view, z)} · ${z.cards.length}`} onClose={onClose}>
-      <p className="muted">Or pull the top card up to drag it.</p>
-      {ro && z.cards[0] && (
+      {pile && <p className="muted">Or pull the top card up to drag it.</p>}
+      {ro && pile && z.cards[0] && (
         <div className="actions">
           <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
             Top card info
@@ -2995,6 +3061,7 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
       )}
       {!ro && (
         <div className="actions">
+          {cardy && <MoveHere view={view} zone={z} onClose={onClose} />}
           <button
             onClick={() => {
               sendPoint({ zone: z.id });
@@ -3013,38 +3080,45 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
               Show
             </button>
           )}
-          {z.cards.length > 1 && (
+          {cardy && z.layout !== 'free' && z.cards.length > 1 && (
             <button onClick={() => run({ type: 'shuffle', zone: z.id })}>Shuffle</button>
           )}
-          {z.cards.length > 0 && myHand && (
+          {pile && z.cards.length > 0 && myHand && (
             <DrawButton
               view={view}
               onDraw={(count) => run({ type: 'draw', zone: z.id, count, from: 'top', to: myHand.id })}
             />
           )}
-          {z.cards.length > 0 && view.seats.some((s) => s.playerId) && (
+          {pile && z.cards.length > 0 && view.seats.some((s) => s.playerId) && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'deal', zone: z.id })}>Deal…</button>
           )}
-          {z.cards.length > 0 && (
+          {pile && z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flipZone', zone: z.id })}>Turn over</button>
           )}
-          <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
-            Gather all cards here
-          </button>
+          {cardy && (
+            <button onClick={() => run({ type: 'gather', zones: 'all', to: z.id })}>
+              Gather all cards here
+            </button>
+          )}
           {/* gather-by-deck: with two or more decks loaded, gather just one deck's cards */}
-          {view.decks.length > 1 &&
+          {cardy &&
+            view.decks.length > 1 &&
             view.decks.map((d) => (
               <button key={d.id} onClick={() => run({ type: 'gather', zones: 'all', to: z.id, deck: d.id })}>
                 Gather {d.name} here
               </button>
             ))}
-          {z.cards.length > 0 && (
+          {cardy && z.cards.length > 0 && (
             <button
               onClick={() => {
                 const r = document.querySelector(`[data-z="${CSS.escape(z.id)}"]`)?.getBoundingClientRect();
                 useDeck.setState({
-                  openPile: z.id,
-                  openPileAt: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
+                  ...(pile
+                    ? {
+                        openPile: z.id,
+                        openPileAt: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
+                      }
+                    : {}),
                   // added to any picks from other zones
                   sel: {
                     items: [
@@ -3059,16 +3133,16 @@ function PileSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
               Select all
             </button>
           )}
-          {z.cards.length > 0 && (
+          {pile && z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flip', cards: [z.cards[0].h] })}>Flip top card</button>
           )}
-          {z.cards.length > 0 && (
+          {cardy && z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flipZone', zone: z.id, face: 'down' })}>All face down</button>
           )}
-          {z.cards.length > 0 && (
+          {cardy && z.cards.length > 0 && (
             <button onClick={() => run({ type: 'flipZone', zone: z.id, face: 'up' })}>All face up</button>
           )}
-          {z.cards[0] && (
+          {pile && z.cards[0] && (
             <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
               Top card info
             </button>

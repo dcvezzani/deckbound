@@ -1713,35 +1713,9 @@ body.dk-dragging {
     animation: none;
   }
 }
-/* point-out: the zone header's small menu */
+/* point-out: zone headers anchor point pulses */
 .dk-zh {
   position: relative;
-}
-.dk-zmenu {
-  position: absolute;
-  top: 100%;
-  left: 6px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  min-width: 120px;
-  padding: 4px;
-  border-radius: 10px;
-  background: #123d2d;
-  border: 1px solid var(--dk-line);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-}
-.dk-zmenu > button {
-  text-align: left;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dk-ink);
-  font-weight: 600;
-}
-.dk-zmenu > button:hover {
-  background: rgba(255, 255, 255, 0.1);
 }
 /* text-zones: the text, large and centred, shrunk to fit; about two card heights (compact: one) */
 .dk-text {
@@ -2234,4 +2208,34 @@ body.dk-dragging {
   padding-left: 18px;
   max-height: 40vh;
   overflow: auto;
+}
+/* move-selection-here: the one-time hint above the selection toolbar */
+.dk-hint {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  z-index: 40;
+  max-width: 420px;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: #123d2d;
+  border: 1px solid var(--dk-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  font-weight: 600;
+}
+.dk-hint span {
+  flex: 1;
+}
+.dk-hint button {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  color: inherit;
+  font-size: 18px;
 }

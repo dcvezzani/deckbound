@@ -23,8 +23,18 @@ export async function newPlayer(
   browser: Browser,
   name: string,
   opts: Parameters<Browser['newContext']>[0] = {},
+  { hints = false }: { hints?: boolean } = {},
 ) {
   const ctx = await browser.newContext(opts);
+  // move-selection-here: one-time hints would cover the table; only tests about them see them
+  if (!hints)
+    await ctx.addInitScript(() => {
+      try {
+        localStorage.setItem('dk-hint-move-here', '1');
+      } catch {
+        /* about:blank */
+      }
+    });
   const page = await ctx.newPage();
   await onboard(page, name);
   return { ctx, page };

@@ -8,7 +8,7 @@
  * - tap a player chip: see their side of the table; hold it: turns.
  * - swipe the empty board sideways: change areas.
  */
-import { FREE_Y_MAX, type TableView, type ZoneView } from '@vct/shared';
+import { FREE_Y_MAX, type Action, type TableView, type ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useHand } from './handView';
 import { markDropped } from './anims';
@@ -537,29 +537,20 @@ function scrubAt(p: Extract<Press, { kind: 'card' }>, x: number, y: number) {
   }
 }
 
-/** When an overlapped column's header menu last closed (a tap on that header closes it rather than reopening it). */
-let ogMenuClosed = { zone: '', at: 0 };
-export function closeOgMenu() {
-  const z = useDeck.getState().ogMenu;
-  if (z) ogMenuClosed = { zone: z, at: Date.now() };
-  useDeck.setState({ ogMenu: null });
-}
-
 /**
  * point-out-columns: a tap on an overlapped column's header brings that column to the front; a tap on the front
- * column's header opens its menu (Point out), as a tap on any other zone's header does. Spectators only bring it up.
+ * column's header opens its actions sheet, as a tap on any other zone's header does. Spectators only bring it up.
  */
 function ogHeadTap(zone: string) {
   const st = useDeck.getState();
   const inFront = st.ogFront === zone || (!st.ogFront && st.focus?.zone === zone);
   if (!inFront) {
     clearFisheye();
-    useDeck.setState({ ogFront: zone, focus: null, ogMenu: null });
+    useDeck.setState({ ogFront: zone, focus: null });
     return;
   }
   if (view()?.me.spectator) return;
-  if (ogMenuClosed.zone === zone && Date.now() - ogMenuClosed.at < 400) return;
-  useDeck.setState({ ogMenu: zone });
+  useDeck.getState().setSheet({ kind: 'zone', zone });
 }
 
 const ogCol = (p: Extract<Press, { kind: 'og' }>, zone: string) => p.cols.find((c) => c.dataset.z === zone);
@@ -748,6 +739,21 @@ function landingTarget(v: TableView, hover: string | null): { toHand: boolean; z
 }
 
 /** zone-arrival-face: how each carried card lands over `hover` (shared by the ghost and the drop). */
+/**
+ * move-selection-here: the move a drop of these cards on the zone itself would send: each card's landing face and, in
+ * a free zone, its open card positions in order (any further cards cascade from the zone's corner, as the server does).
+ */
+export function selectionMove(v: TableView, hs: string[], zone: ZoneView): Action {
+  const faces = landingFaces(v, hs, `zone:${zone.id}`, false);
+  if (zone.layout !== 'free') return { type: 'move', cards: hs, to: zone.id, faces };
+  const slots = (zone.slots ?? []).filter(
+    (p) =>
+      !zone.cards.some((c) => Math.abs((c.x ?? 0.1) - p.x) < 0.005 && Math.abs((c.y ?? 0.1) - p.y) < 0.02),
+  );
+  const positions = Object.fromEntries(hs.slice(0, slots.length).map((h, i) => [h, slots[i]]));
+  return { type: 'move', cards: hs, to: zone.id, faces, ...(slots.length ? { positions } : {}) };
+}
+
 export function landingFaces(
   v: TableView,
   hs: string[],

@@ -3044,7 +3044,7 @@ test('move animations: another player’s play flies in from their chip with the
   await Promise.all([c1.close(), c2.close()]);
 });
 
-test('point out overlapped columns on a phone: a tap on a header brings the column to the front, a second tap opens Point out and Sam sees it pulse; a slide along the headers still scrubs', async ({
+test('point out overlapped columns on a phone: a tap on a header brings the column to the front, a second tap opens its sheet with Point out and Sam sees it pulse; a slide along the headers still scrubs', async ({
   browser,
 }) => {
   const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
@@ -3074,12 +3074,12 @@ test('point out overlapped columns on a phone: a tap on a header brings the colu
   // first tap: P3 comes to the front, no menu yet
   await tap();
   await expect(p3).toHaveClass(/\bfront\b/);
-  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toHaveCount(0);
-  // second tap: the menu; Point out pulses P3 for Sam
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
+  // second tap: its actions sheet; Point out pulses P3 for Sam
   await tap();
-  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toBeVisible();
-  await dave.getByRole('menuitem', { name: 'Point out' }).click();
-  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await expect(dave.getByRole('dialog').getByRole('button', { name: 'Point out' })).toBeVisible();
+  await dave.getByRole('dialog').getByRole('button', { name: 'Point out' }).click();
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
   await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', 'P3');
   await expect(sam.getByTestId('point-tag')).toHaveText('Dave');
 
@@ -3090,7 +3090,7 @@ test('point out overlapped columns on a phone: a tap on a header brings the colu
   const cdp = await touchPath(dave, line({ x: a.x + 6, y }, { x: e.x + 6, y }, 10), { release: false });
   await expect(dave.getByTestId('ohead-P5')).toHaveClass(/\bpick\b/);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect(dave.getByRole('menuitem', { name: 'Point out' })).toHaveCount(0);
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
   await closeAll(c1, c2);
 });
 
@@ -3119,14 +3119,14 @@ test('point out: a selected card pulses for everyone with my name; Point out on 
   await expect(kim.getByTestId('row-Table').locator('[data-h][data-point]')).toHaveCount(1);
   await dave.waitForTimeout(1100);
 
-  // a pile, from its sheet; a zone, from its header's menu
+  // a pile, from its sheet; a zone, from the sheet its header opens
   await dave.getByTestId('pile-Standard 52').click();
   await dave.getByRole('button', { name: 'Point out' }).click();
   await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', /Standard 52/);
   await dave.waitForTimeout(1100);
   await dave.getByRole('region', { name: 'Table' }).locator('.dk-zh b').click();
-  await dave.getByRole('menuitem', { name: 'Point out' }).click();
-  await expect(dave.getByRole('menu')).toHaveCount(0);
+  await dave.getByRole('dialog').getByRole('button', { name: 'Point out' }).click();
+  await expect(dave.getByRole('dialog')).toHaveCount(0);
   await expect(sam.locator('[data-z][data-point]')).toHaveAttribute('aria-label', 'Table');
   await dave.waitForTimeout(1100);
 

@@ -17,3 +17,10 @@
 
 - Discoverability rests on the one-time hint.
 - A free zone with no open positions stacks the cards in a cascade at its top-left (the server's default) rather than in the outlines a drag would show.
+
+## As built
+
+- The overlapped headers' separate menu state (`ogMenu`, `closeOgMenu` and the 400 ms reopen guard) went with `ZoneMenu`; a tap on the front column's header calls `setSheet({kind:'zone'})`.
+- `selectionHs(sel, cardsIn)` in handling.ts gives the selection in drag order and is now used by `dragSet` too; `selectionMove` in gestures.ts builds the move.
+- Select all on a non-pile zone adds the zone's cards to the selection without opening the pile lens.
+- The hint sits fixed just above the selection toolbar (measured like the Align panel) so the hand never moves. e2e players mark it seen by default (`newPlayer(..., { hints: true })` shows it).

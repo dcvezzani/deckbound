@@ -4,7 +4,8 @@ import { onRenamed } from '../store/table';
 
 /** Sheets owned by the Deckbound table screen (deck, setup and settings sheets still use the shared `useUI` store). */
 export type DeckSheet =
-  | { kind: 'pile'; zone: string }
+  /** move-selection-here: any zone's actions sheet (a pile, or a zone's header) */
+  | { kind: 'zone'; zone: string }
   | { kind: 'peek'; zone: string }
   | { kind: 'turn'; seat: string }
   | { kind: 'mode' }
@@ -120,8 +121,6 @@ interface DeckUI {
   ogFront: string | null;
   /** overlapping-columns: the column picked while scrubbing along the headers. */
   ogPick: string | null;
-  /** point-out-columns: the overlapped column whose header menu (Point out) is open. */
-  ogMenu: string | null;
   /** hands-dock: the hand pane given most of the dock's width while viewing another side (null: the viewed one). */
   handFocus: string | null;
   /** While cards are selected: scrubbing paints the selection (on) or only telescopes and magnifies (off). */
@@ -154,7 +153,6 @@ export const useDeck = create<DeckUI>((set, get) => ({
   focus: null,
   ogFront: null,
   ogPick: null,
-  ogMenu: null,
   handFocus: null,
   paint: true,
   sheet: null,
@@ -186,7 +184,6 @@ export function resetDeckUI() {
     focus: null,
     ogFront: null,
     ogPick: null,
-    ogMenu: null,
     handFocus: null,
     paint: true,
     sheet: null,
