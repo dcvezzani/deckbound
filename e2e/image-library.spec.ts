@@ -24,7 +24,7 @@ test('image library: bulk import, rename, pick a front, create cards from images
     { name: 'yellow.png', mimeType: 'image/png', buffer: await png('#ddcc22') },
     { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') },
   ]);
-  await expect(page.getByText('Imported 4 images.')).toBeVisible();
+  await expect(page.getByText('Imported 4 images, 0 auto-cropped.')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('broken.png');
   const grid = page.getByRole('list', { name: 'Images' });
   await expect(grid.getByRole('listitem')).toHaveCount(4);

@@ -55,17 +55,24 @@ export function checkImageFile(f: File): string | null {
 }
 
 /** Uploads one image; it joins the library named after the file. */
-export async function uploadImage(f: File): Promise<{ id: string }> {
+/** card-image-editing: with `autocrop`, the server crops the card out of the photo (Auto-crop on import). */
+export async function uploadImage(f: File, autocrop = false): Promise<{ id: string; autocropped?: boolean }> {
   const fd = new FormData();
+  if (autocrop) fd.append('autocrop', '1'); // fields go before the file, which the server reads last
   fd.append('file', f, f.name);
   return api('POST', '/api/images', fd);
 }
 
-export type ImportResult = { ok: string[]; failed: { name: string; error: string }[] };
+export type ImportResult = { ok: string[]; failed: { name: string; error: string }[]; cropped: number };
 
 /** Imports files a few at a time. A failed file is reported and the rest still import. */
-export async function importFiles(files: File[], onProgress: (done: number, total: number) => void, upload = uploadImage, concurrency = 2): Promise<ImportResult> {
-  const res: ImportResult = { ok: [], failed: [] };
+export async function importFiles(
+  files: File[],
+  onProgress: (done: number, total: number) => void,
+  upload: (f: File) => Promise<{ id: string; autocropped?: boolean }> = (f) => uploadImage(f),
+  concurrency = 2,
+): Promise<ImportResult> {
+  const res: ImportResult = { ok: [], failed: [], cropped: 0 };
   let next = 0;
   let done = 0;
   onProgress(0, files.length);
@@ -76,7 +83,9 @@ export async function importFiles(files: File[], onProgress: (done: number, tota
       if (bad) res.failed.push({ name: f.name, error: bad });
       else {
         try {
-          res.ok.push((await upload(f)).id);
+          const up = await upload(f);
+          res.ok.push(up.id);
+          if (up.autocropped) res.cropped++;
         } catch (e: any) {
           res.failed.push({ name: f.name, error: e?.message ?? 'Upload failed' });
         }

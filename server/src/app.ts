@@ -307,10 +307,23 @@ export class App {
       if (file.file.truncated) throw new HttpError(413, 'TOO_LARGE', `Upload rejected: use ${UPLOAD_RULES}`);
       const img = await this.images.ingest(buf, me.id);
       // Every upload joins the uploader's image library, named after the file (image-library).
-      const field = (file.fields as any)?.name;
-      const given = field && !Array.isArray(field) && typeof field.value === 'string' ? field.value.trim().slice(0, 100) : '';
-      this.library.add(me.id, img.id, given || imageNameFromFile(file.filename), img.sourceId);
-      return { id: img.id, width: img.width, height: img.height };
+      const fieldOf = (k: string) => {
+        const f = (file.fields as any)?.[k];
+        return f && !Array.isArray(f) && typeof f.value === 'string' ? f.value : '';
+      };
+      const name = fieldOf('name').trim().slice(0, 100) || imageNameFromFile(file.filename);
+      // card-image-editing (Auto-crop on import): only the cropped image joins the library, keeping its original
+      // and the crop for Edit image…; with no card found the image joins as uploaded.
+      if (fieldOf('autocrop') === '1' && img.sourceId) {
+        const edit = await this.images.autocropSource(img.sourceId);
+        if (edit) {
+          const out = await this.images.renderEdit(img.sourceId, edit, me.id);
+          this.library.add(me.id, out.id, name, img.sourceId, edit);
+          return { id: out.id, width: out.width, height: out.height, autocropped: true };
+        }
+      }
+      this.library.add(me.id, img.id, name, img.sourceId);
+      return { id: img.id, width: img.width, height: img.height, autocropped: false };
     });
     app.get('/api/images/:file', async (req, reply) => {
       const m = /^([a-f0-9]{64})(\.thumb)?\.webp$/.exec((req.params as any).file);

@@ -20,6 +20,11 @@ export const ImageEditSchema = z.object({
   y: z.number().int().min(-40000).max(40000),
   w: z.number().int().min(8).max(40000),
   h: z.number().int().min(8).max(40000),
+  /**
+   * card-image-editing (crop box): 'contain' centres the crop at its own shape in the card with transparent space
+   * around it; 'fill' (or missing: edits saved before the crop box) stretches the card-shaped frame to the card.
+   */
+  fit: z.enum(['contain', 'fill']).optional(),
 });
 export type ImageEdit = z.infer<typeof ImageEditSchema>;
 export const DeleteOriginals = z.object({ images: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(2000) });

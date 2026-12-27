@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import type { ImageEdit } from '@vct/shared';
+import { autocrop, type ImageEdit } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError, sha256 } from './util.js';
 
@@ -98,14 +98,28 @@ export class Images {
   }
 
   /**
-   * card-image-editing: renders a card image from an original: a quarter-turn rotation, then the crop (areas
-   * outside the picture stay transparent), stretched to 750×1050 (the crop is already card-shaped).
+   * card-image-editing: renders a card image from an original: a quarter-turn rotation, then the crop. With fit
+   * 'contain' (the crop box) the crop, kept inside the picture, is centred at its own shape in 750×1050 with
+   * transparent space around it; with 'fill' (older edits) the card-shaped frame is stretched to 750×1050 and
+   * areas outside the picture stay transparent.
    */
   async renderEdit(sourceId: string, e: ImageEdit, ownerId: string) {
     if (!this.sourceExists(sourceId)) throw new HttpError(404, 'NO_ORIGINAL', 'The original was deleted. Upload the image again to edit it');
     const rotated = await sharp(this.sourceFile(sourceId)).rotate(e.rotate).ensureAlpha().toBuffer({ resolveWithObject: true });
     const W = rotated.info.width;
     const H = rotated.info.height;
+    if (e.fit === 'contain') {
+      const x = Math.min(Math.max(0, e.x), W - 1);
+      const y = Math.min(Math.max(0, e.y), H - 1);
+      const w = Math.max(1, Math.min(e.x + e.w, W) - x);
+      const h = Math.max(1, Math.min(e.y + e.h, H) - y);
+      const out = await sharp(rotated.data)
+        .extract({ left: x, top: y, width: w, height: h })
+        .resize(CARD_W, CARD_H, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .webp({ quality: 86 })
+        .toBuffer();
+      return this.store(out, ownerId);
+    }
     const ix = Math.max(0, e.x);
     const iy = Math.max(0, e.y);
     const iw = Math.min(e.x + e.w, W) - ix;
@@ -118,6 +132,37 @@ export class Images {
       .toBuffer();
     const out = await sharp(cropped).resize(CARD_W, CARD_H, { fit: 'fill' }).webp({ quality: 86 }).toBuffer();
     return this.store(out, ownerId);
+  }
+
+  /**
+   * card-image-editing (Auto-crop on import): finds the card in an original, as the editor's Auto-crop does (on a
+   * copy at most 400 px across), and returns the crop in the original's pixels, or null when no card stands out.
+   */
+  async autocropSource(sourceId: string): Promise<ImageEdit | null> {
+    if (!this.sourceExists(sourceId)) return null;
+    const meta = await sharp(this.sourceFile(sourceId)).metadata();
+    const W = meta.width ?? 0;
+    const H = meta.height ?? 0;
+    if (!W || !H) return null;
+    const { data, info } = await sharp(this.sourceFile(sourceId))
+      .resize(400, 400, { fit: 'inside', withoutEnlargement: true })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const b = autocrop({ width: info.width, height: info.height, data });
+    if (!b) return null;
+    const sx = W / info.width;
+    const sy = H / info.height;
+    const x = Math.round(b.x * sx);
+    const y = Math.round(b.y * sy);
+    return {
+      rotate: 0,
+      x,
+      y,
+      w: Math.max(8, Math.min(W, Math.round((b.x + b.w) * sx)) - x),
+      h: Math.max(8, Math.min(H, Math.round((b.y + b.h) * sy)) - y),
+      fit: 'contain',
+    };
   }
 
   /** card-image-editing: removes originals no library entry refers to any more. */

@@ -527,6 +527,19 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--acce
   }
 }
 /* card-image-editing: the fixed card frame and the picture moving under it */
-.img-edit-frame { position: relative; margin: 8px auto 0; overflow: hidden; border-radius: 12px; touch-action: none; user-select: none; cursor: grab; background: repeating-conic-gradient(#ddd 0 25%, #f4f4f4 0 50%) 0 0 / 16px 16px; box-shadow: 0 0 0 2px var(--accent, #b3262d); }
+.img-edit-stage { position: relative; margin: 8px auto 0; overflow: hidden; border-radius: 12px; touch-action: none; user-select: none; cursor: grab; background: #2b2b2b; }
+/* card-image-editing: the crop box; everything outside it is dimmed */
+.img-crop { position: absolute; box-sizing: border-box; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55); cursor: move; }
+.img-crop-h { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; touch-action: none; }
+.img-crop-h::after { content: ''; position: absolute; left: 9px; top: 9px; width: 10px; height: 10px; background: #fff; border: 1px solid #555; border-radius: 2px; }
+.img-crop-n { left: 50%; top: 0; cursor: ns-resize; }
+.img-crop-s { left: 50%; top: 100%; cursor: ns-resize; }
+.img-crop-w { left: 0; top: 50%; cursor: ew-resize; }
+.img-crop-e { left: 100%; top: 50%; cursor: ew-resize; }
+.img-crop-nw { left: 0; top: 0; cursor: nwse-resize; }
+.img-crop-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.img-crop-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.img-crop-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.img-edit-preview { position: relative; flex: none; overflow: hidden; border-radius: 8px; background: repeating-conic-gradient(#ddd 0 25%, #f4f4f4 0 50%) 0 0 / 12px 12px; box-shadow: 0 0 0 1px #999; }
 .img-edit-pic { position: absolute; left: 0; top: 0; }
 .img-edit-pic img { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; pointer-events: none; }

@@ -119,8 +119,9 @@ test('unsaved edits survive a reload; discard restores the saved version (8.2)',
   await addCard(page, 'Bishop', 1);
   await page.getByLabel('Select Knight').check();
   await page.getByLabel('Select Bishop').check();
-  await page.getByLabel('Count for selected').fill('3');
-  await page.getByRole('button', { name: 'Set count' }).click();
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await page.getByLabel('Copies').fill('3');
+  await page.getByRole('button', { name: 'Apply to 2 cards' }).click();
   await page.getByRole('button', { name: 'Move Bishop up' }).click();
   await expect(page.getByTestId('card-row').first()).toContainText(/Bishop\s*×3/);
   await ctx.close();

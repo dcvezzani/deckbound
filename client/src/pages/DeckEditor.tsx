@@ -6,6 +6,8 @@ import { useApp } from '../store/app';
 import { Sheet } from '../components/ui';
 import { ImageLibrary } from '../components/ImageLibrary';
 import { ImageEditor } from '../components/ImageEditor';
+import { BulkEdit } from '../components/BulkEdit';
+import { applyBulk } from '../lib/bulkEdit';
 import { cardsFromImages, fetchLibrary, type LibraryDeck } from '../lib/library';
 import { DefCard, TextFace } from '../components/Card';
 import { fromRows, loadPins, prefill, savePins, snapshot, toRows, type FormSnapshot, type MetaRow, type ScalarPin } from '../lib/cardPins';
@@ -193,7 +195,7 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
   const [showImages, setShowImages] = useState(false);
   const [settings, setSettings] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [bulk, setBulk] = useState('');
+  const [bulkEdit, setBulkEdit] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const archived = deck.status === 'archived';
   const libDeck = useMemo(() => ({ id: deck.id, content }), [deck.id, content]);
@@ -341,16 +343,9 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
         {sel.length > 0 && (
           <div className="row wrap card-tile" style={{ marginTop: 10 }} aria-label="Selection actions">
             <strong>{sel.length} selected</strong>
-            <input aria-label="Count for selected" type="number" min={1} style={{ width: 90 }} value={bulk} onChange={(e) => setBulk(e.target.value)} />
-            <button
-              className="small"
-              onClick={() => {
-                const n = Number(bulk);
-                if (!Number.isInteger(n) || n < 1) return toast('Instance count must be at least 1', 'error');
-                update((c) => ({ ...c, cards: c.cards.map((x) => (selected.has(x.id) ? { ...x, count: n } : x)) }));
-              }}
-            >
-              Set count
+            {/* bulk-card-edit: name, description, back, copies and properties of all selected cards */}
+            <button className="small" disabled={archived} onClick={() => setBulkEdit(true)}>
+              Edit…
             </button>
             <button
               className="small"
@@ -445,6 +440,20 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
             update((c) => ({ ...c, cards: [...c.cards, ...cards.map((x) => ({ ...structuredClone(x), id: newId() }))] }));
             setCopying(false);
             toast(`Copied ${cards.length} card${cards.length === 1 ? '' : 's'}`);
+          }}
+        />
+      )}
+      {bulkEdit && (
+        <BulkEdit
+          cards={content.cards.filter((c) => selected.has(c.id))}
+          template={content.propertyTemplate ?? []}
+          deck={libDeck}
+          onClose={() => setBulkEdit(false)}
+          onApply={(patch) => {
+            const n = selected.size;
+            update((c) => ({ ...c, cards: applyBulk(c.cards, selected, patch) }));
+            setBulkEdit(false);
+            toast(`Updated ${n} card${n === 1 ? '' : 's'}`);
           }}
         />
       )}

@@ -22,3 +22,10 @@ The deck editor (`client/src/pages/DeckEditor.tsx`) keeps a draft `DeckContent` 
 
 - A large selection (up to 1000 cards) → `applyBulk` is linear; fine.
 - Owners may expect Set count in the bar → the Copies field is the first numeric field in the sheet; e2e covers it.
+
+## As built
+
+- The helper lives in `client/src/lib/bulkEdit.ts` (beside `cardPins.ts`, whose `toRows`/`fromRows` it reuses), not `client/src/deck/`, which holds table code. 9 unit tests.
+- The sheet is `client/src/components/BulkEdit.tsx` (dialog "Edit cards", heading "Edit N cards"); it imports `ImagePicker` from the deck editor. A property row shows its key (new rows get a name field), a type select, a value field labelled "Value of <key>", ✕ "Remove <key> from all", and "N of M have it" when not every card has it; removed keys are listed under the rows. The deck's suggested properties not already shown appear as "+ <key>" buttons next to "+ Add property".
+- Nothing changed: Apply closes the sheet without touching the draft. Applying toasts "Updated N cards" and keeps the selection.
+- Edit… is disabled for archived decks. e2e: `e2e/bulk-card-edit.spec.ts` (2 tests, one on a phone, checking the bar fits); `e2e/decks.spec.ts` bulk count now goes through the sheet.

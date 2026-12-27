@@ -12,7 +12,7 @@ describe('importFiles (2.2)', () => {
     const progress: string[] = [];
     const upload = vi.fn(async (f: File) => {
       if (f.name === 'broken.png') throw new Error('Not a readable image');
-      return { id: `id-${f.name}` };
+      return { id: `id-${f.name}`, autocropped: f.name === 'a.png' };
     });
     const r = await importFiles(
       [file('a.png'), file('huge.png', 'image/png', 15 * 1024 * 1024), file('b.webp', 'image/webp'), file('doc.pdf', 'application/pdf'), file('broken.png')],
@@ -20,6 +20,7 @@ describe('importFiles (2.2)', () => {
       upload,
     );
     expect(r.ok.sort()).toEqual(['id-a.png', 'id-b.webp']);
+    expect(r.cropped).toBe(1);
     expect(r.failed).toEqual(
       expect.arrayContaining([
         { name: 'huge.png', error: 'Use PNG, JPEG or WebP images up to 10 MB' },

@@ -32,24 +32,41 @@ test('card-image-editing: upload a photo, Auto-crop it in Edit image…, the car
   await expect(front).toBeVisible();
   const before = await front.getAttribute('src');
 
-  // the editor: Auto-crop fits the frame to the card, Save makes a new image used for the card
+  // the editor: the crop box starts on the whole photo; Auto-crop puts it on the card (300×420 at 250,300)
   await page.getByRole('button', { name: 'Edit image…' }).first().click();
   const ed = page.getByRole('dialog', { name: 'Edit image' });
-  await expect(ed.getByLabel('Zoom')).toBeEnabled();
-  const zoom0 = Number(await ed.getByLabel('Zoom').inputValue());
+  const box = ed.getByTestId('crop-box');
+  const cropOf = async () => (await box.getAttribute('data-crop'))!.split(',').map(Number);
+  await expect(box).toHaveAttribute('data-crop', '0,0,700,900');
   await ed.getByRole('button', { name: 'Auto-crop' }).click();
-  await expect.poll(async () => Number(await ed.getByLabel('Zoom').inputValue())).toBeGreaterThan(zoom0);
+  await expect.poll(async () => (await cropOf())[2]).toBeLessThan(340);
+  const [x, y, w, h] = await cropOf();
+  expect(Math.abs(x - 250)).toBeLessThanOrEqual(10);
+  expect(Math.abs(y - 300)).toBeLessThanOrEqual(10);
+  expect(Math.abs(w - 300)).toBeLessThanOrEqual(20);
+  expect(Math.abs(h - 420)).toBeLessThanOrEqual(20);
+  // nudge the left edge inwards: only the left edge moves
+  const handle = (await ed.getByLabel('Crop left edge').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 20, handle.y + handle.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const [x2, y2, w2, h2] = await cropOf();
+  expect(x2).toBeGreaterThan(x + 10);
+  expect(x2 + w2).toBe(x + w);
+  expect([y2, h2]).toEqual([y, h]);
+  await expect(ed.getByTestId('crop-preview').locator('img')).toBeVisible();
+  const saved = await box.getAttribute('data-crop');
   await ed.getByRole('button', { name: 'Save' }).click();
   await expect(ed).toHaveCount(0);
   await expect.poll(() => front.getAttribute('src')).not.toBe(before);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByTestId('card-row')).toHaveCount(1);
 
-  // re-edit: the editor opens on the original, framed as left
+  // re-edit: the editor opens on the original with the crop box where it was left
   await page.getByTestId('card-row').locator('button.grow').click();
   await page.getByRole('button', { name: 'Edit image…' }).first().click();
-  await expect(ed.getByLabel('Zoom')).toBeEnabled();
-  await expect.poll(async () => Number(await ed.getByLabel('Zoom').inputValue())).toBeGreaterThan(zoom0);
+  await expect(box).toHaveAttribute('data-crop', saved!);
   await ed.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Done' }).click();
 
@@ -69,5 +86,44 @@ test('card-image-editing: upload a photo, Auto-crop it in Edit image…, the car
   await expect(page.getByAltText('front', { exact: true })).toBeVisible();
   await expect(page.getByTestId('edit-note').first()).toContainText('Upload it again to edit it');
   await expect(page.getByRole('button', { name: 'Edit image…' })).toHaveCount(0);
+  await ctx.close();
+});
+
+test('card-image-editing: Auto-crop on import crops each photo, is on by default and remembered when off', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await newPlayer(browser, 'Dave');
+  await page.getByRole('button', { name: 'Decks' }).click();
+  await page.getByRole('button', { name: 'Images' }).click();
+  const opt = page.getByLabel('Auto-crop each image');
+  await expect(opt).toBeChecked();
+  await page.getByLabel('Import images').setInputFiles([
+    { name: 'IMG_1004.png', mimeType: 'image/png', buffer: await photo() },
+    { name: 'IMG_1005.png', mimeType: 'image/png', buffer: await photo() },
+  ]);
+  await expect(page.getByTestId('import-result')).toContainText('Imported 2 images, 2 auto-cropped.');
+  const grid = page.getByRole('list', { name: 'Images' });
+  // the same photo twice crops to the same image: one entry, named after the first file
+  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  await grid.getByRole('button', { name: 'IMG_1004', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit image…' }).click();
+  const ed = page.getByRole('dialog', { name: 'Edit image' });
+  await expect
+    .poll(async () => Number((await ed.getByTestId('crop-box').getAttribute('data-crop'))!.split(',')[2]))
+    .toBeLessThan(340);
+  await ed.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Escape');
+
+  // turned off: imported as is, and still off after a reload
+  await opt.uncheck();
+  await page
+    .getByLabel('Import images')
+    .setInputFiles([{ name: 'art.png', mimeType: 'image/png', buffer: await photo() }]);
+  await expect(page.getByTestId('import-result')).toHaveText('Imported 1 image.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Decks' }).click();
+  await page.getByRole('button', { name: 'Images' }).click();
+  await expect(page.getByLabel('Auto-crop each image')).not.toBeChecked();
   await ctx.close();
 });

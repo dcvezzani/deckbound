@@ -1,20 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LibraryImage } from '@vct/shared';
 import { imageUrl } from '../lib/api';
-import { deckImageIds, deleteImage, deleteOriginals, fetchLibrary, importFiles, originalsOf, renameImage, sizeText, usageText, withDeckUsage, type ImportResult, type LibraryDeck } from '../lib/library';
+import { deckImageIds, deleteImage, deleteOriginals, fetchLibrary, importFiles, uploadImage, originalsOf, renameImage, sizeText, usageText, withDeckUsage, type ImportResult, type LibraryDeck } from '../lib/library';
 import { ImageEditor } from './ImageEditor';
 import { Sheet } from './ui';
 
-/** Picks several image files at once and imports them into the library, a few at a time. */
+const AUTOCROP_KEY = 'dk-import-autocrop';
+
+/**
+ * Picks several image files at once and imports them into the library, a few at a time. card-image-editing: with
+ * Auto-crop each image (on unless turned off on this browser) the server crops each card out of its photo.
+ */
 export function ImportImages({ onDone }: { onDone: (r: ImportResult) => void }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [result, setResult] = useState<(ImportResult & { crop: boolean }) | null>(null);
+  const [crop, setCrop] = useState(() => localStorage.getItem(AUTOCROP_KEY) !== 'off');
   const run = async (files: File[]) => {
     if (!files.length) return;
     setResult(null);
-    const r = await importFiles(files, (done, total) => setProgress({ done, total }));
+    const r = await importFiles(files, (done, total) => setProgress({ done, total }), (f) => uploadImage(f, crop));
     setProgress(null);
-    setResult(r);
+    setResult({ ...r, crop });
     onDone(r);
   };
   return (
@@ -35,6 +41,20 @@ export function ImportImages({ onDone }: { onDone: (r: ImportResult) => void }) 
           }}
         />
       </label>
+      <label className="row small-text" style={{ display: 'inline-flex', gap: 6, margin: '0 0 0 12px', verticalAlign: 'middle' }}>
+        <input
+          type="checkbox"
+          style={{ width: 20, minHeight: 20 }}
+          checked={crop}
+          disabled={!!progress}
+          onChange={(e) => {
+            setCrop(e.target.checked);
+            if (e.target.checked) localStorage.removeItem(AUTOCROP_KEY);
+            else localStorage.setItem(AUTOCROP_KEY, 'off');
+          }}
+        />
+        Auto-crop each image
+      </label>
       {progress && (
         <p className="small-text" role="status">
           Importing {progress.done} of {progress.total}…
@@ -42,7 +62,12 @@ export function ImportImages({ onDone }: { onDone: (r: ImportResult) => void }) 
       )}
       {result && (
         <div className="small-text" role="status" data-testid="import-result">
-          {result.ok.length > 0 && <p style={{ margin: '6px 0' }}>Imported {result.ok.length} image{result.ok.length === 1 ? '' : 's'}.</p>}
+          {result.ok.length > 0 && (
+            <p style={{ margin: '6px 0' }}>
+              Imported {result.ok.length} image{result.ok.length === 1 ? '' : 's'}
+              {result.crop ? `, ${result.cropped} auto-cropped` : ''}.
+            </p>
+          )}
           {result.failed.length > 0 && (
             <ul className="err" role="alert" style={{ margin: '6px 0', paddingLeft: 18 }}>
               {result.failed.map((f, i) => (

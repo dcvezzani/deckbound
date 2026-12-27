@@ -19,15 +19,15 @@
 
 ## 4. Auto-crop on import
 
-- [ ] 4.1 Move `autocrop` to shared (client re-exports); unit tests follow
-- [ ] 4.2 `POST /api/images` `autocrop` flag: crop from the original, one library image with source and crop; server test (on, off, nothing found)
-- [ ] 4.3 "Auto-crop each image" checkbox on Import images (on by default, remembered); summary counts auto-cropped
-- [ ] 4.4 e2e: import a photo with the option on (cropped, Edit image… framed) and off (uncropped, remembered); run lint, `npm test` and the full e2e suite
+- [x] 4.1 Move `autocrop` to shared (client re-exports); unit tests follow
+- [x] 4.2 `POST /api/images` `autocrop` flag: crop from the original, one library image with source and crop; server test (on, off, nothing found)
+- [x] 4.3 "Auto-crop each image" checkbox on Import images (on by default, remembered); summary counts auto-cropped
+- [x] 4.4 e2e: import a photo with the option on (cropped, Edit image… framed) and off (uncropped, remembered); run lint, `npm test` and the full e2e suite
 
 ## 5. Crop box
 
-- [ ] 5.1 `ImageEdit.fit` ('contain' default for new edits); `renderEdit` contain path with transparent centring; server tests
-- [ ] 5.2 Auto-crop returns the tight box; background tests (cloth, white paper, dark desk, wood grain, matching edge)
-- [ ] 5.3 Editor: crop box with edge and corner handles, move inside, zoom/pan the view, preview on a checkerboard, Auto-crop sets the box, Rotate 90°, Reset; re-edit opens the saved box
-- [ ] 5.4 e2e: Auto-crop then nudge an edge; the saved card shows the crop centred with transparent sides
+- [x] 5.1 `ImageEdit.fit` ('contain' default for new edits); `renderEdit` contain path with transparent centring; server tests
+- [x] 5.2 Auto-crop returns the tight box; background tests (cloth, white paper, dark desk, wood grain, matching edge)
+- [x] 5.3 Editor: crop box with edge and corner handles, move inside, zoom/pan the view, preview on a checkerboard, Auto-crop sets the box, Rotate 90°, Reset; re-edit opens the saved box
+- [x] 5.4 e2e: Auto-crop then nudge an edge; the saved card shows the crop centred with transparent sides
 
