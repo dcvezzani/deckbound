@@ -32,3 +32,14 @@ A player SHALL be able to delete the originals of all images used by a deck from
 #### Scenario: No editing without the original
 - **WHEN** Dave opens a Loot card whose image's original was deleted
 - **THEN** there is no Edit image…, and a note says to upload the image again to edit it
+
+### Requirement: Copied cards have no originals
+Copying cards or cloning a deck SHALL NOT give the copier the originals of its images. A card whose artwork is not in the player's library SHALL NOT offer Edit image… and SHALL show a note that the image came from another deck and to upload their own image to edit it. Edits and deleted originals of the uploader SHALL NOT change the copier's cards.
+
+#### Scenario: Copied card
+- **WHEN** Sam copies Dave's Loot cards into his own deck and opens one
+- **THEN** there is no Edit image…, and a note says the image came from another deck and to upload his own image to edit it
+
+#### Scenario: Uploader edits later
+- **WHEN** Dave then edits that card's image and deletes the originals
+- **THEN** Sam's copied card still shows the image it had
