@@ -6,8 +6,10 @@
 
 ## Decisions
 
+- **ZoneSheet:** `PileSheet` is renamed `ZoneSheet` and gates each button by layout (the table in the proposal; Shuffle off for free zones; Draw, Deal, Turn over, Flip top card, Top card info and the "pull the top card up" line only for piles; counters and text only Point out). The store's sheet kind `pile` becomes `zone`; `onPile` gestures open it unchanged. A zone header's click (outside Edit mode, not a spectator, not one's own hand) and an overlapped column's header click once in front call `setSheet({kind:'zone', zone})` in place of toggling the menu. `ZoneMenu`, its state and `.dk-zmenu` styles are removed. The server already accepts these actions on any layout.
+
 - **One shared builder:** `selectionMove(view, hs, zoneId)` in gestures.ts returns the `move` a drop of `hs` on the zone (not on a lens or a chosen insertion point) would send: `faces` from `landingFaces` as if hovering `zone:<id>` unturned; for a free zone, `positions` for the first open card positions (`openSlots`, in their order), any further cards cascading from the zone's top-left like the server's default. The selection's handles are taken in selection order, as a drag of the selection carries them.
-- **The item:** `MoveHere` renders "Move N selected card(s) here" when `sel` is non-empty, the player is not a spectator, and some selected card is not in the zone. It goes first in the pile sheet's actions and first in `ZoneMenu` (which gains the view and a `zone` lookup). On success: `clearSel()`, `markDropped(hs)`, close the sheet or menu, set the hint seen.
+- **The item:** `MoveHere` renders "Move N selected card(s) here" when `sel` is non-empty, the player is not a spectator, and some selected card is not in the zone. It goes first in `ZoneSheet`'s actions. On success: `clearSel()`, `markDropped(hs)`, close the sheet, set the hint seen.
 - **Hand:** no item (its header folds it); dragging to one's hand from the toolbar stays the way.
 - **The hint:** a line above the selection toolbar, `role="note"`, with a × (`aria-label="Close hint"`), shown while `sel` is non-empty and `localStorage['dk-hint-move-here']` is unset. × or a successful Move here sets the key.
 

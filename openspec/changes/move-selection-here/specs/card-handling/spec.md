@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: Moving the selection to a zone
-While a player has cards selected, a pile's actions and the header menu of a spread, column or free zone SHALL offer Move N selected cards here, except on a zone that holds every selected card and for spectators. Choosing it SHALL move every selected card there as one move, placed and turned as a drop of the same cards on that zone would be, with one log entry and one Undo step, then clear the selection and leave the player where they are.
+While a player has cards selected, the actions sheet of a pile, spread, column or free zone SHALL offer Move N selected cards here, except on a zone that holds every selected card and for spectators. Choosing it SHALL move every selected card there as one move, placed and turned as a drop of the same cards on that zone would be, with one log entry and one Undo step, then clear the selection and leave the player where they are.
 
 #### Scenario: Sharing out to a column further down
-- **WHEN** Dave selects the 8 and 9 of diamonds in Captured, scrolls down, taps P4's name and chooses Move 2 selected cards here
+- **WHEN** Dave selects the 8 and 9 of diamonds in Captured, scrolls down, taps P4's name and chooses Move 2 selected cards here in its sheet
 - **THEN** both cards are at the end of P4 in that order, Captured no longer holds them, the selection is clear and Dave still sees P4
 
 #### Scenario: A pile in another area
@@ -13,7 +13,7 @@ While a player has cards selected, a pile's actions and the header menu of a spr
 
 #### Scenario: Not where the cards already are
 - **WHEN** Dave selects two cards in Captured and taps Captured's name
-- **THEN** the menu offers Point out and no Move selected cards here
+- **THEN** its sheet offers Point out and no Move selected cards here
 
 #### Scenario: One Undo
 - **WHEN** Dave moves two selected cards from two zones to P4 this way and taps Undo
