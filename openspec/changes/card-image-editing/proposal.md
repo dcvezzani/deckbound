@@ -1,0 +1,25 @@
+## Why
+
+Card artwork is often a phone photo of a real card: the card sits on a tablecloth, off-centre, and the upload is fitted whole into the 750×1050 card frame, background and all. There is no way to crop, zoom or move the picture, and the original file is not kept, so even a later editor could only work from the shrunken copy.
+
+## What Changes
+
+- **Originals are kept.** Each new upload or import also stores its original (re-encoded, at most 2000 px on the long side), recorded on the player's library entry and private to them. An image edited from it remembers its original and how it was framed.
+- **Edit image…** beside a card's front and back artwork (card form) and on a library image, offered only while that image has an original in the player's library. A fixed card-shaped frame over the picture: drag to move, pinch or a slider to zoom, Auto-crop (finds the card against its background), Rotate 90°, Reset. Saving makes a new image ("<name> (edited)") in the library and uses it for the card in the draft; the image it was made from stays. Re-editing an edited image starts from the original with its last framing.
+- **Deleting originals.** Delete originals… in the deck editor's Images (how many of the deck's images have originals and the space they take, then a confirmation), and Delete original on a library image. The library shows "Originals kept: N (size)". Afterwards decks, tables and images are unchanged but Edit is not offered for those images; a note says to upload again to edit.
+
+## Capabilities
+
+### New Capabilities
+
+### Modified Capabilities
+
+- `image-library`: originals kept for editing; editing an image; deleting originals.
+
+## Impact
+
+- `server/src/images.ts`: store originals; render an edit from an original with `sharp`.
+- `server/src/db.ts`: migration 9 (`image_sources`; `library_images.source_id`, `library_images.edit_json`).
+- `server/src/library.ts`: list fields (has original, framing), edit, delete-original routes; usage totals.
+- `client/src/components/ImageEditor.tsx` (new), `client/src/lib/autocrop.ts` (new), `client/src/pages/DeckEditor.tsx`, `client/src/components/ImageLibrary.tsx`.
+- Server, unit and e2e tests.
