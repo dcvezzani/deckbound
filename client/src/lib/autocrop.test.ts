@@ -48,6 +48,37 @@ describe('autocrop', () => {
     expect(b.x + b.w / 2).toBeCloseTo(150, -1);
   });
 
+  it('finds a card that nearly fills a photo on a woven cloth (the card reaches into the edge strip)', () => {
+    // light woven cloth (a strong checker texture), a card with a black border and a yellow face, 4 px from the top
+    const W = 286;
+    const H = 400;
+    const data = new Uint8ClampedArray(W * H * 4);
+    const card = { x: 18, y: 4, w: 250, h: 390 };
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const inCard = x >= card.x && x < card.x + card.w && y >= card.y && y < card.y + card.h;
+        const rim =
+          inCard &&
+          (x < card.x + 12 || x >= card.x + card.w - 12 || y < card.y + 12 || y >= card.y + card.h - 12);
+        const rgb = !inCard
+          ? (x + y) % 2
+            ? [235, 235, 232]
+            : [150, 150, 148]
+          : rim
+            ? [25, 22, 20]
+            : [225, 185, 95];
+        data.set([...rgb, 255], i);
+      }
+    const b = autocrop({ width: W, height: H, data })!;
+    expect(b).not.toBeNull();
+    expect(b.x).toBeLessThanOrEqual(card.x + 2);
+    expect(b.x + b.w).toBeGreaterThanOrEqual(card.x + card.w - 2);
+    expect(b.y).toBeLessThanOrEqual(card.y + 2);
+    expect(b.y + b.h).toBeGreaterThanOrEqual(card.y + card.h - 2);
+    expect(b.h).toBeLessThan(card.h + 20); // (widened to the card shape, so only the height is tight)
+  });
+
   it('gives up on a plain picture', () => {
     expect(autocrop(image(200, 200, { x: 0, y: 0, w: 0, h: 0 }))).toBeNull();
   });
