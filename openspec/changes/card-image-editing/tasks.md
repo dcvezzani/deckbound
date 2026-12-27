@@ -24,3 +24,10 @@
 - [ ] 4.3 "Auto-crop each image" checkbox on Import images (on by default, remembered); summary counts auto-cropped
 - [ ] 4.4 e2e: import a photo with the option on (cropped, Edit image… framed) and off (uncropped, remembered); run lint, `npm test` and the full e2e suite
 
+## 5. Crop box
+
+- [ ] 5.1 `ImageEdit.fit` ('contain' default for new edits); `renderEdit` contain path with transparent centring; server tests
+- [ ] 5.2 Auto-crop returns the tight box; background tests (cloth, white paper, dark desk, wood grain, matching edge)
+- [ ] 5.3 Editor: crop box with edge and corner handles, move inside, zoom/pan the view, preview on a checkerboard, Auto-crop sets the box, Rotate 90°, Reset; re-edit opens the saved box
+- [ ] 5.4 e2e: Auto-crop then nudge an edge; the saved card shows the crop centred with transparent sides
+

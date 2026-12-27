@@ -25,6 +25,13 @@
 - `POST /api/images` takes an optional `autocrop` form field. When set, after storing the original the server reads it at ≤ 400 px as raw RGBA with `sharp`, runs `autocrop`, scales the box to the original's pixels and renders it with `renderEdit`; the library gets only that image (named after the file, `source_id` and `edit_json` recorded) and the response carries `autocropped: true`. With no card found, or the flag off, the image joins as before. The uncropped card image is not added to the library (it is collected like any unreferenced upload).
 - Import images (ImageLibrary.tsx `ImportImages`) shows an "Auto-crop each image" checkbox, checked unless `localStorage['dk-import-autocrop'] === 'off'`; `importFiles` passes the flag to `uploadImage`, counts `autocropped`, and the summary reads "Imported N images, M auto-cropped".
 
+## Crop box (revised after the first deploy)
+
+- The fixed-frame editor could only keep whatever fell inside a 5:7 frame, so a card narrower than 5:7 always showed background at its sides. The editor now shows the whole (rotated) original fitted to the sheet with a crop box over it: the area outside is dimmed; each edge has a large touch handle (drag one edge), the corners move two edges, and dragging inside the box moves it. Pinch or the slider zooms the view (dragging outside the box pans) for precise edges on a phone. A preview beside or below shows the result on a checkerboard.
+- `ImageEdit` gains `fit: 'contain' | 'fill'` (missing = `'fill'`, edits saved by the first deploy). The editor always sends `'contain'` with a crop clamped inside the picture; `renderEdit` then extracts the crop and resizes it with `fit: 'contain'` and a transparent background, centred in 750×1050. Re-editing an older `'fill'` edit opens its box (clamped to the picture) and saves as `'contain'`.
+- Auto-crop returns the card's tight box (1% margin, not widened to 5:7). It sets the crop box; with no card found the box stays and the note says to frame it by hand. Auto-crop on import renders the same tight box with `'contain'`.
+- Backgrounds: tests cover a woven cloth, white paper, a dark desk and wood-grain stripes with a contrasting card edge, and a card whose edge matches the background (not found).
+
 ## As built
 
 - Deleting originals uses one endpoint, `POST /api/library/originals/delete { images }`; the deck editor sends the images its live (possibly unsaved) content uses. Counts and sizes are worked out on the client from `GET /api/library/images`, whose entries carry `original: { id, bytes } | null` and `edit`; there is no separate totals endpoint.

@@ -12,15 +12,19 @@ Each image a player uploads or imports SHALL also keep its original file, at mos
 - **THEN** the original is gone from the server
 
 ### Requirement: Editing an image
-While an image has its original in the player's library, the card form (front and back artwork) and the library SHALL offer Edit image…. It SHALL show the picture under a fixed card-shaped frame that the player can move by dragging, zoom by pinching or a slider, rotate a quarter turn, reset, and Auto-crop to fit the card found against its background. Saving SHALL make a new library image named "<name> (edited)" rendered from the original, and use it for that card in the draft.
+While an image has its original in the player's library, the card form (front and back artwork) and the library SHALL offer Edit image…. It SHALL show the original with a crop box whose edges the player can drag, a preview, Auto-crop, Rotate 90° and Reset. The result SHALL be the crop at its own shape, centred in the card shape with transparent space around it. Saving SHALL make a new library image named "<name> (edited)" rendered from the original, and use it for that card in the draft.
 
 #### Scenario: Crop a photo of a card
 - **WHEN** Dave opens Edit image… on IMG_0963's front, taps Auto-crop and saves
-- **THEN** the card's front is "IMG_0963 (edited)", showing the card filling the frame without the tablecloth, and IMG_0963 is still in his library
+- **THEN** the card's front is "IMG_0963 (edited)", showing only the card at its own shape, centred, with no tablecloth, and IMG_0963 is still in his library
+
+#### Scenario: Nudge an edge
+- **WHEN** Dave drags the crop box's left edge inwards past a sliver of table left by Auto-crop
+- **THEN** the preview shows the card without the sliver, still centred
 
 #### Scenario: Re-edit from the original
 - **WHEN** Dave opens Edit image… on "IMG_0963 (edited)"
-- **THEN** the editor shows the original photo framed as he left it
+- **THEN** the editor shows the original photo with the crop box where he left it
 
 ### Requirement: Deleting originals
 A player SHALL be able to delete the originals of all images used by a deck from the deck editor, after seeing how many there are and the space they take, and the original of one image from the library. The library SHALL show how many originals are kept and their total size. Deleting originals SHALL NOT change any image, deck or table; Edit image… SHALL NOT be offered for those images afterwards, with a note to upload the image again to edit it.
@@ -45,7 +49,7 @@ Copying cards or cloning a deck SHALL NOT give the copier the originals of its i
 - **THEN** Sam's copied card still shows the image it had
 
 ### Requirement: Auto-crop on import
-Import images SHALL offer Auto-crop each image, on by default and remembered on the browser when turned off. With it on, each imported image in which a card stands out from its background SHALL join the library once, cropped to that card, named after its file, keeping its original and the crop for Edit image…; other images SHALL join uncropped. The import's summary SHALL say how many were auto-cropped.
+Import images SHALL offer Auto-crop each image, on by default and remembered on the browser when turned off. With it on, each imported image in which a card stands out from its background SHALL join the library once, cropped to that card and centred as Edit image… would, named after its file, keeping its original and the crop for Edit image…; other images SHALL join uncropped. The import's summary SHALL say how many were auto-cropped.
 
 #### Scenario: Import photos of cards
 - **WHEN** Dave imports two photos of cards lying on a cloth with Auto-crop each image on
@@ -62,4 +66,15 @@ Import images SHALL offer Auto-crop each image, on by default and remembered on 
 #### Scenario: Adjust an auto-cropped image
 - **WHEN** Dave opens Edit image… on an auto-cropped image
 - **THEN** the editor shows the original photo framed as Auto-crop left it
+
+### Requirement: Auto-crop finds the card against any plain background
+Auto-crop SHALL find the card when the background around it differs clearly from the card's edge, whatever the surface (cloth, paper, a table), including when the card nearly fills the photo, and SHALL set the crop box to the card's edges. When no card stands out, it SHALL leave the crop box as it was and say to frame the card by hand.
+
+#### Scenario: A card on white paper
+- **WHEN** Dave runs Auto-crop on a photo of a dark-bordered card on a white sheet of paper
+- **THEN** the crop box sits on the card's edges
+
+#### Scenario: A background like the card's edge
+- **WHEN** Dave runs Auto-crop on a photo of a black-bordered card on a black desk
+- **THEN** the crop box is unchanged and a note says no card was found and to frame it by hand
 
