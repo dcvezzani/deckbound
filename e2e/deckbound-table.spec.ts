@@ -2336,12 +2336,20 @@ test('move-zone-groups: zones picked while editing step, gather, move before a z
   const pick = (n: string) => alex.getByRole('region', { name: n, exact: true }).locator('.dk-zh b').click();
   const bar = alex.getByRole('toolbar', { name: 'Zone selection' });
   const count = alex.getByTestId('zone-selection-count');
+  // zone-library-groups: on a narrow screen Move to… and Duplicate sit under More…
+  const barAction = async (name: string) => {
+    if (await bar.getByRole('button', { name }).count()) await bar.getByRole('button', { name }).click();
+    else {
+      await bar.getByRole('button', { name: 'More…' }).click();
+      await alex.getByRole('dialog').getByRole('button', { name }).click();
+    }
+  };
   await expect.poll(order).toEqual(['P1', 'P2', 'P3', 'P4']);
 
   // two zones next to each other step earlier together
   await pick('P2');
   await pick('P3');
-  await expect(count).toHaveText('2 zones selected');
+  await expect(count).toHaveText(/^2 (zones )?selected$/);
   await expect(alex.locator('.dk-zone.zpicked')).toHaveCount(2);
   await bar.getByRole('button', { name: 'Move selected zones earlier' }).click();
   await expect.poll(order).toEqual(['P2', 'P3', 'P1', 'P4']);
@@ -2349,7 +2357,7 @@ test('move-zone-groups: zones picked while editing step, gather, move before a z
   // scattered picks are first gathered (at the last pick, for later)
   await pick('P3');
   await pick('P1');
-  await expect(count).toHaveText('2 zones selected');
+  await expect(count).toHaveText(/^2 (zones )?selected$/);
   await bar.getByRole('button', { name: 'Move selected zones later' }).click();
   await expect.poll(order).toEqual(['P3', 'P2', 'P1', 'P4']);
 
@@ -2358,7 +2366,7 @@ test('move-zone-groups: zones picked while editing step, gather, move before a z
   await expect(bar).toHaveCount(0);
   await pick('P4');
   await pick('P1');
-  await bar.getByRole('button', { name: 'Move to…' }).click();
+  await barAction('Move to…');
   await alex.getByRole('dialog').getByRole('button', { name: 'Before P3' }).click();
   await expect.poll(order).toEqual(['P1', 'P4', 'P3', 'P2']);
 
@@ -2367,7 +2375,7 @@ test('move-zone-groups: zones picked while editing step, gather, move before a z
   await expect.poll(order).toEqual(['P3', 'P2', 'P1', 'P4']);
 
   // Move to another area: they join its end in order and leave this one; the selection is cleared
-  await bar.getByRole('button', { name: 'Move to…' }).click();
+  await barAction('Move to…');
   await alex.getByRole('dialog').getByRole('button', { name: 'To Tableau' }).click();
   await expect.poll(order).toEqual(['P3', 'P2']);
   await expect(bar).toHaveCount(0);
@@ -3557,7 +3565,10 @@ test('private cards entry: "+ Private cards" in the Areas row pulls them in and 
     .getByRole('button', { name: 'New card' })
     .click();
   await sam.getByRole('dialog', { name: 'Card maker' }).getByLabel('Card text').fill('Yes');
-  await sam.getByRole('dialog', { name: 'Card maker' }).getByRole('button', { name: 'Save', exact: true }).click();
+  await sam
+    .getByRole('dialog', { name: 'Card maker' })
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
   await expect(sam.getByRole('region', { name: 'My private cards' }).getByTestId('private-card')).toHaveCount(
     1,
   );

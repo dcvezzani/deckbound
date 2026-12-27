@@ -20,6 +20,9 @@ export type DeckSheet =
   /** zone-group-edits */
   | { kind: 'zonesEdit' }
   | { kind: 'removeEmpty' }
+  /** zone-library-groups: save the picked zones to My zones; the bar's overflow menu */
+  | { kind: 'saveZones' }
+  | { kind: 'zonesMore' }
   /** log-rewind: confirm going back to the table right after log entry `to` */
   | { kind: 'rewind'; to: number }
   /** text-zones: write a text zone's text */

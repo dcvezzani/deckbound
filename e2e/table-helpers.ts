@@ -148,3 +148,14 @@ export async function infoRing(page: Page, item: string) {
   await page.mouse.up();
   await page.getByRole('menu', { name: 'Table actions' }).getByRole('menuitem', { name: item }).click();
 }
+
+/** zone-library-groups: press a zone selection bar action, through More… when the bar is compact (phone). */
+export async function barAction(page: Page, name: string) {
+  const bar = page.getByRole('toolbar', { name: 'Zone selection' });
+  if (await bar.getByRole('button', { name, exact: true }).count()) {
+    await bar.getByRole('button', { name, exact: true }).click();
+    return;
+  }
+  await bar.getByRole('button', { name: 'More…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+}

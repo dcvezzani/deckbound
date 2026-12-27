@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ZoneDefSchema, type SavedZone } from '@vct/shared';
+import { SavedDefSchema, type SavedZone } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError, randomId } from './util.js';
 
@@ -45,7 +45,8 @@ export class Zones {
   }
 
   save(owner: string, name: string, def: unknown, replace = false, at = Date.now()): SavedZone {
-    const d = ZoneDefSchema.parse(def);
+    // zone-library-groups: one zone or a group of zones
+    const d = SavedDefSchema.parse(def);
     const taken = this.byName(owner, name);
     if (taken) {
       if (!replace) throw new HttpError(409, 'NAME_TAKEN', `You already have a zone named ${name}`);

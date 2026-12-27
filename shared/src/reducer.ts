@@ -364,9 +364,9 @@ function slotZone(s: TableState, slot: string): Zone | undefined {
 }
 
 /** zone-group-edits: "Pyramid" -> "Pyramid 2" (or the next number no zone on the table has); a trailing number is replaced. */
-function copyName(s: TableState, name: string): string {
+function copyName(s: TableState, name: string, strip = true): string {
   const taken = new Set(Object.values(s.zones).map((z) => z.name));
-  const base = name.replace(/ \d+$/, '') || name;
+  const base = (strip && name.replace(/ \d+$/, '')) || name;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
     const out = base.slice(0, 40 - suffix.length) + suffix;
@@ -663,7 +663,7 @@ function removeDeckInstances(s: TableState, deckId: string) {
 // ---------------------------------------------------------------------------
 
 /** Area edits: the actor must hold the lock of the area (areaEdit on). Anyone at the table may take a free lock. */
-const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneHeight', 'zoneSlots', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'zonesDuplicate', 'zonesEdit', 'zonesRemoveEmpty', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
+const AREA_EDIT = new Set(['zoneAdd', 'zoneUpdate', 'zoneHeight', 'zoneSlots', 'zoneSetPerPlayer', 'zoneRemove', 'zoneMove', 'zonesMove', 'zonesDuplicate', 'zonesEdit', 'zonesRemoveEmpty', 'zonesAdd', 'areaUpdate', 'areaRemove', 'areaMove', 'slotAdd', 'slotRemove', 'slotShow']);
 
 /** The areas an area edit touches; the actor must hold the lock of one of them. */
 function editAreas(s: TableState, action: AnyAction): string[] {
@@ -683,6 +683,7 @@ function editAreas(s: TableState, action: AnyAction): string[] {
     case 'zonesDuplicate':
     case 'zonesEdit':
     case 'zonesRemoveEmpty':
+    case 'zonesAdd':
     case 'areaUpdate':
     case 'areaRemove':
     case 'areaMove':
@@ -1666,6 +1667,17 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       }
       if (!names.length) break;
       log(s, now, actor, `${who} duplicated ${names.length === 1 ? names[0] : `${names.length} zones`}`, 'system');
+      break;
+    }
+    case 'zonesAdd': {
+      const a = getArea(s, action.area);
+      for (const d of action.zones) {
+        const taken = Object.values(s.zones).some((z) => z.name === d.name);
+        // zone-library-groups: a name the table already has gets the next free number ("P1 2")
+        addZone(s, { ...d, name: taken ? copyName(s, d.name, false) : d.name, area: a.id, copies: 'viewed' }, 'end');
+      }
+      const n = action.zones.length;
+      log(s, now, actor, `${who} added ${action.name}: ${n === 1 ? '1 zone' : `${n} zones`}`, 'system');
       break;
     }
     case 'zonesEdit': {

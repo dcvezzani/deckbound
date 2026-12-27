@@ -1,5 +1,5 @@
 /** zone-library: a zone's definition for the library, built from what the table shows, and a short summary of one. */
-import type { ZoneDef, ZoneView } from '@vct/shared';
+import { isZoneGroup, type SavedDef, type ZoneDef, type ZoneView } from '@vct/shared';
 
 const KIND: Record<ZoneDef['layout'], string> = {
   pile: 'Pile',
@@ -33,8 +33,13 @@ export function zoneDefOf(z: ZoneView, name = z.name): ZoneDef {
   return d;
 }
 
-/** e.g. "Free, 28 positions, locked" or "Spread, one per player". */
-export function zoneSummary(d: ZoneDef): string {
+/** e.g. "Free, 28 positions, locked", "Spread, one per player" or "Group of 7 zones: P1, P2, …". */
+export function zoneSummary(d: SavedDef): string {
+  if (isZoneGroup(d)) {
+    const names = d.zones.map((z) => z.name);
+    const shown = names.slice(0, 6).join(', ') + (names.length > 6 ? ', …' : '');
+    return `Group of ${names.length} zones: ${shown}`;
+  }
   const bits = [KIND[d.layout]];
   if (d.perPlayer) bits.push('one per player');
   if (d.slots?.length) bits.push(`${d.slots.length} position${d.slots.length === 1 ? '' : 's'}`);

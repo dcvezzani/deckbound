@@ -18,6 +18,7 @@ import { api, ApiError } from '../lib/api';
 import { zoneAddFields, zoneDefOf, zoneSummary } from '../lib/zoneDef';
 import {
   groupOrder,
+  isZoneGroup,
   parseSlot,
   slotGroup,
   type Action,
@@ -717,10 +718,28 @@ function toggleZonePick(slot: string) {
 function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string; picked: string[] }) {
   const same = (to: { step: -1 | 1 }) => groupOrder(slots, picked, to).every((x, i) => x === slots[i]);
   const step = (s: -1 | 1) => act({ type: 'zonesMove', area: areaId, slots: picked, to: { step: s } });
+  // zone-library-groups: when the bar would not fit on one line, Move to…, Duplicate, Edit… and Save… go into More…
+  const bar = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const many = picked.length > 1;
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el && !compact && el.scrollWidth > el.clientWidth + 1) setCompact(true);
+  });
+  useEffect(() => {
+    const again = () => setCompact(false);
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, []);
+  useEffect(() => setCompact(false), [many]);
   return (
-    <div className="dk-selbar dk-px" role="toolbar" aria-label="Zone selection">
+    <div ref={bar} className="dk-selbar dk-px" role="toolbar" aria-label="Zone selection">
       <b data-testid="zone-selection-count">
-        {picked.length === 1 ? '1 zone selected' : `${picked.length} zones selected`}
+        {compact
+          ? `${picked.length} selected`
+          : picked.length === 1
+            ? '1 zone selected'
+            : `${picked.length} zones selected`}
       </b>
       <button aria-label="Move selected zones earlier" disabled={same({ step: -1 })} onClick={() => step(-1)}>
         ←
@@ -728,13 +747,19 @@ function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string
       <button aria-label="Move selected zones later" disabled={same({ step: 1 })} onClick={() => step(1)}>
         →
       </button>
-      <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
-      <button onClick={() => void act({ type: 'zonesDuplicate', area: areaId, slots: picked })}>
-        Duplicate
-      </button>
-      {picked.length > 1 && (
+      {!compact && (
+        <>
+          <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
+          <button onClick={() => void act({ type: 'zonesDuplicate', area: areaId, slots: picked })}>
+            Duplicate
+          </button>
+        </>
+      )}
+      {!compact && picked.length > 1 && (
         <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesEdit' })}>Edit…</button>
       )}
+      {!compact && <button onClick={() => useDeck.getState().setSheet({ kind: 'saveZones' })}>Save…</button>}
+      {compact && <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMore' })}>More…</button>}
       <button onClick={() => useDeck.setState({ zoneSel: [] })}>Clear</button>
     </div>
   );
@@ -788,6 +813,56 @@ function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: st
         <button type="button" onClick={onClose}>
           Cancel
         </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** zone-library-groups: Save… from the zone selection bar: one zone, or the picked zones as a group. */
+function SaveZonesSheet({ view, areaId, onClose }: { view: TableView; areaId: string; onClose: () => void }) {
+  const picked = useDeck((s) => s.zoneSel);
+  const area = view.areas.find((a) => a.id === areaId);
+  const zones = (area?.slots ?? [])
+    .filter((x) => picked.includes(x))
+    .map((x) => zoneOfSlot(view, x))
+    .filter((z): z is ZoneView => !!z && z.kind !== 'hand');
+  const [saved, setSaved] = useState('');
+  return (
+    <Sheet
+      title={zones.length > 1 ? `Save ${zones.length} zones to My zones` : 'Save to My zones'}
+      onClose={onClose}
+    >
+      {zones.length > 1 && <p className="small-text muted">{zones.map((z) => z.name).join(', ')}</p>}
+      {zones.length > 0 && <SaveToLibrary zones={zones} startOpen onSaved={setSaved} />}
+      <div className="actions">
+        <button onClick={onClose}>{saved ? 'Done' : 'Cancel'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** zone-library-groups: the zone selection bar's overflow (on a narrow screen). */
+function ZonesMoreSheet({ areaId, onClose }: { areaId: string; onClose: () => void }) {
+  const picked = useDeck((s) => s.zoneSel);
+  return (
+    <Sheet title="More" onClose={onClose}>
+      <div className="dk-menu">
+        <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
+        <button
+          onClick={async () => {
+            await act({ type: 'zonesDuplicate', area: areaId, slots: picked });
+            onClose();
+          }}
+        >
+          Duplicate
+        </button>
+        {picked.length > 1 && (
+          <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesEdit' })}>Edit…</button>
+        )}
+        <button onClick={() => useDeck.getState().setSheet({ kind: 'saveZones' })}>Save…</button>
+      </div>
+      <div className="actions">
+        <button onClick={onClose}>Cancel</button>
       </div>
     </Sheet>
   );
@@ -1748,15 +1823,30 @@ function FreeBody({ view, zone, edit }: { view: TableView; zone: ZoneView; edit:
 }
 
 /** zone-library: Save to My zones… in a zone's Edit sheet (a name; a taken name asks before replacing). */
-function SaveToLibrary({ zone }: { zone: ZoneView }) {
+function SaveToLibrary({
+  zone,
+  zones,
+  startOpen = false,
+  onSaved,
+}: {
+  zone?: ZoneView;
+  /** zone-library-groups: two or more zones save as a group (in this order) */
+  zones?: ZoneView[];
+  startOpen?: boolean;
+  onSaved?: (text: string) => void;
+}) {
   const toast = useApp((s) => s.toast);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState(zone.name);
+  const list = zones ?? (zone ? [zone] : []);
+  const group = list.length > 1;
+  const [open, setOpen] = useState(startOpen);
+  const [name, setName] = useState(
+    group ? `${list[0].name}–${list[list.length - 1].name}`.slice(0, 40) : (list[0]?.name ?? ''),
+  );
   const [done, setDone] = useState('');
   const save = async () => {
     const n = name.trim();
-    if (!n) return;
-    const def = zoneDefOf(zone, n);
+    if (!n || !list.length) return;
+    const def = group ? { zones: list.map((z) => zoneDefOf(z)) } : zoneDefOf(list[0], n);
     try {
       await api('POST', '/api/zones', { name: n, def });
     } catch (e) {
@@ -1768,8 +1858,10 @@ function SaveToLibrary({ zone }: { zone: ZoneView }) {
         return toast((e2 as Error).message, 'error');
       }
     }
-    setDone(`Saved ${n} to My zones`);
+    const text = `Saved ${n} to My zones`;
+    setDone(text);
     setOpen(false);
+    onSaved?.(text);
   };
   return (
     <div className="dk-save-zone" style={{ marginTop: 12 }}>
@@ -1780,15 +1872,17 @@ function SaveToLibrary({ zone }: { zone: ZoneView }) {
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
           <label htmlFor="dk-szn" className="small-text">
-            Saved zone name
+            {group ? 'Saved group name' : 'Saved zone name'}
           </label>
           <input id="dk-szn" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
           <button type="button" onClick={() => void save()}>
-            Save zone
+            {group ? 'Save group' : 'Save zone'}
           </button>
-          <button type="button" onClick={() => setOpen(false)}>
-            Cancel
-          </button>
+          {!startOpen && (
+            <button type="button" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          )}
         </div>
       )}
       {done && (
@@ -1829,10 +1923,12 @@ function SavedZonePicker({ areaId }: { areaId: string }) {
               type="button"
               aria-label={`Add ${sz.name}`}
               onClick={async () => {
-                if (
-                  await act({ type: 'zoneAdd', ...zoneAddFields({ ...sz.def, name: sz.name }), area: areaId })
-                )
-                  setAdded(`Added ${sz.name}`);
+                const d = sz.def;
+                // zone-library-groups: a group's zones come in together, in order
+                const ok = isZoneGroup(d)
+                  ? await act({ type: 'zonesAdd', area: areaId, name: sz.name, zones: d.zones })
+                  : await act({ type: 'zoneAdd', ...zoneAddFields({ ...d, name: sz.name }), area: areaId });
+                if (ok) setAdded(`Added ${sz.name}`);
               }}
             >
               Add
@@ -2770,6 +2866,10 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <RemoveEmptySheet view={view} areaId={areaId} onClose={close} />;
     case 'rewind':
       return <RewindSheet view={view} to={sheet.to} onClose={close} />;
+    case 'saveZones':
+      return <SaveZonesSheet view={view} areaId={areaId} onClose={close} />;
+    case 'zonesMore':
+      return <ZonesMoreSheet areaId={areaId} onClose={close} />;
     case 'text':
       return <TextSheet view={view} zoneId={sheet.zone} onClose={close} />;
   }

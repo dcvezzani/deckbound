@@ -281,10 +281,17 @@ export const ZoneDefSchema = z.object({
   slotSnap: z.boolean().optional(),
 });
 export type ZoneDef = z.infer<typeof ZoneDefSchema>;
+/** zone-library-groups: a saved set of zones, in board order. */
+export const ZoneGroupSchema = z.object({ zones: z.array(ZoneDefSchema).min(2).max(100) });
+export type ZoneGroup = z.infer<typeof ZoneGroupSchema>;
+/** zone-library-groups: what a saved entry holds: one zone or a group. */
+export const SavedDefSchema = z.union([ZoneGroupSchema, ZoneDefSchema]);
+export type SavedDef = ZoneDef | ZoneGroup;
+export const isZoneGroup = (d: SavedDef): d is ZoneGroup => Array.isArray((d as ZoneGroup).zones);
 export interface SavedZone {
   id: string;
   name: string;
-  def: ZoneDef;
+  def: SavedDef;
   updatedAt: number;
 }
 
@@ -455,6 +462,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     slots: z.array(z.string().max(200)).min(1).max(100),
     to: z.union([z.object({ step: z.union([z.literal(-1), z.literal(1)]) }), z.object({ index: z.number().int().min(0) }), z.object({ area: id })]),
   }),
+  /** zone-library-groups: add a saved group's zones, in order, at the end of `area` (a name already used is numbered). */
+  z.object({ type: z.literal('zonesAdd'), area: id, name: z.string().min(1).max(40), zones: z.array(ZoneDefSchema).min(1).max(100) }),
   /** zone-group-edits: an empty copy of each picked slot of `area`, right after it, with the next free numbered name. */
   z.object({ type: z.literal('zonesDuplicate'), area: id, slots: z.array(z.string().max(200)).min(1).max(100) }),
   /**
@@ -608,4 +617,6 @@ export const UNDOABLE: ReadonlySet<string> = new Set([
   'zonesDuplicate',
   'zonesEdit',
   'zonesRemoveEmpty',
+  // zone-library-groups
+  'zonesAdd',
 ]);

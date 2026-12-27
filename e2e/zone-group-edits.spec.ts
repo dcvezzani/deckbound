@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { settle } from './table-helpers';
+import { barAction, settle } from './table-helpers';
 import { table, layThree } from './free-helpers';
 
 test('zone-group-edits: Duplicate makes an empty numbered copy; Edit together keeps Mixed values, applies a change and Name as; Remove empty zones keeps the deck home (phone)', async ({
@@ -15,9 +15,9 @@ test('zone-group-edits: Duplicate makes an empty numbered copy; Edit together ke
 
   // Duplicate Pyramid: an empty copy with its kind
   await pick('Pyramid');
-  await expect(page.getByTestId('zone-selection-count')).toHaveText('1 zone selected');
+  await expect(page.getByTestId('zone-selection-count')).toHaveText(/^1 (zone )?selected$/);
   await expect(bar.getByRole('button', { name: 'Edit…' })).toHaveCount(0);
-  await bar.getByRole('button', { name: 'Duplicate' }).click();
+  await barAction(page, 'Duplicate');
   await expect(region('Pyramid 2')).toBeVisible();
   await expect(page.getByTestId('row-Pyramid 2').locator('.dk-fslot')).toHaveCount(0);
   await expect(page.getByTestId('row-Pyramid').locator('.dk-fslot')).toHaveCount(3);
@@ -29,7 +29,7 @@ test('zone-group-edits: Duplicate makes an empty numbered copy; Edit together ke
   // Edit Row and Pyramid 2 together: Kind shows Mixed; Text is refused; Spread, Half and Name as apply
   await pick('Row');
   await pick('Pyramid 2');
-  await bar.getByRole('button', { name: 'Edit…' }).click();
+  await barAction(page, 'Edit…');
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByLabel('Kind')).toHaveValue('');
   await expect(sheet.getByLabel('Snap', { exact: true })).toHaveCount(0);
@@ -51,7 +51,7 @@ test('zone-group-edits: Duplicate makes an empty numbered copy; Edit together ke
   await bar.getByRole('button', { name: 'Clear' }).click();
   await pick('Pyramid');
   await pick('Lane 2');
-  await bar.getByRole('button', { name: 'Edit…' }).click();
+  await barAction(page, 'Edit…');
   await sheet.getByLabel('Kind').selectOption('spread');
   await expect(sheet.getByTestId('kind-warning')).toHaveText(
     '1 free zone will lose their card spots and positions.',
