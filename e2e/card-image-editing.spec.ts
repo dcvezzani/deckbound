@@ -2,13 +2,13 @@ import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import { newPlayer, PHONE } from './helpers';
 
-/** A phone photo of a card: a dark card on a grey cloth, off-centre. */
-async function photo() {
-  const card = await sharp({ create: { width: 300, height: 420, channels: 3, background: '#14202a' } })
+/** A phone photo of a card: a dark card on a grey cloth, off-centre (`dx` moves the card sideways; `color` is the card's). */
+async function photo(dx = 0, color = '#14202a') {
+  const card = await sharp({ create: { width: 300, height: 420, channels: 3, background: color } })
     .png()
     .toBuffer();
   return sharp({ create: { width: 700, height: 900, channels: 3, background: '#b4b4b4' } })
-    .composite([{ input: card, left: 250, top: 300 }])
+    .composite([{ input: card, left: 250 + dx, top: 300 }])
     .png()
     .toBuffer();
 }
@@ -100,12 +100,13 @@ test('card-image-editing: Auto-crop on import crops each photo, is on by default
   await expect(opt).toBeChecked();
   await page.getByLabel('Import images').setInputFiles([
     { name: 'IMG_1004.png', mimeType: 'image/png', buffer: await photo() },
-    { name: 'IMG_1005.png', mimeType: 'image/png', buffer: await photo() },
+    { name: 'IMG_1005.png', mimeType: 'image/png', buffer: await photo(-120, '#3a1a10') },
   ]);
   await expect(page.getByTestId('import-result')).toContainText('Imported 2 images, 2 auto-cropped.');
   const grid = page.getByRole('list', { name: 'Images' });
-  // the same photo twice crops to the same image: one entry, named after the first file
-  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  // one cropped image per photo, each named after its file
+  await expect(grid.getByRole('listitem')).toHaveCount(2);
+  await expect(grid.getByRole('button', { name: 'IMG_1005', exact: true })).toBeVisible();
   await grid.getByRole('button', { name: 'IMG_1004', exact: true }).click();
   await page.getByRole('button', { name: 'Edit image…' }).click();
   const ed = page.getByRole('dialog', { name: 'Edit image' });
