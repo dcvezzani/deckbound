@@ -16,3 +16,11 @@
 
 - [x] 3.1 e2e: import a photo on a background, Edit image…, Auto-crop, save; the card uses the edited image; re-edit opens the original; Delete originals… removes Edit
 - [x] 3.2 Run lint, `npm test` and `npx playwright test --trace off`
+
+## 4. Auto-crop on import
+
+- [ ] 4.1 Move `autocrop` to shared (client re-exports); unit tests follow
+- [ ] 4.2 `POST /api/images` `autocrop` flag: crop from the original, one library image with source and crop; server test (on, off, nothing found)
+- [ ] 4.3 "Auto-crop each image" checkbox on Import images (on by default, remembered); summary counts auto-cropped
+- [ ] 4.4 e2e: import a photo with the option on (cropped, Edit image… framed) and off (uncropped, remembered); run lint, `npm test` and the full e2e suite
+

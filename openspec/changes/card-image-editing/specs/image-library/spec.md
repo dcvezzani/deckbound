@@ -43,3 +43,23 @@ Copying cards or cloning a deck SHALL NOT give the copier the originals of its i
 #### Scenario: Uploader edits later
 - **WHEN** Dave then edits that card's image and deletes the originals
 - **THEN** Sam's copied card still shows the image it had
+
+### Requirement: Auto-crop on import
+Import images SHALL offer Auto-crop each image, on by default and remembered on the browser when turned off. With it on, each imported image in which a card stands out from its background SHALL join the library once, cropped to that card, named after its file, keeping its original and the crop for Edit image…; other images SHALL join uncropped. The import's summary SHALL say how many were auto-cropped.
+
+#### Scenario: Import photos of cards
+- **WHEN** Dave imports two photos of cards lying on a cloth with Auto-crop each image on
+- **THEN** his library gains two images named after the files, each showing only its card, and the summary says "Imported 2 images, 2 auto-cropped"
+
+#### Scenario: Already edited images
+- **WHEN** Dave turns Auto-crop each image off and imports finished card art
+- **THEN** the images join uncropped, and the option is still off the next time he imports
+
+#### Scenario: Nothing stands out
+- **WHEN** Dave imports a plain picture with Auto-crop each image on
+- **THEN** it joins his library uncropped
+
+#### Scenario: Adjust an auto-cropped image
+- **WHEN** Dave opens Edit image… on an auto-cropped image
+- **THEN** the editor shows the original photo framed as Auto-crop left it
+

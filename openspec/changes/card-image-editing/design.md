@@ -19,6 +19,12 @@
 - Auto-crop expects a reasonably even background; on busy backgrounds it may miss and the player adjusts by hand. No perspective correction.
 - Shared content-addressed images: originals are per library entry, so one player deleting theirs never affects another's.
 
+## Auto-crop on import (added after the first deploy)
+
+- `autocrop` moves to `shared/src/autocrop.ts` (pure, no DOM) so the server and the editor run the same code; client/src/lib/autocrop.ts re-exports it.
+- `POST /api/images` takes an optional `autocrop` form field. When set, after storing the original the server reads it at ≤ 400 px as raw RGBA with `sharp`, runs `autocrop`, scales the box to the original's pixels and renders it with `renderEdit`; the library gets only that image (named after the file, `source_id` and `edit_json` recorded) and the response carries `autocropped: true`. With no card found, or the flag off, the image joins as before. The uncropped card image is not added to the library (it is collected like any unreferenced upload).
+- Import images (ImageLibrary.tsx `ImportImages`) shows an "Auto-crop each image" checkbox, checked unless `localStorage['dk-import-autocrop'] === 'off'`; `importFiles` passes the flag to `uploadImage`, counts `autocropped`, and the summary reads "Imported N images, M auto-cropped".
+
 ## As built
 
 - Deleting originals uses one endpoint, `POST /api/library/originals/delete { images }`; the deck editor sends the images its live (possibly unsaved) content uses. Counts and sizes are worked out on the client from `GET /api/library/images`, whose entries carry `original: { id, bytes } | null` and `edit`; there is no separate totals endpoint.
