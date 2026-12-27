@@ -526,3 +526,7 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--acce
     font-size: max(16px, 1em) !important;
   }
 }
+/* card-image-editing: the fixed card frame and the picture moving under it */
+.img-edit-frame { position: relative; margin: 8px auto 0; overflow: hidden; border-radius: 12px; touch-action: none; user-select: none; cursor: grab; background: repeating-conic-gradient(#ddd 0 25%, #f4f4f4 0 50%) 0 0 / 16px 16px; box-shadow: 0 0 0 2px var(--accent, #b3262d); }
+.img-edit-pic { position: absolute; left: 0; top: 0; }
+.img-edit-pic img { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; pointer-events: none; }

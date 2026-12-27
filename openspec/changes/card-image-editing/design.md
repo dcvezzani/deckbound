@@ -18,3 +18,12 @@
 - Disk: originals roughly double storage per new image until deleted; the library total and the deck cleanup make that visible.
 - Auto-crop expects a reasonably even background; on busy backgrounds it may miss and the player adjusts by hand. No perspective correction.
 - Shared content-addressed images: originals are per library entry, so one player deleting theirs never affects another's.
+
+## As built
+
+- Deleting originals uses one endpoint, `POST /api/library/originals/delete { images }`; the deck editor sends the images its live (possibly unsaved) content uses. Counts and sizes are worked out on the client from `GET /api/library/images`, whose entries carry `original: { id, bytes } | null` and `edit`; there is no separate totals endpoint.
+- Images that come from a deck file import are stored without an original (`ingest(..., keepSource = false)`): they are already card art. Originals no library entry refers to are also swept by the hourly cleanup after an hour's grace.
+- An edited image's name strips an existing " (edited)" before adding it, so re-edits stay "IMG_0963 (edited)"; library names are not unique.
+- The card form's note for an image in the library without an original reads "The original isn't kept for this image. Upload it again to edit it." (it also covers images uploaded before this change).
+- The editor positions an `<img>` under the frame with CSS transforms; Auto-crop draws the rotated original at ≤ 400 px on a canvas and runs `autocrop`. Mouse wheel zooms on desktop.
+- e2e image-library: its `Delete` lookups are now exact, since the image sheet also has Delete original.

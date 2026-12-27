@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { Ability, CardDef, DeckContent, DeckDetail, DeckSummary, MetaType } from '@vct/shared';
+import type { Ability, CardDef, DeckContent, DeckDetail, DeckSummary, LibraryImage, MetaType } from '@vct/shared';
 import { api, download, imageUrl } from '../lib/api';
 import { useApp } from '../store/app';
 import { Sheet } from '../components/ui';
 import { ImageLibrary } from '../components/ImageLibrary';
-import { cardsFromImages, type LibraryDeck } from '../lib/library';
+import { ImageEditor } from '../components/ImageEditor';
+import { cardsFromImages, fetchLibrary, type LibraryDeck } from '../lib/library';
 import { DefCard, TextFace } from '../components/Card';
 import { fromRows, loadPins, prefill, savePins, snapshot, toRows, type FormSnapshot, type MetaRow, type ScalarPin } from '../lib/cardPins';
 
@@ -671,6 +672,20 @@ export function ImagePicker({
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [browsing, setBrowsing] = useState(false);
+  // card-image-editing: this image's library entry (null: not in the library, e.g. a copied card)
+  const [entry, setEntry] = useState<LibraryImage | null | undefined>(undefined);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    setEntry(undefined);
+    if (!value) return;
+    let live = true;
+    fetchLibrary()
+      .then((l) => live && setEntry(l.find((i) => i.id === value) ?? null))
+      .catch(() => live && setEntry(undefined));
+    return () => {
+      live = false;
+    };
+  }, [value]);
   const pickFile = (f: File | undefined) => {
     setErr('');
     if (!f) return;
@@ -728,11 +743,36 @@ export function ImagePicker({
                 Remove
               </button>
             )}
+            {value && entry?.original && (
+              <button className="small" disabled={disabled} onClick={() => setEditing(true)}>
+                Edit image…
+              </button>
+            )}
           </div>
+        )}
+        {!preview && value && entry === null && (
+          <p className="small-text muted" data-testid="edit-note">
+            This image came from another deck. Upload your own image to edit it.
+          </p>
+        )}
+        {!preview && value && entry && !entry.original && (
+          <p className="small-text muted" data-testid="edit-note">
+            The original isn&apos;t kept for this image. Upload it again to edit it.
+          </p>
         )}
         {preview && <p className="small-text muted">Preview in the card frame (2.5 : 3.5). Images are fitted without distortion.</p>}
         {err && <p className="err">{err}</p>}
       </div>
+      {editing && entry && (
+        <ImageEditor
+          image={entry}
+          onClose={() => setEditing(false)}
+          onSaved={(img) => {
+            setEditing(false);
+            onChange(img.id);
+          }}
+        />
+      )}
       {browsing && (
         <Sheet title={`Choose ${label === 'image' ? 'an image' : `the ${label}`}`} label="Choose from images" onClose={() => setBrowsing(false)}>
           <ImageLibrary

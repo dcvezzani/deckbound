@@ -70,10 +70,10 @@ test('image library: bulk import, rename, pick a front, create cards from images
   // Delete rules: used is refused with its usage; unused is removed
   await section.getByRole('button', { name: 'Red Knight' }).click();
   await expect(page.getByText(/Used by 1 card in 1 deck/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await section.getByRole('button', { name: 'yellow' }).click();
-  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(section.getByRole('listitem')).toHaveCount(3);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Deck saved')).toBeVisible();

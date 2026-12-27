@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LibraryImage } from '@vct/shared';
 import { imageUrl } from '../lib/api';
-import { deckImageIds, deleteImage, fetchLibrary, importFiles, renameImage, usageText, withDeckUsage, type ImportResult, type LibraryDeck } from '../lib/library';
+import { deckImageIds, deleteImage, deleteOriginals, fetchLibrary, importFiles, originalsOf, renameImage, sizeText, usageText, withDeckUsage, type ImportResult, type LibraryDeck } from '../lib/library';
+import { ImageEditor } from './ImageEditor';
 import { Sheet } from './ui';
 
 /** Picks several image files at once and imports them into the library, a few at a time. */
@@ -62,6 +63,7 @@ function ImageDetail({ img, onClose, onChanged }: { img: LibraryImage; onClose: 
   const [name, setName] = useState(img.name);
   const [err, setErr] = useState('');
   const used = img.uses.cards + img.uses.deckBacks > 0;
+  const [editing, setEditing] = useState(false);
   return (
     <Sheet title={img.name} label="Image details" onClose={onClose}>
       <div className="row" style={{ alignItems: 'flex-start' }}>
@@ -72,8 +74,44 @@ function ImageDetail({ img, onClose, onChanged }: { img: LibraryImage; onClose: 
           <label htmlFor="imgname">Name</label>
           <input id="imgname" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
           <p className="small-text muted">{used ? `Used by ${usageText(img.uses)} in ${img.uses.decks} deck${img.uses.decks === 1 ? '' : 's'}` : 'Not used by any of your decks'}</p>
+          {/* card-image-editing */}
+          {img.original ? (
+            <div className="row wrap">
+              <button className="small" onClick={() => setEditing(true)}>
+                Edit image…
+              </button>
+              <button
+                className="small ghost"
+                onClick={async () => {
+                  if (!window.confirm(`Delete the original of ${img.name} (${sizeText(img.original!.bytes)})? The image stays, but you won't be able to edit it.`)) return;
+                  try {
+                    await deleteOriginals([img.id]);
+                    onChanged();
+                    onClose();
+                  } catch (e: any) {
+                    setErr(e.message);
+                  }
+                }}
+              >
+                Delete original
+              </button>
+            </div>
+          ) : (
+            <p className="small-text muted">No original kept. Upload the image again to edit it.</p>
+          )}
         </div>
       </div>
+      {editing && (
+        <ImageEditor
+          image={img}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onChanged();
+            onClose();
+          }}
+        />
+      )}
       {err && (
         <p className="err" role="alert">
           {err}
@@ -143,6 +181,10 @@ export function ImageLibrary({
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [detail, setDetail] = useState<LibraryImage | null>(null);
+  const [confirmOriginals, setConfirmOriginals] = useState(false);
+  // card-image-editing: originals kept in the whole library, and for this deck's images
+  const kept = useMemo(() => originalsOf(fetched ?? []), [fetched]);
+  const deckKept = useMemo(() => (deckIds ? originalsOf((fetched ?? []).filter((i) => deckIds.has(i.id))) : null), [fetched, deckIds]);
 
   const load = () =>
     fetchLibrary(deck?.id)
@@ -181,6 +223,43 @@ export function ImageLibrary({
               {v === 'deck' ? 'This deck' : 'All'}
             </button>
           ))}
+        </div>
+      )}
+      {mode === 'manage' && fetched && (
+        <div className="row wrap small-text" style={{ marginBottom: 6, alignItems: 'center' }}>
+          <span className="muted grow" data-testid="originals-kept">
+            Originals kept: {kept.count}
+            {kept.count ? ` (${sizeText(kept.bytes)})` : ''}
+          </span>
+          {deckKept && deckKept.count > 0 && !confirmOriginals && (
+            <button className="small" onClick={() => setConfirmOriginals(true)}>
+              Delete originals…
+            </button>
+          )}
+        </div>
+      )}
+      {confirmOriginals && deckKept && (
+        <div className="row wrap card-tile" role="group" aria-label="Delete originals" style={{ marginBottom: 8 }}>
+          <span className="grow small-text">
+            Delete {deckKept.count} original{deckKept.count === 1 ? '' : 's'} ({sizeText(deckKept.bytes)}) of this deck&apos;s images? The images and cards stay as they are, but you won&apos;t be able to edit them.
+          </span>
+          <button className="small" onClick={() => setConfirmOriginals(false)}>
+            Cancel
+          </button>
+          <button
+            className="small primary"
+            onClick={async () => {
+              try {
+                await deleteOriginals([...deckIds!].filter((id) => (fetched ?? []).some((i) => i.id === id && i.original)));
+                setConfirmOriginals(false);
+                load();
+              } catch (e: any) {
+                setErr(e.message);
+              }
+            }}
+          >
+            Delete originals
+          </button>
         </div>
       )}
       <input aria-label="Search images" placeholder="Search images" value={q} onChange={(e) => setQ(e.target.value)} />

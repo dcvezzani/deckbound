@@ -203,6 +203,19 @@ const MIGRATIONS: string[] = [
   );
   CREATE UNIQUE INDEX saved_zones_owner_name ON saved_zones(owner_id, name);
   `,
+  // 9: card-image-editing (originals kept for editing, recorded on library entries)
+  `
+  CREATE TABLE image_sources (
+    id TEXT PRIMARY KEY,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE library_images ADD COLUMN source_id TEXT;
+  ALTER TABLE library_images ADD COLUMN edit_json TEXT;
+  CREATE INDEX library_images_source ON library_images(source_id);
+  `,
 ];
 
 /** Image ids a deck's content uses, each with a readable name: "<card> (front)", "<card> (back)" or "Deck back". */

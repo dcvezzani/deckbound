@@ -32,6 +32,21 @@ export function withDeckUsage(images: LibraryImage[], deck?: LibraryDeck): Libra
 }
 export const renameImage = (id: string, name: string) => api('PATCH', `/api/library/images/${id}`, { name });
 export const deleteImage = (id: string) => api('DELETE', `/api/library/images/${id}`);
+/** card-image-editing: let go of the originals of these images (and of entries sharing them). */
+export const deleteOriginals = (images: string[]) => api<{ deleted: number }>('POST', '/api/library/originals/delete', { images });
+
+/** card-image-editing: how many distinct originals these entries keep, and their size. */
+export function originalsOf(images: LibraryImage[]): { count: number; bytes: number } {
+  const seen = new Map<string, number>();
+  for (const i of images) if (i.original) seen.set(i.original.id, i.original.bytes);
+  return { count: seen.size, bytes: [...seen.values()].reduce((a, b) => a + b, 0) };
+}
+
+/** e.g. "640 KB" or "4.3 MB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 /** Client-side check before uploading (the server checks again). */
 export function checkImageFile(f: File): string | null {

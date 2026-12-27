@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import type { ImageEdit } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError, sha256 } from './util.js';
 
@@ -11,6 +12,8 @@ export const THUMB_H = 350;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED = new Set(['png', 'jpeg', 'webp']);
 export const UPLOAD_RULES = 'PNG, JPEG or WebP images up to 10 MB';
+/** card-image-editing: the longest side an original is kept at. */
+export const SOURCE_MAX = 2000;
 
 export class Images {
   dir: string;
@@ -23,12 +26,25 @@ export class Images {
     return path.join(this.dir, `${id}${thumb ? '.thumb' : ''}.webp`);
   }
 
+  /** card-image-editing: an original kept for editing. */
+  sourceFile(id: string) {
+    return path.join(this.dir, `${id}.src.webp`);
+  }
+
+  sourceExists(id: string) {
+    return fs.existsSync(this.sourceFile(id));
+  }
+
   exists(id: string) {
     return fs.existsSync(this.file(id));
   }
 
   /** Validates, normalizes to a 750×1050 card frame (no distortion) and stores content-addressed. */
-  async ingest(input: Buffer, ownerId: string | null): Promise<{ id: string; width: number; height: number }> {
+  async ingest(
+    input: Buffer,
+    ownerId: string | null,
+    keepSource = true,
+  ): Promise<{ id: string; width: number; height: number; sourceId: string | null }> {
     if (input.byteLength > MAX_UPLOAD_BYTES) throw new HttpError(413, 'TOO_LARGE', `Upload rejected: use ${UPLOAD_RULES}`);
     let meta: sharp.Metadata;
     try {
@@ -38,7 +54,7 @@ export class Images {
     }
     if (!meta.format || !ALLOWED.has(meta.format)) throw new HttpError(415, 'BAD_FORMAT', `Unsupported format: use ${UPLOAD_RULES}`);
     let out: Buffer;
-    let thumb: Buffer;
+    let src: { data: Buffer; info: sharp.OutputInfo } | null;
     try {
       const base = sharp(input, { failOn: 'error' }).rotate();
       out = await base
@@ -46,10 +62,30 @@ export class Images {
         .resize(CARD_W, CARD_H, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .webp({ quality: 86 })
         .toBuffer();
-      thumb = await sharp(out).resize(THUMB_W, THUMB_H).webp({ quality: 80 }).toBuffer();
+      // card-image-editing: the original, kept for editing until its owner deletes it
+      src = keepSource
+        ? await base
+        .clone()
+        .resize(SOURCE_MAX, SOURCE_MAX, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 90 })
+        .toBuffer({ resolveWithObject: true })
+        : null;
     } catch {
       throw new HttpError(400, 'BAD_IMAGE', `Could not decode image: use ${UPLOAD_RULES}`);
     }
+    const sourceId = src ? sha256(src.data) : null;
+    if (src && sourceId) {
+      if (!this.sourceExists(sourceId)) fs.writeFileSync(this.sourceFile(sourceId), src.data);
+      this.app.db
+        .prepare('INSERT OR IGNORE INTO image_sources (id, width, height, bytes, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(sourceId, src.info.width, src.info.height, src.data.byteLength, Date.now());
+    }
+    return { ...(await this.store(out, ownerId)), sourceId };
+  }
+
+  /** Stores a 750×1050 card image (and its thumbnail) content-addressed. */
+  private async store(out: Buffer, ownerId: string | null): Promise<{ id: string; width: number; height: number }> {
+    const thumb = await sharp(out).resize(THUMB_W, THUMB_H).webp({ quality: 80 }).toBuffer();
     const id = sha256(out);
     if (!this.exists(id)) {
       fs.writeFileSync(this.file(id), out);
@@ -59,6 +95,47 @@ export class Images {
       .prepare('INSERT OR IGNORE INTO images (id, owner_id, width, height, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, ownerId, CARD_W, CARD_H, out.byteLength, Date.now());
     return { id, width: CARD_W, height: CARD_H };
+  }
+
+  /**
+   * card-image-editing: renders a card image from an original: a quarter-turn rotation, then the crop (areas
+   * outside the picture stay transparent), stretched to 750×1050 (the crop is already card-shaped).
+   */
+  async renderEdit(sourceId: string, e: ImageEdit, ownerId: string) {
+    if (!this.sourceExists(sourceId)) throw new HttpError(404, 'NO_ORIGINAL', 'The original was deleted. Upload the image again to edit it');
+    const rotated = await sharp(this.sourceFile(sourceId)).rotate(e.rotate).ensureAlpha().toBuffer({ resolveWithObject: true });
+    const W = rotated.info.width;
+    const H = rotated.info.height;
+    const ix = Math.max(0, e.x);
+    const iy = Math.max(0, e.y);
+    const iw = Math.min(e.x + e.w, W) - ix;
+    const ih = Math.min(e.y + e.h, H) - iy;
+    if (iw < 1 || ih < 1) throw new HttpError(400, 'EMPTY_CROP', 'The frame does not cover the picture');
+    const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+    const cropped = await sharp(rotated.data)
+      .extract({ left: ix, top: iy, width: iw, height: ih })
+      .extend({ left: ix - e.x, top: iy - e.y, right: e.x + e.w - (ix + iw), bottom: e.y + e.h - (iy + ih), background: clear })
+      .toBuffer();
+    const out = await sharp(cropped).resize(CARD_W, CARD_H, { fit: 'fill' }).webp({ quality: 86 }).toBuffer();
+    return this.store(out, ownerId);
+  }
+
+  /** card-image-editing: removes originals no library entry refers to any more. */
+  gcSources(onlyIds?: string[], graceMs = 3600_000): number {
+    const rows = (
+      onlyIds
+        ? onlyIds.map((id) => ({ id, created_at: 0 }))
+        : this.app.db.prepare('SELECT id, created_at FROM image_sources').all()
+    ) as { id: string; created_at: number }[];
+    let removed = 0;
+    for (const r of rows) {
+      if (!onlyIds && Date.now() - r.created_at < graceMs) continue;
+      if (this.app.db.prepare('SELECT 1 FROM library_images WHERE source_id = ?').get(r.id)) continue;
+      fs.rmSync(this.sourceFile(r.id), { force: true });
+      this.app.db.prepare('DELETE FROM image_sources WHERE id = ?').run(r.id);
+      removed++;
+    }
+    return removed;
   }
 
   /** Every image id referenced by any deck version, draft or table snapshot. */

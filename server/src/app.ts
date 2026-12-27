@@ -116,6 +116,7 @@ export class App {
       this.chat.purge();
       this.decks.pruneVersions();
       this.images.gc(); // after pruning, so images used only by pruned versions are collected
+      this.images.gcSources(); // card-image-editing: originals no library entry refers to
     }, 3600_000);
     this.purgeTimer.unref();
     this.deckio.seedBuiltIns();
@@ -308,8 +309,8 @@ export class App {
       // Every upload joins the uploader's image library, named after the file (image-library).
       const field = (file.fields as any)?.name;
       const given = field && !Array.isArray(field) && typeof field.value === 'string' ? field.value.trim().slice(0, 100) : '';
-      this.library.add(me.id, img.id, given || imageNameFromFile(file.filename));
-      return img;
+      this.library.add(me.id, img.id, given || imageNameFromFile(file.filename), img.sourceId);
+      return { id: img.id, width: img.width, height: img.height };
     });
     app.get('/api/images/:file', async (req, reply) => {
       const m = /^([a-f0-9]{64})(\.thumb)?\.webp$/.exec((req.params as any).file);

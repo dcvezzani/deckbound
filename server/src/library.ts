@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { RenameLibraryImage, type LibraryImage } from '@vct/shared';
+import { DeleteOriginals, ImageEditSchema, RenameLibraryImage, type ImageEdit, type LibraryImage } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError } from './util.js';
 import { addContentToLibrary } from './db.js';
@@ -10,11 +11,57 @@ type Uses = LibraryImage['uses'];
 export class Library {
   constructor(private app: App) {}
 
-  /** Adds an image to a player's library. Re-adding keeps the existing entry and name. */
-  add(playerId: string, imageId: string, name: string) {
+  /**
+   * Adds an image to a player's library. Re-adding keeps the existing entry and name; an entry without an original
+   * gains the one given (card-image-editing).
+   */
+  add(playerId: string, imageId: string, name: string, sourceId: string | null = null, edit: ImageEdit | null = null) {
     this.app.db
-      .prepare('INSERT INTO library_images (player_id, image_id, name, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-      .run(playerId, imageId, name, Date.now());
+      .prepare(
+        `INSERT INTO library_images (player_id, image_id, name, added_at, source_id, edit_json) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET
+           edit_json = CASE WHEN library_images.source_id IS NULL OR excluded.edit_json IS NOT NULL THEN excluded.edit_json ELSE library_images.edit_json END,
+           source_id = COALESCE(excluded.source_id, library_images.source_id)`,
+      )
+      .run(playerId, imageId, name, Date.now(), sourceId, edit ? JSON.stringify(edit) : null);
+  }
+
+  /** card-image-editing: the player's entry for an image, with its original if one is kept. */
+  entry(playerId: string, imageId: string) {
+    return this.app.db
+      .prepare(
+        `SELECT l.name, l.source_id AS sourceId, l.edit_json AS editJson, s.bytes FROM library_images l
+         LEFT JOIN image_sources s ON s.id = l.source_id WHERE l.player_id = ? AND l.image_id = ?`,
+      )
+      .get(playerId, imageId) as { name: string; sourceId: string | null; editJson: string | null; bytes: number | null } | undefined;
+  }
+
+  /** card-image-editing: a new library image framed from this one's original, named "<name> (edited)". */
+  async editImage(playerId: string, imageId: string, e: ImageEdit): Promise<LibraryImage> {
+    const ent = this.entry(playerId, imageId);
+    if (!ent) throw new HttpError(404, 'NOT_FOUND', 'Image not found in your library');
+    if (!ent.sourceId || ent.bytes === null) throw new HttpError(409, 'NO_ORIGINAL', 'The original was deleted. Upload the image again to edit it');
+    const img = await this.app.images.renderEdit(ent.sourceId, e, playerId);
+    const base = ent.name.replace(/ \(edited\)$/, '');
+    const name = `${base.slice(0, 100 - ' (edited)'.length)} (edited)`;
+    this.add(playerId, img.id, name, ent.sourceId, e);
+    return this.list(playerId).find((i) => i.id === img.id)!;
+  }
+
+  /**
+   * card-image-editing: forgets the originals of these images (and of every entry sharing them) for this player.
+   * Images, decks and tables are unchanged. Returns how many originals were let go.
+   */
+  deleteOriginals(playerId: string, imageIds: string[]): number {
+    const sources = new Set<string>();
+    for (const id of imageIds) {
+      const s = this.entry(playerId, id)?.sourceId;
+      if (s) sources.add(s);
+    }
+    const clear = this.app.db.prepare('UPDATE library_images SET source_id = NULL, edit_json = NULL WHERE player_id = ? AND source_id = ?');
+    for (const s of sources) clear.run(playerId, s);
+    this.app.images.gcSources([...sources]);
+    return sources.size;
   }
 
   /** Adds every image a deck's content uses (deck import, clone of own work), named after its cards. */
@@ -65,11 +112,20 @@ export class Library {
   list(playerId: string, exceptDeckId?: string): LibraryImage[] {
     const usage = this.usage(playerId, exceptDeckId);
     const rows = this.app.db
-      .prepare('SELECT image_id AS id, name, added_at AS addedAt FROM library_images WHERE player_id = ? ORDER BY added_at DESC, name')
-      .all(playerId) as { id: string; name: string; addedAt: number }[];
+      .prepare(
+        `SELECT l.image_id AS id, l.name, l.added_at AS addedAt, l.source_id AS sourceId, l.edit_json AS editJson, s.bytes
+         FROM library_images l LEFT JOIN image_sources s ON s.id = l.source_id
+         WHERE l.player_id = ? ORDER BY l.added_at DESC, l.name`,
+      )
+      .all(playerId) as { id: string; name: string; addedAt: number; sourceId: string | null; editJson: string | null; bytes: number | null }[];
     return rows
       .filter((r) => this.app.images.exists(r.id))
-      .map((r) => ({ ...r, uses: usage.get(r.id) ?? { cards: 0, deckBacks: 0, decks: 0 } }));
+      .map(({ sourceId, editJson, bytes, ...r }) => ({
+        ...r,
+        uses: usage.get(r.id) ?? { cards: 0, deckBacks: 0, decks: 0 },
+        original: sourceId && bytes !== null ? { id: sourceId, bytes } : null,
+        edit: sourceId && bytes !== null && editJson ? (JSON.parse(editJson) as ImageEdit) : null,
+      }));
   }
 
   rename(playerId: string, imageId: string, name: string) {
@@ -85,7 +141,9 @@ export class Library {
       const parts = [u.cards && `${u.cards} card${u.cards === 1 ? '' : 's'}`, u.deckBacks && `${u.deckBacks} deck back${u.deckBacks === 1 ? '' : 's'}`].filter(Boolean);
       throw new HttpError(409, 'IN_USE', `Used by ${parts.join(' and ')} in ${u.decks} deck${u.decks === 1 ? '' : 's'}`);
     }
+    const src = this.entry(playerId, imageId)?.sourceId;
     this.app.db.prepare('DELETE FROM library_images WHERE player_id = ? AND image_id = ?').run(playerId, imageId);
+    if (src) this.app.images.gcSources([src]); // card-image-editing: its original goes once nothing refers to it
     // Drop first-uploader ownership too, so the file can be collected once nothing references it.
     this.app.db.prepare('UPDATE images SET owner_id = NULL WHERE id = ? AND owner_id = ?').run(imageId, playerId);
     this.app.images.gc(0, imageId);
@@ -104,6 +162,23 @@ export class Library {
     http.delete('/api/library/images/:id', async (req) => {
       this.remove(auth(req).id, (req.params as any).id);
       return { ok: true };
+    });
+    // card-image-editing: the original (owner only), an edit from it, and deleting originals
+    http.get('/api/library/images/:id/original', async (req, reply) => {
+      const ent = this.entry(auth(req).id, (req.params as any).id);
+      if (!ent?.sourceId || !this.app.images.sourceExists(ent.sourceId)) throw new HttpError(404, 'NO_ORIGINAL', 'No original kept for this image');
+      reply.header('cache-control', 'private, max-age=31536000, immutable');
+      return reply.type('image/webp').send(fs.createReadStream(this.app.images.sourceFile(ent.sourceId)));
+    });
+    http.post('/api/library/images/:id/edit', async (req) => {
+      const p = ImageEditSchema.safeParse(req.body);
+      if (!p.success) throw new HttpError(400, 'BAD_EDIT', 'Not a valid crop');
+      return this.editImage(auth(req).id, (req.params as any).id, p.data);
+    });
+    http.post('/api/library/originals/delete', async (req) => {
+      const p = DeleteOriginals.safeParse(req.body);
+      if (!p.success) throw new HttpError(400, 'BAD_REQUEST', 'Name the images whose originals to delete');
+      return { deleted: this.deleteOriginals(auth(req).id, p.data.images) };
     });
   }
 }

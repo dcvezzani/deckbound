@@ -164,7 +164,7 @@ export class DeckIO {
           if (!f) throw new Error(`image "${ref}" not found in archive`);
           buf = await f.async('nodebuffer');
         }
-        const { id } = await this.app.images.ingest(buf, playerId);
+        const { id } = await this.app.images.ingest(buf, playerId, false); // card art from a deck file: no original
         cache.set(ref, id);
         return id;
       } catch (e) {
