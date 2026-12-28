@@ -3325,7 +3325,7 @@ test('full view actions: a tap on Select selects; a slide opens a ring of the ca
     return { x: s.x, y: s.y - 30 };
   };
   await open();
-  await expect(ring.getByRole('menuitem')).toHaveText(['Select', 'Flip', 'Rotate', 'Point']);
+  await expect(ring.getByRole('menuitem')).toHaveText(['Select', 'Flip', 'Rotate', 'Point', 'Place marker']);
   await expect(dave.getByTestId('dial-centre')).toHaveText('Select');
   // the whole ring is on screen
   const vw = dave.viewportSize()!;
@@ -4264,5 +4264,129 @@ test('collapsed-turn-button: with the header collapsed the mode pill reads Next 
   await expect(pill(sam)).toHaveText('Turn-based');
   await pill(sam).click();
   await expect(sam.getByRole('dialog', { name: 'Switch to real-time?' })).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
+});
+
+test('marker-placement: Place marker in full view moves the markers on every card of that deck, for everyone (phone)', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  await createTable(alex, 'Marker table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Marker table');
+  await deal(alex, 1);
+  for (const p of [alex, sam]) {
+    await expect(hand(p)).toHaveCount(1);
+    await drag(p, hand(p).first(), await center(p, p.getByRole('region', { name: 'Table' })));
+  }
+  for (const p of [alex, sam]) await expect(p.getByTestId('row-Table').locator('[data-h]')).toHaveCount(2);
+  for (const p of [alex, sam]) {
+    await infoRing(p, 'Show markers');
+    await p.mouse.click(4, 4);
+    await expect(p.getByRole('menu', { name: 'Table actions' })).toHaveCount(0);
+    if (await p.getByRole('button', { name: 'Close panel' }).count())
+      await p.getByRole('button', { name: 'Close panel' }).click();
+  }
+  // where the marker sits on a card, as fractions of the card
+  const where = async (p: Page) => {
+    const mover = p.getByTestId('row-Table').getByTestId('mover');
+    await expect(mover).toHaveCount(1);
+    const card = p
+      .getByTestId('row-Table')
+      .locator('[data-h]')
+      .filter({ has: p.getByTestId('mover') });
+    const c = (await card.boundingBox())!;
+    const m = (await mover.boundingBox())!;
+    expect(m.x).toBeGreaterThanOrEqual(c.x - 0.5);
+    expect(m.y).toBeGreaterThanOrEqual(c.y - 0.5);
+    expect(m.x + m.width).toBeLessThanOrEqual(c.x + c.width + 0.5);
+    expect(m.y + m.height).toBeLessThanOrEqual(c.y + c.height + 0.5);
+    return { x: (m.x + m.width / 2 - c.x) / c.width, y: (m.y + m.height / 2 - c.y) / c.height };
+  };
+  for (const p of [alex, sam]) {
+    const at = await where(p);
+    expect(at.x).toBeLessThan(0.3);
+    expect(at.y).toBeLessThan(0.2);
+  }
+  // Alex opens full view on Sam's card and chooses Place marker from the ring
+  const placer = alex.getByRole('dialog', { name: 'Place marker' });
+  const openPlacer = async () => {
+    await settle(alex);
+    const card = alex
+      .getByTestId('row-Table')
+      .locator('[data-h]')
+      .filter({ has: alex.getByTestId('mover') });
+    await touchPath(alex, [await center(alex, card)], { holdMs: 750 });
+    const fv = alex.getByRole('dialog', { name: 'Card full view' });
+    await expect(fv).toBeVisible();
+    const b = (await fv.getByRole('button', { name: /^Select/ }).boundingBox())!;
+    await alex.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await alex.mouse.down();
+    await alex.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+    await alex.mouse.up();
+    const ring = alex.getByRole('menu', { name: 'Card actions' });
+    await expect(ring.getByRole('menuitem')).toHaveText([
+      'Select',
+      'Flip',
+      'Rotate',
+      'Point',
+      'Place marker',
+    ]);
+    await ring.getByRole('menuitem', { name: 'Place marker' }).click();
+    await expect(placer).toBeVisible();
+  };
+  const sample = async () => {
+    const c = (await placer.getByTestId('marker-card').locator('.card').boundingBox())!;
+    const m = (await placer.getByTestId('mover').boundingBox())!;
+    expect(m.x).toBeGreaterThanOrEqual(c.x - 0.5);
+    expect(m.x + m.width).toBeLessThanOrEqual(c.x + c.width + 0.5);
+    expect(m.y + m.height).toBeLessThanOrEqual(c.y + c.height + 0.5);
+    return { c, x: (m.x + m.width / 2 - c.x) / c.width, y: (m.y + m.height / 2 - c.y) / c.height };
+  };
+  const closeFv = () => alex.getByRole('button', { name: 'Close full view' }).click();
+
+  // drag the sample marker to the bottom-left corner and save: both players see it there, and it is logged
+  await openPlacer();
+  const { c } = await sample();
+  await alex.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await alex.mouse.down();
+  await alex.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.7, { steps: 5 });
+  await alex.mouse.move(c.x + 4, c.y + c.height - 4, { steps: 5 });
+  await alex.mouse.up();
+  const dragged = await sample();
+  expect(dragged.x).toBeLessThan(0.2);
+  expect(dragged.y).toBeGreaterThan(0.85);
+  await placer.getByRole('button', { name: 'Save' }).click();
+  await expect(placer).toHaveCount(0);
+  await closeFv();
+  for (const p of [alex, sam]) {
+    await expect.poll(async () => (await where(p)).y).toBeGreaterThan(0.85);
+    expect((await where(p)).x).toBeLessThan(0.3);
+  }
+  await sam.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect(
+    sam.getByRole('region', { name: 'log panel' }).getByText('Alex moved the Standard 52 markers'),
+  ).toBeVisible();
+
+  // a tap moves the sample marker to that spot, kept inside the card; Cancel leaves the deck's markers alone
+  await openPlacer();
+  const s0 = await sample();
+  await alex.mouse.click(s0.c.x + s0.c.width - 2, s0.c.y + s0.c.height / 2);
+  const tapped = await sample();
+  expect(tapped.x).toBeGreaterThan(0.8);
+  expect(tapped.y).toBeGreaterThan(0.4);
+  expect(tapped.y).toBeLessThan(0.6);
+  await placer.getByRole('button', { name: 'Cancel' }).click();
+  await closeFv();
+  expect((await where(alex)).y).toBeGreaterThan(0.85);
+
+  // Reset to corner, then Save: back at the top left for everyone
+  await openPlacer();
+  await placer.getByRole('button', { name: 'Reset to corner' }).click();
+  expect((await sample()).y).toBeLessThan(0.2);
+  await placer.getByRole('button', { name: 'Save' }).click();
+  await closeFv();
+  await sam.getByRole('button', { name: 'Close panel' }).click();
+  for (const p of [alex, sam]) await expect.poll(async () => (await where(p)).y).toBeLessThan(0.2);
   await Promise.all([c1.close(), c2.close()]);
 });

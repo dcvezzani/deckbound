@@ -2282,3 +2282,49 @@ body.dk-dragging {
   font-weight: 700;
   padding: 4px 18px;
 }
+/* marker-placement: full view's placing screen */
+.dk-marker-placer {
+  position: absolute;
+  inset: 0;
+  /* above full view's ring (.dk-dial-layer), which stays open beneath */
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: rgba(6, 18, 13, 0.98);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  touch-action: none;
+}
+.dk-marker-placer h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.dk-marker-placer p {
+  margin: 0;
+  max-width: 320px;
+}
+.dk-marker-card {
+  display: block;
+  flex: none;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dk-marker-card .card {
+  width: var(--card-w);
+}
+.dk-marker-card .mover-badge {
+  transform-origin: center;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px rgba(0, 0, 0, 0.35);
+}
+.dk-marker-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}

@@ -711,6 +711,8 @@ const ADMIN = new Set([
 
 /** Out-of-turn safe actions: they change no shared zone and no other player's zone. */
 const ALWAYS_ALLOWED = new Set([
+  // marker-placement: only where markers are drawn
+  'markerSpot',
   'seeAsk',
   'seeRespond',
   'seeCancel',
@@ -1892,6 +1894,20 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (s.mode !== 'turn') break;
       s.turn.active = nextSeat(s, s.turn.active);
       log(s, now, actor, `${activePlayerName(s)}'s turn`, 'turn');
+      break;
+    }
+    case 'markerSpot': {
+      // marker-placement: where markers sit on every card of this deck, for everyone
+      const d = s.decks[action.deck] ?? fail('NO_DECK', 'That deck is not on the table');
+      if (action.spot) {
+        const c = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+        d.markerSpot = { x: c(action.spot.x), y: c(action.spot.y) };
+        log(s, now, actor, `${who} moved the ${d.name} markers`);
+      } else {
+        if (!d.markerSpot) break;
+        delete d.markerSpot;
+        log(s, now, actor, `${who} reset the ${d.name} markers`);
+      }
       break;
     }
     case 'reverse':

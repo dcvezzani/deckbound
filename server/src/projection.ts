@@ -194,6 +194,7 @@ export class Viewer {
         homeZoneId: d.homeZoneId,
       };
       if (d.backImageId) v.backImageId = d.backImageId;
+      if (d.markerSpot) v.markerSpot = d.markerSpot;
       if (isHost && x.newerVersion(d.id)) v.newerVersion = true;
       if (d.private) {
         v.private = true;

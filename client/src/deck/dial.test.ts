@@ -51,6 +51,29 @@ describe('full-view-actions: the dial', () => {
       dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canEdit: true }).slice(-3),
     ).toEqual(['edit', 'clone', 'delete']);
   });
+
+  it('marker-placement: Place marker for seated players on a card whose deck they can see', () => {
+    const up = { known: true, faceUp: true };
+    expect(
+      dialActions({ me }, up, { kind: 'shared', seatId: null }, { canSelect: true, canMark: true }),
+    ).toContain('marker');
+    expect(
+      dialActions(
+        { me },
+        { known: false, faceUp: false },
+        { kind: 'shared', seatId: null },
+        { canSelect: true, canMark: true },
+      ),
+    ).not.toContain('marker');
+    expect(
+      dialActions(
+        { me: { seatId: null, spectator: true } as never },
+        up,
+        { kind: 'shared', seatId: null },
+        { canSelect: false, canMark: true },
+      ),
+    ).not.toContain('marker');
+  });
   it('turns a direction into a slot, clockwise from the top', () => {
     expect(angleToIndex(0, -50, 4)).toBe(0);
     expect(angleToIndex(50, 0, 4)).toBe(1);
@@ -79,7 +102,7 @@ describe('full-view-actions: the dial', () => {
     expect(top.y - 96 - 44).toBeGreaterThanOrEqual(0);
   });
   it('dial-stays-open: only Select, Edit card, Clone card and Delete card close the ring', () => {
-    expect(['select', 'edit', 'clone', 'delete'].every((a) => closesRing(a as never))).toBe(true);
+    expect(['select', 'marker', 'edit', 'clone', 'delete'].every((a) => closesRing(a as never))).toBe(true);
     expect(['flip', 'rotate', 'point', 'show', 'hide', 'peek'].some((a) => closesRing(a as never))).toBe(
       false,
     );

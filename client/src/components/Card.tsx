@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { CardDef, CardView, CustomFace as CustomFaceDef, TableDeckView } from '@vct/shared';
 import { imageUrl } from '../lib/api';
 import { rotationTransform } from '../table/rotation';
+import { markerStyle } from '../deck/markerSpot';
 
 const SUIT: Record<string, { sym: string; red: boolean }> = {
   Spades: { sym: '♠', red: false },
@@ -68,7 +69,13 @@ export function CustomFace({ face }: { face: CustomFaceDef }) {
   return (
     <div className="custom-face">
       <div className="cf-inner">
-        {block && <div className={`cf-block ${block.size === 'full' ? 'full' : 'half'}`} style={{ background: block.color }} data-testid="cf-block" />}
+        {block && (
+          <div
+            className={`cf-block ${block.size === 'full' ? 'full' : 'half'}`}
+            style={{ background: block.color }}
+            data-testid="cf-block"
+          />
+        )}
         {face.text && (
           <div
             className={`cf-text ${textHalf ? 'half' : 'full'} ${face.ink === 'white' ? 'white' : 'black'}`}
@@ -84,7 +91,8 @@ export function CustomFace({ face }: { face: CustomFaceDef }) {
 }
 
 export function CardBack({ imageId, share }: { imageId?: string; share?: string }) {
-  if (imageId) return <img className="card-img" src={imageUrl(imageId, true, share)} alt="" draggable={false} />;
+  if (imageId)
+    return <img className="card-img" src={imageUrl(imageId, true, share)} alt="" draggable={false} />;
   return <div className="gen-back" aria-hidden />;
 }
 
@@ -140,8 +148,15 @@ export function CardFace({
     );
   // private-cards: "<owner> n/N" where cards show their copy number
   const deck = def ? decks.find((d) => d.id === card.deck) : undefined;
-  const privateMark = deck?.private && def ? `${deck.ownerName ?? ''} ${deck.defs.indexOf(def) + 1}/${deck.defs.length}`.trim() : null;
-  const label = def ? (card.copyOf && card.copyOf > 1 ? `${def.name} #${card.copyNo}` : def.name) : 'Face-down card';
+  const privateMark =
+    deck?.private && def
+      ? `${deck.ownerName ?? ''} ${deck.defs.indexOf(def) + 1}/${deck.defs.length}`.trim()
+      : null;
+  const label = def
+    ? card.copyOf && card.copyOf > 1
+      ? `${def.name} #${card.copyNo}`
+      : def.name
+    : 'Face-down card';
   return (
     <div
       className={`card ${showFace ? 'face' : 'back'} ${card.known && !card.faceUp ? 'known-down' : ''} ${turn ? 'rotated' : ''} ${className}`}
@@ -167,22 +182,53 @@ export function CardFace({
         </span>
       )}
       {!decorative && mover && (
-        <span className="mover-badge" data-testid="mover" title={`Played by ${mover.name}`} style={{ background: mover.color, color: mover.ink }}>
+        <span
+          className="mover-badge"
+          data-testid="mover"
+          title={`Played by ${mover.name}`}
+          style={{
+            background: mover.color,
+            color: mover.ink,
+            ...markerStyle(decks.find((d) => d.id === card.deck)?.markerSpot),
+          }}
+        >
           {mover.initials}
         </span>
       )}
-      {!decorative && card.shownTo && <span className="mark shown" title="Shown">👁</span>}
-      {!decorative && card.peeked && <span className="mark peek" title="Peeking">🔍</span>}
+      {!decorative && card.shownTo && (
+        <span className="mark shown" title="Shown">
+          👁
+        </span>
+      )}
+      {!decorative && card.peeked && (
+        <span className="mark peek" title="Peeking">
+          🔍
+        </span>
+      )}
     </div>
   );
 }
 
 /** Card preview for deck editing/browsing (definition, not instance). */
-export function DefCard({ def, back, style }: { def: Pick<CardDef, 'name' | 'metadata' | 'frontImageId' | 'custom'>; back?: string; style?: CSSProperties }) {
+export function DefCard({
+  def,
+  back,
+  style,
+}: {
+  def: Pick<CardDef, 'name' | 'metadata' | 'frontImageId' | 'custom'>;
+  back?: string;
+  style?: CSSProperties;
+}) {
   void back;
   return (
     <div className="card face" style={style} role="img" aria-label={def.name}>
-      {def.custom ? <CustomFace face={def.custom} /> : def.frontImageId ? <img className="card-img" src={imageUrl(def.frontImageId, true)} alt="" draggable={false} /> : <TextFace def={def} />}
+      {def.custom ? (
+        <CustomFace face={def.custom} />
+      ) : def.frontImageId ? (
+        <img className="card-img" src={imageUrl(def.frontImageId, true)} alt="" draggable={false} />
+      ) : (
+        <TextFace def={def} />
+      )}
     </div>
   );
 }

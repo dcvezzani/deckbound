@@ -16,3 +16,20 @@
 
 - Hidden cards have no `deck` for the viewer → Place marker is offered only on cards whose deck the viewer knows; a deck whose cards are all hidden can be placed from any of its face-up cards.
 - Two players placing at once → last save wins; both are logged.
+
+## As built
+
+- Shared:
+  - `TableDeck.markerSpot` and `TableDeckView.markerSpot` (copied in `server/src/projection.ts`).
+  - The `markerSpot` action. It's in `UNDOABLE`, and it's in `ALWAYS_ALLOWED`, so it works out of turn under the strict rule.
+  - The reducer rounds the values to 0.001 and logs "<name> moved the <deck> markers" or "reset the <deck> markers". A reset with nothing set does nothing.
+  - Tests: `shared/test/marker-placement.test.ts`. The out-of-range check goes through `ActionSchema`, because the server parses actions before the engine sees them.
+- `client/src/deck/markerSpot.ts`: `spotFromPoint` and `markerStyle`, with tests. The clamp keeps the badge 11 px from the left and right edges and 9 px from the top and bottom. `CardFace` spreads `markerStyle(deck.markerSpot)` into the badge's style. The badge sits on the card's unrotated box, as it did before, so it doesn't turn with a rotated card.
+- Ring:
+  - `marker` ("Place marker") comes after Peek, from `dialActions` with `canMark`. Full view passes `canMark` when the card's deck is known.
+  - It's in `closesRing`, so the ring closes when the placing screen opens.
+- `client/src/deck/MarkerPlacer.tsx`:
+  - A layer inside full view at z-index 90, above the ring layer.
+  - The card is drawn upright, with a sample badge in my colour.
+  - Pointer capture lets a tap or drag set the spot. Escape closes it.
+- e2e: "marker-placement" in `e2e/deckbound-table.spec.ts`. The ring test's list now ends with Place marker. The whole file passed locally (64 tests).

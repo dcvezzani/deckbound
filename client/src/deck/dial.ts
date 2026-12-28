@@ -4,7 +4,7 @@
 import type { CardView, TableView, ZoneView } from '@vct/shared';
 
 export type DialAction =
-  'select' | 'flip' | 'rotate' | 'point' | 'show' | 'hide' | 'peek' | 'edit' | 'clone' | 'delete';
+  'select' | 'flip' | 'rotate' | 'point' | 'show' | 'hide' | 'peek' | 'marker' | 'edit' | 'clone' | 'delete';
 
 export const DIAL_LABELS: Record<DialAction, string> = {
   select: 'Select',
@@ -14,6 +14,7 @@ export const DIAL_LABELS: Record<DialAction, string> = {
   show: 'Show',
   hide: 'Hide',
   peek: 'Peek',
+  marker: 'Place marker',
   edit: 'Edit card',
   clone: 'Clone card',
   delete: 'Delete card',
@@ -24,7 +25,7 @@ export function dialActions(
   view: Pick<TableView, 'me'>,
   card: Pick<CardView, 'known' | 'faceUp' | 'shownTo'>,
   zone: Pick<ZoneView, 'kind' | 'seatId'>,
-  opts: { canSelect: boolean; canEdit?: boolean },
+  opts: { canSelect: boolean; canEdit?: boolean; canMark?: boolean },
 ): DialAction[] {
   const out: DialAction[] = [];
   const me = view.me.seatId;
@@ -37,6 +38,8 @@ export function dialActions(
   if (seated && zone.kind === 'hand' && zone.seatId === me && !card.faceUp)
     out.push(card.shownTo?.length ? 'hide' : 'show');
   if (seated && !card.known) out.push('peek');
+  // marker-placement: where markers sit on this card's deck (a card whose deck I can see)
+  if (seated && opts.canMark && card.known) out.push('marker');
   // clone-private-card-at-table, delete-private-card-at-table: the owner makes a variant or deletes it from here
   if (opts.canEdit) out.push('edit', 'clone', 'delete');
   return out;
@@ -83,7 +86,8 @@ export function ringCentre(
 
 /** dial-stays-open: the actions that hand over to something else (the selection, the card maker, a confirm) close the ring. */
 export function closesRing(a: DialAction): boolean {
-  return a === 'select' || a === 'edit' || a === 'clone' || a === 'delete';
+  // marker-placement: Place marker hands over to the placing screen
+  return a === 'select' || a === 'marker' || a === 'edit' || a === 'clone' || a === 'delete';
 }
 
 /** dial-stays-open: a press within the ring's disc (its buttons at their largest included) dials or taps it. */

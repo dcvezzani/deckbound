@@ -8,6 +8,7 @@ import { seatName, selHas, useDeck } from './store';
 import { canSelect, focusCard, toggleCard } from './gestures';
 import { SelectDial } from './CardDial';
 import { dialActions, type DialAction } from './dial';
+import { MarkerPlacer } from './MarkerPlacer';
 import { sendPoint } from './points';
 import { followHandle, useTable } from '../store/table';
 import { useApp } from '../store/app';
@@ -108,6 +109,8 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   const [editing, setEditing] = useState<CardDef | null>(null);
   /** clone-private-card-at-table: the maker makes a new card from the shown one's design */
   const [cloning, setCloning] = useState(false);
+  // marker-placement: the placing screen is open
+  const [placing, setPlacing] = useState(false);
   const [shown, setCur] = useState(h);
   // more-menu-stays-open: a card I flip face down gets a fresh handle, and I am told it: follow the card
   const cur = followHandle(shown);
@@ -160,6 +163,10 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (editing) return; // the card maker has the keys
+      if (placing) {
+        if (e.key === 'Escape') setPlacing(false);
+        return;
+      }
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowDown') down();
       else if (e.key === 'ArrowRight') step(1);
@@ -206,7 +213,11 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
   if (!m) return null;
   const deckOf = view.decks.find((d) => d.id === m.card.deck);
   const canEdit = !!m.def?.custom && !!deckOf?.private && deckOf.ownerId === view.me.playerId;
-  const actions = dialActions(view, m.card, m.zone, { canSelect: !!zoneId && canSelect(zoneId), canEdit });
+  const actions = dialActions(view, m.card, m.zone, {
+    canSelect: !!zoneId && canSelect(zoneId),
+    canEdit,
+    canMark: !!deckOf,
+  });
   const doAction = (a: DialAction) => {
     const cards = [m.card.h];
     const send = useTable.getState().send;
@@ -217,6 +228,7 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
     else if (a === 'show') void send({ type: 'show', cards, to: 'all' });
     else if (a === 'hide') void send({ type: 'unshow', cards });
     else if (a === 'peek') void send({ type: 'peek', cards });
+    else if (a === 'marker') setPlacing(true);
     else if ((a === 'edit' || a === 'clone') && m.def) {
       setCloning(a === 'clone');
       setEditing(m.def);
@@ -416,6 +428,15 @@ export function FullView({ view, h, onClose }: { view: TableView; h: string; onC
         <p className="dk-fv-selcount" data-testid="fv-selected">
           {selCount} selected
         </p>
+      )}
+      {placing && deckOf && (
+        <MarkerPlacer
+          view={view}
+          card={m.card}
+          deck={deckOf}
+          width={Math.max(120, Math.min(window.innerWidth - 48, ((window.innerHeight - 240) * 2.5) / 3.5))}
+          onClose={() => setPlacing(false)}
+        />
       )}
       {editing?.custom && (
         // full view's own swipes and taps stay out of the card maker

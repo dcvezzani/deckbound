@@ -36,6 +36,14 @@ export interface TableDeck {
   private?: boolean;
   ownerId?: string;
   ownerName?: string;
+  /** marker-placement: where player markers sit on this deck's cards (the badge's centre, fractions of the card); absent = top-left */
+  markerSpot?: MarkerSpot;
+}
+
+/** marker-placement: a point on a card, as fractions (0..1) of its width and height. */
+export interface MarkerSpot {
+  x: number;
+  y: number;
 }
 
 export interface CardInst {
@@ -524,6 +532,12 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setMode'), mode: z.enum(['realtime', 'turn']), active: id.optional() }),
   z.object({ type: z.literal('endTurn') }),
   z.object({ type: z.literal('reverse') }),
+  // marker-placement: where markers sit on a deck's cards, for the whole table (null = back to the corner)
+  z.object({
+    type: z.literal('markerSpot'),
+    deck: z.string().max(64),
+    spot: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable(),
+  }),
   z.object({ type: z.literal('skip') }),
   z.object({ type: z.literal('setActive'), seat: id }),
   // --- undo
@@ -586,6 +600,7 @@ export type AnyAction = Action | SystemAction;
 /** Card actions that the take-from-hand / turn gates and undo apply to. */
 export const UNDOABLE: ReadonlySet<string> = new Set([
   'applySetup',
+  'markerSpot',
   'zoneHeight',
   'zoneSlots',
   'move',

@@ -114,6 +114,8 @@ export interface TableDeckView {
   private?: boolean;
   ownerId?: string;
   ownerName?: string;
+  /** marker-placement: where player markers sit on this deck's cards; absent = top-left */
+  markerSpot?: { x: number; y: number };
 }
 
 export interface LogView {
