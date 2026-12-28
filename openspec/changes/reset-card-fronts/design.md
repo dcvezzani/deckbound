@@ -19,3 +19,9 @@
 ## Risks / Trade-offs
 
 - An image re-made from the original is slightly different from the first upload (the original is kept at up to 2000 px) → it looks the same on a card; the first upload is reused when still in the library.
+
+## As built
+
+- `Library.uncroppedImage()` in `server/src/library.ts`; the whole original is rendered from `image_sources` width and height. Server test in `server/test/card-image-crop-box.test.ts`.
+- The Front artwork radio group is labelled "Front artwork"; Auto-crop fronts is disabled with nothing to crop, Reset with nothing cropped. Progress reads "Resetting N of M…". `resetResult` in `client/src/lib/bulkEdit.ts` (1 unit test). e2e: the fourth test in `e2e/bulk-card-edit.spec.ts`; the Auto-crop fronts test works unchanged with the radio.
+- Deployed together with the Auto-crop outline fix (`shared/src/autocrop.ts`: rows and columns where the card's edges stand out on both sides count as card).

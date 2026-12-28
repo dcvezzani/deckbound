@@ -11,4 +11,4 @@
 ## 3. Tests
 
 - [x] 3.1 e2e: reset auto-cropped fronts (uncropped image reused), skipped fronts counted, crop again after a reset; update the Auto-crop fronts test for the radio
-- [ ] 3.2 Run lint, `npm test` and the full e2e suite
+- [x] 3.2 Run lint, `npm test` and the full e2e suite
