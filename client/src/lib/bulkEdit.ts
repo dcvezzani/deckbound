@@ -126,6 +126,14 @@ export function replaceFronts(cards: CardDef[], ids: Set<string>, fronts: Record
   );
 }
 
+/** reset-card-fronts: "Reset 6 fronts; 2 aren't cropped; 1 has no original" */
+export function resetResult(r: { reset: number; notCropped: number; noOriginal: number }): string {
+  const parts = [`Reset ${r.reset} front${r.reset === 1 ? '' : 's'}`];
+  if (r.notCropped) parts.push(`${r.notCropped} ${r.notCropped === 1 ? "isn't" : "aren't"} cropped`);
+  if (r.noOriginal) parts.push(`${r.noOriginal} ${r.noOriginal === 1 ? 'has' : 'have'} no original`);
+  return parts.join('; ');
+}
+
 /** "Auto-cropped 7 fronts; 2 kept your crops; 1 has no original; 1 no card found" */
 export function cropResult(r: {
   cropped: number;

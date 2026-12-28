@@ -61,6 +61,26 @@ export class Library {
   }
 
   /**
+   * reset-card-fronts: the uncropped version of a library image: another of the player's entries with the same
+   * original and no edit, or else the whole original (unrotated) as a new entry named without " (edited)".
+   */
+  async uncroppedImage(playerId: string, imageId: string): Promise<LibraryImage> {
+    const ent = this.entry(playerId, imageId);
+    if (!ent) throw new HttpError(404, 'NOT_FOUND', 'Image not found in your library');
+    if (!ent.sourceId || ent.bytes === null) throw new HttpError(409, 'NO_ORIGINAL', 'The original was deleted. Upload the image again to edit it');
+    const find = (id: string) => this.list(playerId).find((i) => i.id === id)!;
+    if (!ent.editJson) return find(imageId);
+    const plain = this.app.db
+      .prepare('SELECT image_id AS id FROM library_images WHERE player_id = ? AND source_id = ? AND edit_json IS NULL ORDER BY added_at LIMIT 1')
+      .get(playerId, ent.sourceId) as { id: string } | undefined;
+    if (plain) return find(plain.id);
+    const src = this.app.db.prepare('SELECT width, height FROM image_sources WHERE id = ?').get(ent.sourceId) as { width: number; height: number };
+    const img = await this.app.images.renderEdit(ent.sourceId, { rotate: 0, x: 0, y: 0, w: src.width, h: src.height, fit: 'contain' }, playerId);
+    this.add(playerId, img.id, ent.name.replace(/ \(edited\)$/, '') || ent.name, ent.sourceId);
+    return find(img.id);
+  }
+
+  /**
    * card-image-editing: forgets the originals of these images (and of every entry sharing them) for this player.
    * Images, decks and tables are unchanged. Returns how many originals were let go.
    */
@@ -189,6 +209,9 @@ export class Library {
     });
     http.post('/api/library/images/:id/autocrop', async (req) => ({
       image: await this.autocropImage(auth(req).id, (req.params as any).id),
+    }));
+    http.post('/api/library/images/:id/uncropped', async (req) => ({
+      image: await this.uncroppedImage(auth(req).id, (req.params as any).id),
     }));
     http.post('/api/library/originals/delete', async (req) => {
       const p = DeleteOriginals.safeParse(req.body);

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CardDef, LibraryImage, MetaType, PropertyTemplate } from '@vct/shared';
 import { api } from '../lib/api';
 import { fromRows } from '../lib/cardPins';
-import { cropResult, sortFronts, summarize, type BulkPatch } from '../lib/bulkEdit';
+import { cropResult, resetResult, sortFronts, summarize, type BulkPatch } from '../lib/bulkEdit';
 import { fetchLibrary, type LibraryDeck } from '../lib/library';
 import { ImagePicker } from '../pages/DeckEditor';
 import { Sheet } from './ui';
@@ -62,7 +62,8 @@ export function BulkEdit({
   const [err, setErr] = useState('');
   // Auto-crop fronts
   const [lib, setLib] = useState<LibraryImage[] | null>(null);
-  const [cropFronts, setCropFronts] = useState(false);
+  // reset-card-fronts: one Front artwork choice
+  const [frontMode, setFrontMode] = useState<'leave' | 'crop' | 'reset'>('leave');
   const [editedChoice, setEditedChoice] = useState<'skip' | 'recrop' | null>(null);
   const [cropping, setCropping] = useState<{ done: number; total: number } | null>(null);
   useEffect(() => {
@@ -91,9 +92,12 @@ export function BulkEdit({
   const present = new Set(rows.map((r) => r.key));
   const suggestions = template.filter((t) => !present.has(t.key));
 
-  /** Crops the chosen fronts a couple at a time; old id → new id, plus the counts for the result. */
-  const runCrops = async () => {
-    const ids = [...fronts.crop, ...(editedChoice === 'recrop' ? fronts.edited : [])];
+  /**
+   * Crops (or, for Reset, un-crops) the chosen fronts a couple at a time; old id → new id, plus the result.
+   */
+  const runFronts = async () => {
+    const reset = frontMode === 'reset';
+    const ids = reset ? fronts.edited : [...fronts.crop, ...(editedChoice === 'recrop' ? fronts.edited : [])];
     const map: Record<string, string> = {};
     let notFound = 0;
     let noOriginal = fronts.noOriginal.length;
@@ -104,7 +108,10 @@ export function BulkEdit({
       while (next < ids.length) {
         const id = ids[next++];
         try {
-          const r = await api<{ image: LibraryImage | null }>('POST', `/api/library/images/${id}/autocrop`);
+          const r = await api<{ image: LibraryImage | null }>(
+            'POST',
+            `/api/library/images/${id}/${reset ? 'uncropped' : 'autocrop'}`,
+          );
           if (r.image) map[id] = r.image.id;
           else notFound++;
         } catch {
@@ -114,6 +121,11 @@ export function BulkEdit({
       }
     };
     await Promise.all(Array.from({ length: Math.min(2, ids.length) }, worker));
+    if (reset)
+      return {
+        map,
+        message: resetResult({ reset: Object.keys(map).length, notCropped: fronts.crop.length, noOriginal }),
+      };
     const kept = editedChoice === 'skip' ? fronts.edited.length : 0;
     return { map, message: cropResult({ cropped: Object.keys(map).length, kept, noOriginal, notFound }) };
   };
@@ -142,12 +154,13 @@ export function BulkEdit({
     }
     const gone = removed.filter((k) => !set.some((r) => r.key.trim() === k));
     if (gone.length) patch.removeProps = gone;
-    const crop = cropFronts && croppable > 0;
-    if (crop && fronts.edited.length && !editedChoice)
+    const crop =
+      (frontMode === 'crop' && croppable > 0) || (frontMode === 'reset' && fronts.edited.length > 0);
+    if (frontMode === 'crop' && crop && fronts.edited.length && !editedChoice)
       return setErr('Choose whether to skip or re-crop the fronts edited by hand');
     if (!Object.keys(patch).length && !crop) return onClose();
     if (!crop) return onApply(patch);
-    const { map, message } = await runCrops();
+    const { map, message } = await runFronts();
     setCropping(null);
     onApply(patch, map, message);
   };
@@ -193,20 +206,39 @@ export function BulkEdit({
         </p>
       ) : (
         <>
-          <label className="row small-text" style={{ gap: 6, margin: 0 }}>
-            <input
-              type="checkbox"
-              style={{ width: 20, minHeight: 20 }}
-              checked={cropFronts}
-              disabled={!croppable || !!cropping}
-              onChange={(e) => setCropFronts(e.target.checked)}
-            />
-            Auto-crop fronts
-          </label>
+          <div role="radiogroup" aria-label="Front artwork">
+            {(
+              [
+                ['leave', 'Leave as they are', false],
+                ['crop', 'Auto-crop fronts', !croppable],
+                ['reset', 'Reset fronts to the uncropped photo', !fronts.edited.length],
+              ] as const
+            ).map(([mode, text, off]) => (
+              <label key={mode} className="row small-text" style={{ gap: 6, margin: 0 }}>
+                <input
+                  type="radio"
+                  name="front-mode"
+                  style={{ width: 20, minHeight: 20 }}
+                  checked={frontMode === mode}
+                  disabled={off || !!cropping}
+                  onChange={() => setFrontMode(mode)}
+                />
+                {text}
+              </label>
+            ))}
+          </div>
           <p className="small-text muted" style={{ margin: '2px 0 0' }} data-testid="front-counts">
             {[
-              `${fronts.crop.length} can be cropped`,
-              fronts.edited.length ? `${fronts.edited.length} edited by hand` : '',
+              frontMode === 'reset'
+                ? `${fronts.edited.length} can be reset`
+                : `${fronts.crop.length} can be cropped`,
+              frontMode === 'reset'
+                ? fronts.crop.length
+                  ? `${fronts.crop.length} ${fronts.crop.length === 1 ? "isn't" : "aren't"} cropped`
+                  : ''
+                : fronts.edited.length
+                  ? `${fronts.edited.length} edited by hand`
+                  : '',
               fronts.noOriginal.length
                 ? `${fronts.noOriginal.length} ${fronts.noOriginal.length === 1 ? 'has' : 'have'} no original`
                 : '',
@@ -214,7 +246,7 @@ export function BulkEdit({
               .filter(Boolean)
               .join(', ')}
           </p>
-          {cropFronts && fronts.edited.length > 0 && (
+          {frontMode === 'crop' && fronts.edited.length > 0 && (
             <div
               role="radiogroup"
               aria-label="Fronts edited by hand"
@@ -382,7 +414,7 @@ export function BulkEdit({
 
       {cropping && (
         <p className="small-text" role="status">
-          Cropping {cropping.done} of {cropping.total}…
+          {frontMode === 'reset' ? 'Resetting' : 'Cropping'} {cropping.done} of {cropping.total}…
         </p>
       )}
       {err && (

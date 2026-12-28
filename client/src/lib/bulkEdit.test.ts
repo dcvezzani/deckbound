@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardDef } from '@vct/shared';
-import { applyBulk, cropResult, replaceFronts, sortFronts, summarize } from './bulkEdit';
+import { applyBulk, cropResult, replaceFronts, resetResult, sortFronts, summarize } from './bulkEdit';
 
 const card = (id: string, over: Partial<CardDef> = {}): CardDef => ({
   id,
@@ -146,6 +146,15 @@ describe('bulk-card-edit: Auto-crop fronts', () => {
     expect(cropResult({ cropped: 10, kept: 0, noOriginal: 0, notFound: 0 })).toBe('Auto-cropped 10 fronts');
     expect(cropResult({ cropped: 7, kept: 2, noOriginal: 1, notFound: 1 })).toBe(
       'Auto-cropped 7 fronts; 2 kept your crops; 1 has no original; 1 no card found',
+    );
+  });
+});
+
+describe('reset-card-fronts', () => {
+  it('words the result', () => {
+    expect(resetResult({ reset: 6, notCropped: 0, noOriginal: 0 })).toBe('Reset 6 fronts');
+    expect(resetResult({ reset: 1, notCropped: 1, noOriginal: 2 })).toBe(
+      "Reset 1 front; 1 isn't cropped; 2 have no original",
     );
   });
 });

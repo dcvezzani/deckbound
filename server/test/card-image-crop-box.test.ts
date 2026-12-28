@@ -138,3 +138,50 @@ describe('bulk-card-edit: Auto-crop a library image from its original', () => {
     expect((await D('POST', `/api/library/images/${up.data.id}/autocrop`)).status).toBe(409);
   });
 });
+
+describe('reset-card-fronts: the uncropped version of a library image', () => {
+  it('reuses the uploaded image; re-makes it after Auto-crop on import; 409 without an original; 404 for others', async () => {
+    const own = await sharp(await photo())
+      .modulate({ brightness: 0.94 })
+      .png()
+      .toBuffer();
+    const up = await upload(own, 'IMG_3001.png');
+    const cropped = (await D('POST', `/api/library/images/${up.data.id}/autocrop`)).data.image;
+    const r = await D('POST', `/api/library/images/${cropped.id}/uncropped`);
+    expect(r.status).toBe(200);
+    expect(r.data.image.id).toBe(up.data.id);
+    // an image with no edit is its own uncropped version
+    expect((await D('POST', `/api/library/images/${up.data.id}/uncropped`)).data.image.id).toBe(up.data.id);
+
+    // Auto-crop on import kept only the crop: the whole original comes back as a new entry
+    const own2 = await sharp(await photo())
+      .modulate({ brightness: 0.9 })
+      .png()
+      .toBuffer();
+    const imp = await upload(own2, 'IMG_3002.png', true);
+    const before = (await lib()).length;
+    const r2 = await D('POST', `/api/library/images/${imp.data.id}/uncropped`);
+    expect(r2.data.image.name).toBe('IMG_3002');
+    expect(r2.data.image.edit).toBeNull();
+    expect(r2.data.image.original?.bytes).toBeGreaterThan(0);
+    expect((await lib()).length).toBe(before + 1);
+    // the whole photo (600×400, wider than a card): transparent above and below, the cloth at the centre
+    const [top, centre] = await alphaAt(r2.data.image.id, [
+      [375, 20],
+      [375, 525],
+    ]);
+    expect(top).toBe(0);
+    expect(centre).toBe(255);
+    // asked again: the same entry
+    expect((await D('POST', `/api/library/images/${imp.data.id}/uncropped`)).data.image.id).toBe(
+      r2.data.image.id,
+    );
+
+    const sam = await newPlayer(srv, 'Sam2');
+    expect(
+      (await api(srv, 'POST', `/api/library/images/${imp.data.id}/uncropped`, undefined, sam.token)).status,
+    ).toBe(404);
+    await D('POST', '/api/library/originals/delete', { images: [imp.data.id] });
+    expect((await D('POST', `/api/library/images/${imp.data.id}/uncropped`)).status).toBe(409);
+  });
+});

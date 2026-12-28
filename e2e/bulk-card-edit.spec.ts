@@ -213,3 +213,52 @@ test('bulk-card-edit: Auto-crop fronts crops each front, asks about fronts edite
   await expect.poll(fronts).toEqual(saved);
   await ctx.close();
 });
+
+test('reset-card-fronts: Reset fronts brings back the uploaded photos, skips fronts not cropped; crop again after', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { ctx, page } = await newPlayer(browser, 'Dave');
+  await page.getByRole('button', { name: 'Decks' }).click();
+  await page.getByLabel('New deck name').fill('Loot');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await addPhotoCard(page, 'Merchant A', 'm1.png', '#203a5a');
+  await addPhotoCard(page, 'Merchant B', 'm2.png', '#5a3a20');
+  await addPhotoCard(page, 'Merchant C', 'm3.png', '#205a3a');
+  const rows = page.getByTestId('card-row');
+  const fronts = () => rows.locator('img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src));
+  const uploaded = await fronts();
+  const sheet = page.getByRole('dialog', { name: 'Edit cards' });
+  const choose = (label: string) =>
+    sheet.getByRole('radiogroup', { name: 'Front artwork' }).getByLabel(label).check();
+
+  // crop A and B
+  await page.getByLabel('Select Merchant A').check();
+  await page.getByLabel('Select Merchant B').check();
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await expect(sheet.getByLabel('Reset fronts to the uncropped photo')).toBeDisabled();
+  await choose('Auto-crop fronts');
+  await sheet.getByRole('button', { name: 'Apply to 2 cards' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(async () => (await fronts())[1]).not.toBe(uploaded[1]);
+
+  // reset all three: A and B go back to the uploaded photos, C was never cropped
+  await page.getByLabel('Select Merchant C').check();
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await choose('Reset fronts to the uncropped photo');
+  await expect(sheet.getByTestId('front-counts')).toHaveText("2 can be reset, 1 isn't cropped");
+  await sheet.getByRole('button', { name: 'Apply to 3 cards' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText("Reset 2 fronts; 1 isn't cropped")).toBeVisible();
+  await expect.poll(fronts).toEqual(uploaded);
+
+  // and crop again
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await choose('Auto-crop fronts');
+  await sheet.getByRole('button', { name: 'Apply to 3 cards' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('Auto-cropped 3 fronts')).toBeVisible();
+  const again = await fronts();
+  expect(again.every((src, i) => src !== uploaded[i])).toBe(true);
+  await ctx.close();
+});
