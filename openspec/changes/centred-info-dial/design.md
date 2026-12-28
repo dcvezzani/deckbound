@@ -11,3 +11,7 @@
 ## Risks / Trade-offs
 
 - A ring opened very high or low moves 12 px further in than before → negligible.
+
+## As built
+
+- `ringCentre(button, r, screen, margin = 48, lift = 84, centred = false)`; `Dial`'s `centred` prop; Info's Leave table passes it. Unit test in `client/src/deck/dial.test.ts` (the existing edge case now clamps to 148). e2e: `e2e/centred-info-dial.spec.ts` on a phone (the ring element is a zero-size point, so its centre is read with `getBoundingClientRect`; the disc from its `::before`).

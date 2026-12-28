@@ -6,4 +6,4 @@
 ## 2. Tests
 
 - [x] 2.1 e2e on a phone: Info's ring centre is the screen's middle and its disc lies inside the screen
-- [ ] 2.2 Run lint, `npm test` and the full e2e suite
+- [x] 2.2 Run lint, `npm test` and the full e2e suite
