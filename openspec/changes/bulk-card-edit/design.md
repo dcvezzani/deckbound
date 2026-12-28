@@ -23,6 +23,14 @@ The deck editor (`client/src/pages/DeckEditor.tsx`) keeps a draft `DeckContent` 
 - A large selection (up to 1000 cards) → `applyBulk` is linear; fine.
 - Owners may expect Set count in the bar → the Copies field is the first numeric field in the sheet; e2e covers it.
 
+## Auto-crop fronts (added after the first deploy)
+
+- **Server:** `POST /api/library/images/:id/autocrop` (owner only, like `/edit`). For the player's library entry with an original: runs `images.autocropSource(sourceId)`; with a box, renders it (`renderEdit`, fit 'contain'), adds "<base> (edited)" with the source and crop (as `editImage` does) and answers `{ image: LibraryImage }`; with no card found answers `{ image: null }`; with no original 409 `NO_ORIGINAL`. The client calls it one front at a time (a few in parallel).
+- **Which fronts:** the sheet loads the library (`fetchLibrary`) and sorts the selected cards' distinct `frontImageId`s into: *can crop* (entry with `original`, no `edit`), *edited* (entry with `original` and an `edit`), *no original* (no entry, or entry without `original`). Cards with no front are ignored. Two cards sharing a front are cropped once.
+- **The prompt:** ticking Auto-crop fronts while *edited* is not empty shows a radio group "N of these fronts were already edited by hand": "Skip them: keep my crops" / "Re-crop them with Auto-crop"; Apply is refused until one is chosen. With *edited* empty, no prompt.
+- **Applying:** the field patch is applied to the draft first; then the crops run (Apply shows "Cropping N of M…" and the sheet stays open until they finish), and each card whose front was cropped gets the new image id in one more draft update. The toast or result line reads "Auto-cropped N fronts", adding "; K kept your crops", "; J have no original", "; L no card found" as they apply.
+- **Undo:** the new library images stay in the library; Discard puts the cards' old fronts back.
+
 ## As built
 
 - The helper lives in `client/src/lib/bulkEdit.ts` (beside `cardPins.ts`, whose `toRows`/`fromRows` it reuses), not `client/src/deck/`, which holds table code. 9 unit tests.

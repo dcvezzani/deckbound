@@ -14,3 +14,12 @@
 - [x] 3.1 e2e `bulk-card-edit.spec.ts`: rename and number, set and remove a property, use deck back, copies; Discard undoes
 - [x] 3.2 Update `e2e/decks.spec.ts` bulk count step to use the sheet
 - [x] 3.3 Run lint, `npm test` and the full e2e suite
+
+## 4. Auto-crop fronts
+
+- [ ] 4.1 Server: `POST /api/library/images/:id/autocrop` (cropped, no card found, no original, not the owner); server tests
+- [ ] 4.2 Client helper: sort selected fronts into can crop / edited / no original; unit tests
+- [ ] 4.3 Sheet: Auto-crop fronts checkbox with counts, Skip / Re-crop prompt when edited fronts are selected, progress while cropping, result counts; fronts replaced in the draft
+- [ ] 4.4 e2e: crop fronts of imported photos; skip and re-crop an edited front; a front without an original stays; Discard restores the old fronts
+- [ ] 4.5 Run lint, `npm test` and the full e2e suite
+
