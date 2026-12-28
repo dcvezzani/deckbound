@@ -6,4 +6,5 @@ playwright-report
 *.tsbuildinfo
 .e2e-data
 .e2e-data-restart
+.e2e-data-*
 client/dev-dist
