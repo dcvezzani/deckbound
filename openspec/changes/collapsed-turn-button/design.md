@@ -12,3 +12,9 @@ The header (`client/src/deck/DeckTable.tsx`) shows the mode pill (`data-testid="
 ## Risks / Trade-offs
 
 - A slow tap could open the switch sheet → 500 ms matches the app's other holds, and the sheet still asks before switching.
+
+## As built
+
+- `ModePill` in `DeckTable.tsx` replaces the header's pill markup. As a turn button it keeps `data-testid="mode-chip"`, with the visible label "Next" or "<name>'s turn" and `aria-label` "<label>: hold to switch to real-time". The hold timer is `HOLD_MS`. A hold that fires, or a press that slides more than 10 px, swallows the click that follows. A context menu is suppressed.
+- `deck.css`: `.dk-pill-turn` (no text selection or callout on a hold) and `.dk-pill-turn.mine` (Next colours).
+- e2e: "collapsed-turn-button" in `e2e/deckbound-table.spec.ts` (phone, two players); the whole file passed locally (63).

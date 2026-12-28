@@ -238,14 +238,7 @@ export function DeckTable({ view }: { view: TableView }) {
           ←
         </button>
         <h1 title={view.settings.name}>{view.settings.name}</h1>
-        <button
-          className="dk-pill"
-          data-testid="mode-chip"
-          disabled={view.me.spectator}
-          onClick={() => st.setSheet({ kind: 'mode' })}
-        >
-          {view.mode === 'turn' ? 'Turn-based' : 'Real-time'}
-        </button>
+        <ModePill view={view} collapsed={headerHidden} onSwitch={() => st.setSheet({ kind: 'mode' })} />
         {view.canUndo && <UndoButton ms={view.undoMsLeft} version={view.version} />}
         <button
           className="dk-icon"
@@ -4447,6 +4440,84 @@ function useSwipeClose(ref: React.RefObject<HTMLDivElement>, onClose: () => void
       el.removeEventListener('touchcancel', end);
     };
   }, [ref]);
+}
+
+/**
+ * collapsed-turn-button: the header's mode pill. A tap offers to switch modes, except while the header is collapsed in
+ * turn-based mode: then it reads Next for the active player (a tap ends the turn) or whose turn it is for others (a
+ * tap only says so), and a press held for HOLD_MS offers to switch modes.
+ */
+function ModePill({ view, collapsed, onSwitch }: { view: TableView; collapsed: boolean; onSwitch: () => void }) {
+  const turnButton = collapsed && view.mode === 'turn' && !view.me.spectator;
+  const hold = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const swallow = useRef(false);
+  const cancel = () => {
+    if (hold.current) clearTimeout(hold.current.t);
+    hold.current = null;
+  };
+  useEffect(() => cancel, []);
+  if (!turnButton)
+    return (
+      <button className="dk-pill" data-testid="mode-chip" disabled={view.me.spectator} onClick={onSwitch}>
+        {view.mode === 'turn' ? 'Turn-based' : 'Real-time'}
+      </button>
+    );
+  const mine = view.turn.active === view.me.seatId;
+  const who = seatName(view, view.turn.active);
+  const label = mine ? 'Next' : `${who}'s turn`;
+  const tap = () => {
+    if (mine) void act({ type: 'endTurn' });
+    else useApp.getState().toast(`It's ${who}'s turn`);
+  };
+  return (
+    <button
+      className={`dk-pill dk-pill-turn${mine ? ' mine' : ''}`}
+      data-testid="mode-chip"
+      aria-label={`${label}: hold to switch to real-time`}
+      title="Tap for the turn; press and hold to switch to real-time"
+      onPointerDown={(e) => {
+        if (e.button > 0) return;
+        cancel();
+        swallow.current = false;
+        const x = e.clientX;
+        const y = e.clientY;
+        hold.current = {
+          x,
+          y,
+          fired: false,
+          t: setTimeout(() => {
+            if (!hold.current) return;
+            hold.current.fired = true;
+            swallow.current = true;
+            onSwitch();
+          }, HOLD_MS),
+        };
+      }}
+      onPointerMove={(e) => {
+        const h = hold.current;
+        if (h && !h.fired && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) {
+          cancel();
+          swallow.current = true; // a press that slid off is neither a tap nor a hold
+        }
+      }}
+      onPointerUp={() => {
+        if (hold.current && !hold.current.fired) clearTimeout(hold.current.t);
+        hold.current = null;
+      }}
+      onPointerCancel={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        // the click after a hold that opened the switch sheet is not a tap
+        if (swallow.current) {
+          swallow.current = false;
+          return;
+        }
+        tap();
+      }}
+    >
+      {label}
+    </button>
+  );
 }
 
 type InfoAction = 'leave' | 'decks' | 'settings' | 'markers';

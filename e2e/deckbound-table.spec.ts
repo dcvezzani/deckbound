@@ -4227,3 +4227,42 @@ test('dial-button-follows: the dial button takes on the dialled action until ful
   await expect(dave.getByRole('button', { name: 'Table settings' })).toBeVisible();
   await ctx.close();
 });
+
+test('collapsed-turn-button: with the header collapsed the mode pill reads Next or whose turn it is; a hold offers to switch modes (phone)', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: alex } = await newPlayer(browser, 'Alex', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  await createTable(alex, 'Pill table', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Pill table');
+  await sam.getByTestId('mode-chip').click();
+  await sam.getByRole('button', { name: 'Switch' }).click();
+  await expect(alex.getByTestId('turn-bar')).toHaveText(/your turn/);
+  // header visible: unchanged
+  await expect(alex.getByTestId('mode-chip')).toHaveText('Turn-based');
+  for (const p of [alex, sam]) await p.getByRole('button', { name: 'Hide players and areas' }).click();
+  const pill = (p: Page) => p.getByTestId('mode-chip');
+  await expect(pill(alex)).toHaveText('Next');
+  await expect(pill(sam)).toHaveText("Alex's turn");
+  // the other player's tap only says whose turn it is
+  await pill(sam).click();
+  await expect(sam.getByText("It's Alex's turn")).toBeVisible();
+  await expect(sam.getByRole('dialog')).toHaveCount(0);
+  await expect(pill(sam)).toHaveText("Alex's turn");
+  // the active player's tap passes the turn
+  await pill(alex).click();
+  await expect(pill(alex)).toHaveText("Sam's turn");
+  await expect(pill(sam)).toHaveText('Next');
+  // a hold offers to switch modes (and the lift is not a tap)
+  await settle(sam);
+  await touchPath(sam, [await center(sam, pill(sam))], { holdMs: 800 });
+  await expect(sam.getByRole('dialog', { name: 'Switch to real-time?' })).toBeVisible();
+  await expect(pill(sam)).toHaveText('Next');
+  await sam.getByRole('button', { name: 'Cancel' }).click();
+  // with the header visible again a tap opens the switch sheet, as before
+  await sam.getByRole('button', { name: 'Show players and areas' }).click();
+  await expect(pill(sam)).toHaveText('Turn-based');
+  await pill(sam).click();
+  await expect(sam.getByRole('dialog', { name: 'Switch to real-time?' })).toBeVisible();
+  await Promise.all([c1.close(), c2.close()]);
+});
