@@ -18,4 +18,4 @@
 
 - [x] 4.1 Run lint and the full local suites once, sharded (this change alters the test setup itself)
 - [x] 4.2 After the push to `main`: CI shows `check`, 3 `e2e` shards, `image` and `config`, all green; the deploy succeeds
-- [ ] 4.3 Push a spec-only commit (archiving this change) and confirm CI and the deploy don't run
+- [x] 4.3 Push a spec-only commit (archiving this change) and confirm CI and the deploy don't run
