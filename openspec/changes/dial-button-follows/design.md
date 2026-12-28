@@ -6,11 +6,11 @@
 
 ## Decisions
 
-- **Current action in `Dial`**: new props `home: K` (the button's own action) and optional `current`/`onCurrent` are not needed; `Dial` keeps `current` in its own state (`useState<K>(home)`), so it resets when the component unmounts (full view or the panel closes). `effective = actions.includes(current) ? current : home` gives the fallback for cards that do not offer it.
+- **Current action in `Dial`**: a new prop `home: K` (the button's own action). `Dial` keeps `current` in its own state (`useState<K>(home)`), so it resets when the component unmounts (full view or the panel closes). `effective = actions.includes(current) ? current : home` gives the fallback for cards that do not offer it.
 - **Following**: when the ring's focused `key` changes (dial or tap), `current` is set to it. Closing the ring changes nothing. Opening the ring focuses `effective`.
 - **Button**: label `label(effective)`; a tap runs `onAct(effective)` (which for `home` does what `onTap` did). `onTap` is removed: callers handle their home action in `onAct` ('select' toggles; 'leave' confirms then leaves). `children` gives way to the label, except `SelectDial` keeps its Selected ✓ / Actions text when the effective action is Select (via `label`).
 - **Info**: actions `['leave', 'decks', 'settings', 'markers']`, `home: 'leave'`; `closes` includes leave. Full view's `home` is 'select' (or the first action when Select does not apply, the "Actions" case).
-- `aria-label`s stay stable for tests? No: the button's accessible name becomes its label, so tests that click "Leave table" or "Select" still work at first; the dial's `title` hint stays.
+- The button's accessible name is its label, so existing tests that click "Leave table" or "Select" keep working while the button has its home action; the dial's `title` hint stays.
 
 ## Risks / Trade-offs
 
