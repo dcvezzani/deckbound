@@ -32,6 +32,8 @@ import { getSocket, switchPerson, useApp } from '../store/app';
 import { CardFace } from '../components/Card';
 import { Chat } from '../components/Chat';
 import { Sheet } from '../components/ui';
+import { PinToggle } from '../components/PinToggle';
+import { loadDealPins, saveDealPins, type DealPins } from './dealPins';
 import { useUI } from '../table/ui';
 import { DecksSheet, SettingsSheet } from '../table/Sheets';
 import { ApplySetupSheet, SaveSetupSheet } from '../table/SetupSheets';
@@ -3157,9 +3159,16 @@ function ZoneSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
 function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string; onClose: () => void }) {
   const z = view.zones.find((x) => x.id === zoneId);
   const seated = view.seats.filter((s) => s.playerId);
-  const [count, setCount] = useState(1);
+  // deal-pins: pinned Cards each and Face open at the last values dealt with from this pile (this device)
+  const [pins, setPins] = useState<DealPins>(() => loadDealPins(view.id, zoneId));
+  const [count, setCount] = useState(() => pins.count ?? 1);
   const [to, setTo] = useState<string[]>(() => seated.map((s) => s.id));
-  const [face, setFace] = useState<'down' | 'up'>('down');
+  const [face, setFace] = useState<'down' | 'up'>(() => pins.face ?? 'down');
+  const keep = (p: DealPins) => {
+    setPins(p);
+    saveDealPins(view.id, zoneId, p);
+  };
+  const pinTitle = (on: boolean) => (on ? 'Kept for the next deal from this pile' : 'Keep this for the next deal from this pile');
   if (!z) return null;
   const toggle = (id: string) => setTo((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
   const me = view.me.seatId;
@@ -3171,6 +3180,8 @@ function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
         onSubmit={async (e) => {
           e.preventDefault();
           if (!to.length) return;
+          if (pins.count !== undefined || pins.face !== undefined)
+            keep({ ...(pins.count !== undefined && { count }), ...(pins.face !== undefined && { face }) });
           if (await act({ type: 'deal', zone: z.id, count, seats: to, face })) onClose();
         }}
       >
@@ -3178,6 +3189,12 @@ function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           <label htmlFor="dk-deal" className="grow">
             Cards each
           </label>
+          <PinToggle
+            on={pins.count !== undefined}
+            label="Cards each"
+            title={pinTitle(pins.count !== undefined)}
+            onToggle={() => keep({ ...pins, count: pins.count !== undefined ? undefined : count })}
+          />
           <button type="button" aria-label="Fewer cards" onClick={() => setCount((c) => Math.max(1, c - 1))}>
             −
           </button>
@@ -3216,7 +3233,15 @@ function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
           </div>
         </fieldset>
         <fieldset className="dk-fieldset">
-          <legend>Face</legend>
+          <legend className="dk-deal-legend">
+            Face
+            <PinToggle
+              on={pins.face !== undefined}
+              label="Face"
+              title={pinTitle(pins.face !== undefined)}
+              onToggle={() => keep({ ...pins, face: pins.face !== undefined ? undefined : face })}
+            />
+          </legend>
           <div className="dk-toggles">
             {(['down', 'up'] as const).map((f) => (
               <label key={f} className={`dk-toggle${face === f ? ' on' : ''}`}>

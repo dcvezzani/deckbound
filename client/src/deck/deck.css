@@ -2239,3 +2239,12 @@ body.dk-dragging {
   color: inherit;
   font-size: 18px;
 }
+/* deal-pins: Face's pin sits beside its heading */
+.dk-deal-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dk-deal-legend button.pin {
+  min-height: 32px;
+}

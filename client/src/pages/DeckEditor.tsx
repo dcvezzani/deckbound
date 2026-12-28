@@ -1,3 +1,6 @@
+import { PinToggle } from '../components/PinToggle';
+import { DeckSelFooter } from '../components/DeckSelFooter';
+import { duplicateCards, moveCards } from '../lib/deckOrder';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Ability, CardDef, DeckContent, DeckDetail, DeckSummary, LibraryImage, MetaType } from '@vct/shared';
@@ -258,9 +261,11 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
       c.cards.splice(j, 0, x);
       return c;
     });
+  // deck-selection-footer: the selection in list order
+  const selIds = content.cards.filter((c) => selected.has(c.id)).map((c) => c.id);
 
   return (
-    <div className="page">
+    <div className={`page${sel.length ? ' has-selbar' : ''}`}>
       <header className="topbar">
         <Link to="/decks">
           <button aria-label="Back">←</button>
@@ -340,30 +345,6 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
             />
           </section>
         )}
-        {sel.length > 0 && (
-          <div className="row wrap card-tile" style={{ marginTop: 10 }} aria-label="Selection actions">
-            <strong>{sel.length} selected</strong>
-            {/* bulk-card-edit: name, description, back, copies and properties of all selected cards */}
-            <button className="small" disabled={archived} onClick={() => setBulkEdit(true)}>
-              Edit…
-            </button>
-            <button
-              className="small"
-              onClick={() => {
-                update((c) => ({ ...c, cards: c.cards.filter((x) => !selected.has(x.id)) }));
-                setSelected(new Set());
-              }}
-            >
-              Remove
-            </button>
-            <button className="small ghost" onClick={() => setSelected(new Set(content.cards.map((c) => c.id)))}>
-              Select all
-            </button>
-            <button className="small ghost" onClick={() => setSelected(new Set())}>
-              Clear
-            </button>
-          </div>
-        )}
         <p className="small-text muted">
           {content.cards.length} definitions · {content.cards.reduce((n, c) => n + c.count, 0)} cards
         </p>
@@ -441,6 +422,27 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
             setCopying(false);
             toast(`Copied ${cards.length} card${cards.length === 1 ? '' : 's'}`);
           }}
+        />
+      )}
+      {sel.length > 0 && (
+        <DeckSelFooter
+          cards={content.cards}
+          selected={selIds}
+          archived={archived}
+          onMove={(to) => update((c) => ({ ...c, cards: moveCards(c.cards, selIds, to) }))}
+          onDuplicate={() => {
+            const r = duplicateCards(content.cards, selIds, newId);
+            update((c) => ({ ...c, cards: r.cards }));
+            setSelected(new Set(r.copies));
+            toast(`Duplicated ${r.copies.length} card${r.copies.length === 1 ? '' : 's'}`);
+          }}
+          onEdit={() => setBulkEdit(true)}
+          onRemove={() => {
+            update((c) => ({ ...c, cards: c.cards.filter((x) => !selected.has(x.id)) }));
+            setSelected(new Set());
+          }}
+          onSelectAll={() => setSelected(new Set(content.cards.map((c) => c.id)))}
+          onClear={() => setSelected(new Set())}
         />
       )}
       {bulkEdit && (
@@ -800,16 +802,6 @@ export function ImagePicker({
 }
 
 
-
-function PinToggle({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
-  return (
-    <button type="button" className={`ghost pin${on ? ' on' : ''}`} aria-pressed={on} aria-label={`Pin ${label}`} title={on ? `${label} carries over to the next new card` : `Keep ${label} for the next new card`} onClick={onToggle}>
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      </svg>
-    </button>
-  );
-}
 
 export function CardForm({
   card,

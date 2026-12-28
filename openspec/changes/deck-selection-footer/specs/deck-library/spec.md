@@ -20,7 +20,7 @@ The footer's ↑ and ↓ SHALL move the selected cards together one place earlie
 
 #### Scenario: Gather a scattered selection
 - **WHEN** cards 2 and 5 are selected and the owner taps ↓
-- **THEN** card 2 joins card 5 and the two then move one place later together
+- **THEN** card 2 moves to just before card 5, and the next ↓ moves both one place later
 
 #### Scenario: Move before a card
 - **WHEN** the owner selects two Pirate ships and chooses Move to… → Before Merchant ship - 2

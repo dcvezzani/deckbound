@@ -17,3 +17,11 @@
 
 - The fixed footer may cover the browser's bottom UI area on iOS → use `env(safe-area-inset-bottom)` padding.
 - Long Before lists on big decks → the sheet scrolls.
+
+## As built
+
+- `client/src/lib/deckOrder.ts`: `moveCards`, `movesAnything`, `duplicateCards` (tests in `deckOrder.test.ts`).
+- `client/src/components/DeckSelFooter.tsx`: toolbar "Selection actions" with "Move selected cards up/down", Edit…, Move to…, Duplicate, Remove, Select all, Clear; compact → More… (dialog "More selection actions"); Move to… dialog "Move N cards" (To the top, To the bottom, Before <card>). Select all is disabled when all are selected; Remove is disabled on an archived deck.
+- `DeckEditor.tsx`: the top bar is removed; the page gets `.has-selbar` bottom padding while the footer shows. A Duplicate toast says "Duplicated N cards".
+- Styles in `styles.css` (`.deck-selbar`, 4 px gaps and 8 px button padding so the compact footer fits 375 px). e2e: `e2e/deck-selection-footer.spec.ts` (desktop and phone).
+- The "Gather a scattered selection" scenario was corrected to what `groupOrder` does: the first ↓ only gathers.

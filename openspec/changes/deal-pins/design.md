@@ -11,3 +11,9 @@
 ## Risks / Trade-offs
 
 - Pins for piles that are later removed stay in storage → small; a key is only read for its pile.
+
+## As built
+
+- `client/src/deck/dealPins.ts` (`loadDealPins`, `saveDealPins`; key `deckbound.dealPins`, entries `"<tableId>/<zoneId>"`), tests in `dealPins.test.ts`.
+- `PinToggle` moved to `client/src/components/PinToggle.tsx` with an optional `title`; the card form imports it unchanged.
+- `DealSheet`: "Pin Cards each" beside the count, "Pin Face" in Face's heading (`.dk-deal-legend` in `deck.css`). Dealing rewrites only the pinned values. e2e: `e2e/deal-pins.spec.ts`.
