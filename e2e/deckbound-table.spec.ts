@@ -4242,22 +4242,22 @@ test('collapsed-turn-button: with the header collapsed the mode pill reads Next 
   await expect(alex.getByTestId('mode-chip')).toHaveText('Turn-based');
   for (const p of [alex, sam]) await p.getByRole('button', { name: 'Hide players and areas' }).click();
   const pill = (p: Page) => p.getByTestId('mode-chip');
-  await expect(pill(alex)).toHaveText('Next');
-  await expect(pill(sam)).toHaveText("Alex's turn");
+  await expect(pill(alex)).toHaveText('ANextS');
+  await expect(pill(sam)).toHaveText("AAlex's turnS");
   // the other player's tap only says whose turn it is
   await pill(sam).click();
   await expect(sam.getByText("It's Alex's turn")).toBeVisible();
   await expect(sam.getByRole('dialog')).toHaveCount(0);
-  await expect(pill(sam)).toHaveText("Alex's turn");
+  await expect(pill(sam)).toHaveText("AAlex's turnS");
   // the active player's tap passes the turn
   await pill(alex).click();
-  await expect(pill(alex)).toHaveText("Sam's turn");
-  await expect(pill(sam)).toHaveText('Next');
+  await expect(pill(alex)).toHaveText("SSam's turnA");
+  await expect(pill(sam)).toHaveText('SNextA');
   // a hold offers to switch modes (and the lift is not a tap)
   await settle(sam);
   await touchPath(sam, [await center(sam, pill(sam))], { holdMs: 800 });
   await expect(sam.getByRole('dialog', { name: 'Switch to real-time?' })).toBeVisible();
-  await expect(pill(sam)).toHaveText('Next');
+  await expect(pill(sam)).toHaveText('SNextA');
   await sam.getByRole('button', { name: 'Cancel' }).click();
   // with the header visible again a tap opens the switch sheet, as before
   await sam.getByRole('button', { name: 'Show players and areas' }).click();
@@ -4389,4 +4389,50 @@ test('marker-placement: Place marker in full view moves the markers on every car
   await sam.getByRole('button', { name: 'Close panel' }).click();
   for (const p of [alex, sam]) await expect.poll(async () => (await where(p)).y).toBeLessThan(0.2);
   await Promise.all([c1.close(), c2.close()]);
+});
+
+test('turn-pill-markers: the collapsed turn pill shows who plays now and next, and they move with Next (phone)', async ({
+  browser,
+}) => {
+  const { ctx: c1, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  const { ctx: c2, page: sam } = await newPlayer(browser, 'Sam', PHONE);
+  const { ctx: c3, page: jo } = await newPlayer(browser, 'Jo', PHONE);
+  await createTable(dave, 'Pill marks', { deck: 'builtin-standard-52' });
+  await joinTable(sam, 'Pill marks');
+  await joinTable(jo, 'Pill marks');
+  await dave.getByTestId('mode-chip').click();
+  await dave.getByRole('button', { name: 'Switch' }).click();
+  await expect(dave.getByTestId('turn-bar')).toHaveText(/your turn/);
+  // header visible: no markers
+  await expect(dave.getByTestId('pill-now')).toHaveCount(0);
+  for (const p of [dave, sam, jo]) await p.getByRole('button', { name: 'Hide players and areas' }).click();
+  const pill = (p: Page) => p.getByTestId('mode-chip');
+  // turn order follows the seats: Dave, then Sam, then Jo
+  await expect(pill(dave)).toHaveText('DNextS');
+  await expect(pill(sam)).toHaveText("DDave's turnS");
+  await expect(pill(sam)).toHaveAttribute('aria-label', "Dave's turn, then you. Hold to switch to real-time");
+  await expect(pill(dave)).toHaveAttribute(
+    'aria-label',
+    'Next: Sam plays after you. Hold to switch to real-time',
+  );
+  // the markers are set into the pill and the header's controls stay on screen
+  const vw = dave.viewportSize()!.width;
+  for (const name of ['Show players and areas', 'Table settings']) {
+    const b = (await dave.getByRole('button', { name }).boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(vw);
+  }
+  const pb = (await pill(dave).boundingBox())!;
+  for (const id of ['pill-now', 'pill-next']) {
+    const m = (await dave.getByTestId(id).boundingBox())!;
+    expect(m.x).toBeGreaterThanOrEqual(pb.x);
+    expect(m.x + m.width).toBeLessThanOrEqual(pb.x + pb.width);
+    expect(m.y).toBeGreaterThanOrEqual(pb.y);
+    expect(m.y + m.height).toBeLessThanOrEqual(pb.y + pb.height);
+  }
+  // Next moves both markers for everyone
+  await pill(dave).click();
+  await expect(pill(sam)).toHaveText('SNextJ');
+  await expect(pill(dave)).toHaveText("SSam's turnJ");
+  await expect(pill(jo)).toHaveText("SSam's turnJ");
+  await Promise.all([c1.close(), c2.close(), c3.close()]);
 });

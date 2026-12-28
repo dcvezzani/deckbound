@@ -18,6 +18,7 @@ import { zoneAddFields, zoneDefOf, zoneSummary } from '../lib/zoneDef';
 import {
   groupOrder,
   isZoneGroup,
+  nextSeat,
   parseSlot,
   slotGroup,
   type Action,
@@ -52,7 +53,8 @@ import { FullView } from './CardInfo';
 import { markDropped, useTableAnims } from './anims';
 import { sendPoint, usePointPulses } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
-import { moverOf } from '../lib/mover';
+import { initialsOf, moverOf } from '../lib/mover';
+import { inkOn } from '../table/anim';
 import { markerShown, useMarkers } from './markers';
 import { Dial } from './CardDial';
 import { NO_DRAG, scrollerAtTop, shouldClose } from './swipeClose';
@@ -4465,6 +4467,25 @@ function ModePill({ view, collapsed, onSwitch }: { view: TableView; collapsed: b
   const mine = view.turn.active === view.me.seatId;
   const who = seatName(view, view.turn.active);
   const label = mine ? 'Next' : `${who}'s turn`;
+  // turn-pill-markers: who plays now (left) and next (right), as on the cards
+  const nowSeat = view.seats.find((s) => s.id === view.turn.active);
+  const nextId = nextSeat(view, view.turn.active);
+  const nextUp = nextId && nextId !== view.turn.active ? view.seats.find((s) => s.id === nextId) : undefined;
+  const mark = (s: { name: string; color: string } | undefined, id: string) =>
+    s && (
+      <span
+        className="dk-pill-mark"
+        data-testid={id}
+        aria-hidden="true"
+        style={{ background: s.color, color: inkOn(s.color) }}
+      >
+        {initialsOf(s.name)}
+      </span>
+    );
+  const after = nextUp ? (nextUp.id === view.me.seatId ? 'you' : nextUp.name) : '';
+  const spoken = mine
+    ? `Next${nextUp ? `: ${nextUp.name} plays after you` : ''}`
+    : `${who}'s turn${after ? `, then ${after}` : ''}`;
   const tap = () => {
     if (mine) void act({ type: 'endTurn' });
     else useApp.getState().toast(`It's ${who}'s turn`);
@@ -4473,7 +4494,7 @@ function ModePill({ view, collapsed, onSwitch }: { view: TableView; collapsed: b
     <button
       className={`dk-pill dk-pill-turn${mine ? ' mine' : ''}`}
       data-testid="mode-chip"
-      aria-label={`${label}: hold to switch to real-time`}
+      aria-label={`${spoken}. Hold to switch to real-time`}
       title="Tap for the turn; press and hold to switch to real-time"
       onPointerDown={(e) => {
         if (e.button > 0) return;
@@ -4515,7 +4536,9 @@ function ModePill({ view, collapsed, onSwitch }: { view: TableView; collapsed: b
         tap();
       }}
     >
-      {label}
+      {mark(nowSeat, 'pill-now')}
+      <span className="dk-pill-label">{label}</span>
+      {mark(nextUp, 'pill-next')}
     </button>
   );
 }

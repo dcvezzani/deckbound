@@ -2328,3 +2328,40 @@ body.dk-dragging {
   flex-wrap: wrap;
   justify-content: center;
 }
+/* turn-pill-markers: who plays now (left) and next (right), set into the pill's rounded ends */
+.dk-top .dk-pill-turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.dk-top .dk-pill-turn:has(.dk-pill-mark) {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+.dk-top .dk-pill-turn.mine:has(.dk-pill-mark) {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+.dk-pill-mark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px var(--dk-line);
+}
+.dk-pill-turn.mine .dk-pill-mark {
+  box-shadow: 0 0 0 1.5px var(--gold);
+}
+.dk-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-top .dk-pill-turn.mine .dk-pill-label {
+  padding: 0 4px;
+}

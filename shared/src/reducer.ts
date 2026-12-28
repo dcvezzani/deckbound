@@ -604,8 +604,15 @@ function othersZoneError(s: TableState, z: Zone, card = false): never {
   return fail('OTHERS_HAND', card ? `That card is in ${owner}'s ${z.name}` : `That is ${owner}'s ${z.name}`);
 }
 
-/** async-turns: the next seat with a player in the turn direction, whether or not that player is connected. */
-function nextSeat(s: TableState, from: string | null, steps = 1): string | null {
+/**
+ * async-turns: the next seat with a player in the turn direction, whether or not that player is connected.
+ * turn-pill-markers: exported so the client's turn pill names the same next player.
+ */
+export function nextSeat(
+  s: { seats: { id: string; playerId: string | null }[]; turn: { direction: 1 | -1 } },
+  from: string | null,
+  steps = 1,
+): string | null {
   const n = s.seats.length;
   if (!n) return null;
   let idx = from ? s.seats.findIndex((x) => x.id === from) : -1;
