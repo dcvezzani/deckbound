@@ -91,7 +91,12 @@ export function DeckSelFooter({
   );
   return (
     <>
-      <div ref={bar} className="deck-selbar" role="toolbar" aria-label="Selection actions">
+      <div
+        ref={bar}
+        className={`deck-selbar${compact ? ' compact' : ''}`}
+        role="toolbar"
+        aria-label="Selection actions"
+      >
         <strong data-testid="deck-selection-count">{selected.length} selected</strong>
         <button
           className="small ghost"

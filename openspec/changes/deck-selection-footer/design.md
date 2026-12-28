@@ -25,3 +25,4 @@
 - `DeckEditor.tsx`: the top bar is removed; the page gets `.has-selbar` bottom padding while the footer shows. A Duplicate toast says "Duplicated N cards".
 - Styles in `styles.css` (`.deck-selbar`, 4 px gaps and 8 px button padding so the compact footer fits 375 px). e2e: `e2e/deck-selection-footer.spec.ts` (desktop and phone).
 - The "Gather a scattered selection" scenario was corrected to what `groupOrder` does: the first ↓ only gathers.
+- In compact mode the count label may shrink with an ellipsis (`.deck-selbar.compact strong`), so the buttons fit whatever the font: CI's fonts are wider and the first deploy's phone tests overflowed by a few pixels.
