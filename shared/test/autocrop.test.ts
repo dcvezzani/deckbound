@@ -86,6 +86,15 @@ describe('autocrop', () => {
     expectHugs(autocrop(picture(280, 340, card, wood, dark, yellow)), card);
   });
 
+  it('a card whose top half matches the cloth (pale sky on silver), held together by its dark border', () => {
+    const card = { x: 20, y: 10, w: 260, h: 380 };
+    const img = picture(300, 400, card, flat([175, 178, 182], 10), dark, [60, 90, 160], 8);
+    // the top 60% of the face is a pale blue-grey sky, close to the cloth
+    for (let y = card.y + 8; y < card.y + 0.6 * card.h; y++)
+      for (let x = card.x + 8; x < card.x + card.w - 8; x++) img.data.set([180, 186, 196], (y * 300 + x) * 4);
+    expectHugs(autocrop(img), card);
+  });
+
   it('gives up when the background matches the card edge (black card on a black desk)', () => {
     const card = { x: 50, y: 40, w: 180, h: 260 };
     expect(autocrop(picture(280, 340, card, flat([24, 22, 20], 4), dark, dark))).toBeNull();

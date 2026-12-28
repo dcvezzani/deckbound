@@ -49,9 +49,11 @@ export function autocrop(
   // rows and columns where pixels stand out from the background
   const rows = new Array<number>(H).fill(0);
   const cols = new Array<number>(W).fill(0);
+  const on = new Uint8Array(W * H);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
       if (dist(at(x, y)) > limit) {
+        on[y * W + x] = 1;
         rows[y]++;
         cols[x]++;
       }
@@ -76,9 +78,32 @@ export function autocrop(
     }
     return runs.reduce<[number, number] | null>((b, r) => (!b || r[1] - r[0] > b[1] - b[0] ? r : b), null);
   };
-  const ys = span(rows);
-  const xs = span(cols);
+  let ys: [number, number] | null = span(rows);
+  let xs: [number, number] | null = span(cols);
   if (!xs || !ys) return null;
+  /**
+   * The card's outline: a stretch of the card that matches the background (a pale sky on a silver cloth) still
+   * has the card's edges on both sides. A row whose pixels stand out near both side edges of the column span
+   * counts as part of the card however empty it is between them (and likewise a column, by the top and bottom
+   * edges of the row span).
+   */
+  const hit = (x0: number, x1: number, y0: number, y1: number) => {
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++)
+      for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) if (on[y * W + x]) return true;
+    return false;
+  };
+  const outlined = (counts: number[], edged: (i: number) => boolean) => {
+    const full = Math.max(...counts);
+    return counts.map((n, i) => (edged(i) ? Math.max(n, full) : n));
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    const [ax, bx]: [number, number] = xs;
+    const bw = Math.max(2, Math.round((bx - ax) * 0.05));
+    ys = span(outlined(rows, (y) => hit(ax - bw, ax + bw, y, y + 1) && hit(bx - bw, bx + bw, y, y + 1))) ?? ys;
+    const [ay, by]: [number, number] = ys;
+    const bh = Math.max(2, Math.round((by - ay) * 0.05));
+    xs = span(outlined(cols, (x) => hit(x, x + 1, ay - bh, ay + bh) && hit(x, x + 1, by - bh, by + bh))) ?? xs;
+  }
   const x = xs[0];
   const y = ys[0];
   const w = xs[1] - xs[0];
