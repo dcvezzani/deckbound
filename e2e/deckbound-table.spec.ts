@@ -2950,7 +2950,7 @@ test('out-of-turn play: Relaxed lets anyone play onto the Table and others see w
   await alex.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2 - 30, { steps: 4 });
   await alex.mouse.up();
   const ring = alex.getByRole('menu', { name: 'Table actions' });
-  await expect(ring.getByRole('menuitem')).toHaveText(['Decks', 'Settings', 'Show markers']);
+  await expect(ring.getByRole('menuitem')).toHaveText(['Leave table', 'Decks', 'Settings', 'Show markers']);
   await ring.getByRole('menuitem', { name: 'Show markers' }).click();
   await expect(ring.getByRole('menuitem', { name: 'Hide markers' })).toBeVisible();
   await alex.mouse.click(4, 4);
