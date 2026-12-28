@@ -1,8 +1,14 @@
 name: CI
 
+# Runs on main and pull requests; spec- and docs-only changes skip it (and so skip the deploy).
+# Start it by hand (Actions tab or `gh workflow run CI --ref <branch>`) to test any branch or a skipped commit.
 on:
   push:
+    branches: [main]
+    paths-ignore: ['openspec/**', 'docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['openspec/**', 'docs/**', '**/*.md']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,10 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  test:
-    name: Lint, build, test
+  check:
+    name: Lint, build, unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,15 +33,32 @@ jobs:
       - run: npm run build
       - name: Unit and integration tests
         run: npm test
+
+  e2e:
+    name: End-to-end tests (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npx playwright test --shard=${{ matrix.shard }}/3
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: test-results
+          name: test-results-shard-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 

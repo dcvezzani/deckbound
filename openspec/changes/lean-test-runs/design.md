@@ -21,3 +21,11 @@
 - Each shard repeats npm ci, build and the Chromium install (~45 s) → about 1.5 extra runner-minutes per run, in exchange for ~5 minutes less wall time.
 - If a branch-protection rule ever requires CI on pull requests, a spec-only PR would wait forever for a skipped check → no such rule exists today. If one is added, switch to a job-level path check instead of `paths-ignore`.
 - `fullyParallel` could expose hidden ordering dependencies → verified before relying on it (see Decisions).
+
+## As built
+
+- `ci.yml`: `push` on `main` and `pull_request`, both with `paths-ignore: ['openspec/**', 'docs/**', '**/*.md']`, plus `workflow_dispatch`. Jobs: `check` (lint, build, unit), `e2e` (matrix shard 1–3, `fail-fast: false`, `npx playwright test --shard=N/3`, artifact `test-results-shard-N` on failure), `image`, `config`.
+- `playwright.config.ts`: `fullyParallel: true`, `workers: 1`; `trace: 'retain-on-failure'` and `screenshot: 'only-on-failure'` when `CI` is set; `testIgnore` for the service-worker specs when `E2E_SKIP_SW` is set.
+- Ordering check: a local 3-shard run with `fullyParallel` (shards split mid-file, including `deckbound-table.spec.ts`) passed all 127 tests, so no files needed `serial` mode or splitting.
+- Found during apply: `app-update.spec.ts` and `backfill.spec.ts` rewrite `client/dist/sw.js`, which every local server shares. `scripts/e2e-shards.mjs` therefore runs the shards with `E2E_SKIP_SW=1` (ports 3101+, `.e2e-data-<i>`, `test-results/shard-<i>`) and then those two specs on their own (port 3100). In CI each shard has its own checkout, so they run in their normal shard. Local run: 40/40/40 tests per shard plus 7, in 4 min 5 s (about 10 min serially).
+- `npm run test:e2e:shards`; `.e2e-data-*` ignored; `CLAUDE.md` records the testing routine.
