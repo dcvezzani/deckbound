@@ -88,8 +88,11 @@ export function Dial<K extends string>({
   pressed,
   title,
   menuLabel,
+  centred,
   children,
 }: {
+  /** centred-info-dial: the ring opens across the middle of the screen */
+  centred?: boolean;
   actions: K[];
   label: (a: K) => string;
   /** the actions that hand over to something else and close the ring */
@@ -181,10 +184,14 @@ export function Dial<K extends string>({
             if (n < 2 || Math.hypot(e.clientX - s.x, e.clientY - s.y) < OPEN_PX) return;
             const b = btn.current!.getBoundingClientRect();
             const r = window.innerWidth >= 700 ? 120 : 96;
-            const c = ringCentre({ x: b.left + b.width / 2, y: b.top + b.height / 2 }, r, {
-              w: window.innerWidth,
-              h: window.innerHeight,
-            });
+            const c = ringCentre(
+              { x: b.left + b.width / 2, y: b.top + b.height / 2 },
+              r,
+              { w: window.innerWidth, h: window.innerHeight },
+              undefined,
+              undefined,
+              centred,
+            );
             tick();
             const opened = { cx: c.x, cy: c.y, ox: e.clientX, oy: e.clientY, r, focus: 0, down: true };
             ringRef.current = opened;

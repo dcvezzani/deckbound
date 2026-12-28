@@ -65,7 +65,18 @@ describe('full-view-actions: the dial', () => {
   });
   it('raises the ring above the button and keeps it on screen', () => {
     expect(ringCentre({ x: 200, y: 700 }, 100, { w: 400, h: 800 })).toEqual({ x: 200, y: 516 });
-    expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(136);
+    expect(ringCentre({ x: 30, y: 700 }, 100, { w: 400, h: 800 }).x).toBe(148);
+  });
+  it('centred-info-dial: a centred ring opens across the middle; the disc (r + 44) stays on screen', () => {
+    const screen = { w: 375, h: 700 };
+    expect(ringCentre({ x: 60, y: 600 }, 96, screen, undefined, undefined, true).x).toBe(187.5);
+    for (const x of [0, 30, 345, 375]) {
+      const c = ringCentre({ x, y: 600 }, 96, screen);
+      expect(c.x - 96 - 44).toBeGreaterThanOrEqual(0);
+      expect(c.x + 96 + 44).toBeLessThanOrEqual(375);
+    }
+    const top = ringCentre({ x: 180, y: 20 }, 96, screen);
+    expect(top.y - 96 - 44).toBeGreaterThanOrEqual(0);
   });
   it('dial-stays-open: only Select, Edit card, Clone card and Delete card close the ring', () => {
     expect(['select', 'edit', 'clone', 'delete'].every((a) => closesRing(a as never))).toBe(true);

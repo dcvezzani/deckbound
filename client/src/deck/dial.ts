@@ -67,13 +67,16 @@ export function ringCentre(
   button: { x: number; y: number },
   r: number,
   screen: { w: number; h: number },
-  margin = 36,
+  /** centred-info-dial: beyond the actions the disc reaches 44 px, so 48 keeps it whole on screen */
+  margin = 48,
   /** how far above the button the lowest action sits: clear of the finger that opened the ring */
   lift = 84,
+  /** centred-info-dial: open across the middle of the screen, wherever the button is */
+  centred = false,
 ): { x: number; y: number } {
   const pad = r + margin;
   return {
-    x: Math.min(Math.max(button.x, pad), screen.w - pad),
+    x: Math.min(Math.max(centred ? screen.w / 2 : button.x, pad), screen.w - pad),
     y: Math.min(Math.max(button.y - r - lift, pad), screen.h - pad),
   };
 }

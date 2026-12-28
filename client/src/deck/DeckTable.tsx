@@ -4461,6 +4461,7 @@ function InfoActions({ view, onClose }: { view: TableView; onClose: () => void }
         }}
         onAct={run}
         className="dk-info-leave"
+        centred
         title="Tap to leave; press and slide for more"
         menuLabel="Table actions"
       >
