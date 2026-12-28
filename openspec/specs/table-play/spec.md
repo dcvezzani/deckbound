@@ -617,11 +617,11 @@ Every zone's sheet SHALL offer Point out. Piles, spreads, columns and free zones
 - **THEN** its sheet offers only Point out
 
 ### Requirement: Info's ring opens in the middle
-Info's ring of Decks, Settings and Show or Hide markers SHALL open centred across the screen, raised clear above the Leave table button and the finger, wherever that button sits in the panel.
+Info's Leave table button SHALL sit centred across the Info panel, with its hint on its own centred line below it. Its ring of Decks, Settings and Show or Hide markers SHALL open centred across the screen, raised clear above the button and the finger.
 
 #### Scenario: Centred on a phone
-- **WHEN** Dave presses Leave table at the left of the Info panel and slides
-- **THEN** the ring opens centred across the screen, above the button
+- **WHEN** Dave opens Info on a phone, presses Leave table and slides
+- **THEN** the button sits in the middle of the panel, its hint below it, and the ring opens centred straight above it
 
 ### Requirement: Deal pins
 The Deal sheet SHALL offer a pin on Cards each and on Face. A pinned field SHALL open at the value the player last dealt with from that pile, and dealing SHALL update it; an unpinned field SHALL open at its default (1 card, face down). To SHALL NOT be pinned. Pins SHALL be kept on the player's device, for each pile of each table.
@@ -641,3 +641,29 @@ The Deal sheet SHALL offer a pin on Cards each and on Face. A pinned field SHALL
 #### Scenario: Per pile and per device
 - **WHEN** Dave has pinned 5 on Loot
 - **THEN** Deal on Discard opens at 1, and Juventa's Deal on Loot opens at her own settings
+
+### Requirement: Flying cards show their real backs
+A card flying between places SHALL show the back set for that card or its deck whenever it shows a back, whether it starts on screen or at a stand-in (a player's chip, an area's tab). The generic striped back SHALL appear only for a card with no back image.
+
+#### Scenario: Gather from other hands
+- **WHEN** Dave gathers all Loot cards into the Loot pile and some were in Juventa's hand
+- **THEN** Dave sees those cards fly from Juventa's chip showing the Loot deck's back
+
+#### Scenario: Deal to another player
+- **WHEN** Dave deals from Loot to Juventa
+- **THEN** Dave sees the cards fly to Juventa's chip showing the Loot deck's back
+
+### Requirement: Card flight look
+Each player's Card flights setting SHALL decide how flying cards look on their screen. With Landing look (the default), a card SHALL fly as it will look to that player where it lands. With Flip mid-flight, a card SHALL start as it looked where it was (its back when starting from a stand-in) and flip halfway to its landing look. Reduced motion SHALL keep cards from flying, as before.
+
+#### Scenario: Landing look into a face-down pile
+- **WHEN** Dave, with Landing look, gathers his face-up hand cards into the face-down Loot pile
+- **THEN** every card flies showing the Loot back
+
+#### Scenario: Flip mid-flight into a face-down pile
+- **WHEN** Dave, with Flip mid-flight, gathers his face-up hand cards into the face-down Loot pile
+- **THEN** each card starts face up and flips to the Loot back halfway
+
+#### Scenario: Drawing into one's hand
+- **WHEN** Dave, with either look, draws a card from the face-down Loot pile into his hand
+- **THEN** the card ends its flight showing its face
