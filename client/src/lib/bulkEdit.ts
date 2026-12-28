@@ -2,7 +2,7 @@
  * bulk-card-edit: what several selected cards share, and applying an edit to all of them. Only the fields in the
  * patch change; every other field keeps each card's own value.
  */
-import type { CardDef, MetaType, MetaValue } from '@vct/shared';
+import type { CardDef, LibraryImage, MetaType, MetaValue } from '@vct/shared';
 import { toRows } from './cardPins';
 
 export type Shared<T> = { mixed: false; value: T } | { mixed: true };
@@ -93,4 +93,49 @@ export function applyBulk(cards: CardDef[], ids: Set<string>, patch: BulkPatch):
     Object.assign(out.metadata, patch.setProps ?? {});
     return out;
   });
+}
+
+/** Auto-crop fronts: the selected cards' distinct fronts, by what Auto-crop can do with them. */
+export type FrontSort = { crop: string[]; edited: string[]; noOriginal: string[] };
+
+export function sortFronts(
+  cards: CardDef[],
+  library: Pick<LibraryImage, 'id' | 'original' | 'edit'>[],
+): FrontSort {
+  const byId = new Map(library.map((i) => [i.id, i]));
+  const out: FrontSort = { crop: [], edited: [], noOriginal: [] };
+  const seen = new Set<string>();
+  for (const c of cards) {
+    const id = c.frontImageId;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const e = byId.get(id);
+    if (!e?.original) out.noOriginal.push(id);
+    else if (e.edit) out.edited.push(id);
+    else out.crop.push(id);
+  }
+  return out;
+}
+
+/** The cards in `ids` with their fronts swapped by `fronts` (old image id → new). */
+export function replaceFronts(cards: CardDef[], ids: Set<string>, fronts: Record<string, string>): CardDef[] {
+  return cards.map((c) =>
+    ids.has(c.id) && c.frontImageId && fronts[c.frontImageId]
+      ? { ...c, frontImageId: fronts[c.frontImageId] }
+      : c,
+  );
+}
+
+/** "Auto-cropped 7 fronts; 2 kept your crops; 1 has no original; 1 no card found" */
+export function cropResult(r: {
+  cropped: number;
+  kept: number;
+  noOriginal: number;
+  notFound: number;
+}): string {
+  const parts = [`Auto-cropped ${r.cropped} front${r.cropped === 1 ? '' : 's'}`];
+  if (r.kept) parts.push(`${r.kept} kept your crop${r.kept === 1 ? '' : 's'}`);
+  if (r.noOriginal) parts.push(`${r.noOriginal} ${r.noOriginal === 1 ? 'has' : 'have'} no original`);
+  if (r.notFound) parts.push(`${r.notFound} no card found`);
+  return parts.join('; ');
 }

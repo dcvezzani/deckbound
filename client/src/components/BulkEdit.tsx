@@ -2,11 +2,12 @@
  * bulk-card-edit: the "Edit N cards" sheet. Each field starts with the value the selected cards share, or "Mixed";
  * only the fields the owner changes are applied to all of them.
  */
-import { useMemo, useState } from 'react';
-import type { CardDef, MetaType, PropertyTemplate } from '@vct/shared';
+import { useEffect, useMemo, useState } from 'react';
+import type { CardDef, LibraryImage, MetaType, PropertyTemplate } from '@vct/shared';
+import { api } from '../lib/api';
 import { fromRows } from '../lib/cardPins';
-import { summarize, type BulkPatch } from '../lib/bulkEdit';
-import type { LibraryDeck } from '../lib/library';
+import { cropResult, sortFronts, summarize, type BulkPatch } from '../lib/bulkEdit';
+import { fetchLibrary, type LibraryDeck } from '../lib/library';
 import { ImagePicker } from '../pages/DeckEditor';
 import { Sheet } from './ui';
 
@@ -31,7 +32,8 @@ export function BulkEdit({
   cards: CardDef[];
   template: PropertyTemplate;
   deck?: LibraryDeck;
-  onApply: (patch: BulkPatch) => void;
+  /** `fronts`: old front image id → its auto-cropped image; `message`: the Auto-crop result */
+  onApply: (patch: BulkPatch, fronts?: Record<string, string>, message?: string) => void;
   onClose: () => void;
 }) {
   const sum = useMemo(() => summarize(cards), [cards]);
@@ -58,18 +60,66 @@ export function BulkEdit({
   );
   const [removed, setRemoved] = useState<string[]>([]);
   const [err, setErr] = useState('');
+  // Auto-crop fronts
+  const [lib, setLib] = useState<LibraryImage[] | null>(null);
+  const [cropFronts, setCropFronts] = useState(false);
+  const [editedChoice, setEditedChoice] = useState<'skip' | 'recrop' | null>(null);
+  const [cropping, setCropping] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => {
+    fetchLibrary()
+      .then(setLib)
+      .catch(() => setLib([]));
+  }, []);
+  const fronts = useMemo(() => sortFronts(cards, lib ?? []), [cards, lib]);
+  const croppable = fronts.crop.length + fronts.edited.length;
 
   const setRow = (i: number, ch: Partial<PropRow>) =>
     setRows(rows.map((r, j) => (j === i ? { ...r, ...ch, changed: true, mixed: false } : r)));
   const addRow = (key = '', type: MetaType = 'text') =>
     setRows([
       ...rows,
-      { key, type, value: type === 'boolean' ? 'true' : '', have: 0, mixed: false, changed: true, isNew: true },
+      {
+        key,
+        type,
+        value: type === 'boolean' ? 'true' : '',
+        have: 0,
+        mixed: false,
+        changed: true,
+        isNew: true,
+      },
     ]);
   const present = new Set(rows.map((r) => r.key));
   const suggestions = template.filter((t) => !present.has(t.key));
 
-  const apply = () => {
+  /** Crops the chosen fronts a couple at a time; old id → new id, plus the counts for the result. */
+  const runCrops = async () => {
+    const ids = [...fronts.crop, ...(editedChoice === 'recrop' ? fronts.edited : [])];
+    const map: Record<string, string> = {};
+    let notFound = 0;
+    let noOriginal = fronts.noOriginal.length;
+    let next = 0;
+    let done = 0;
+    setCropping({ done: 0, total: ids.length });
+    const worker = async () => {
+      while (next < ids.length) {
+        const id = ids[next++];
+        try {
+          const r = await api<{ image: LibraryImage | null }>('POST', `/api/library/images/${id}/autocrop`);
+          if (r.image) map[id] = r.image.id;
+          else notFound++;
+        } catch {
+          noOriginal++;
+        }
+        setCropping({ done: ++done, total: ids.length });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(2, ids.length) }, worker));
+    const kept = editedChoice === 'skip' ? fronts.edited.length : 0;
+    return { map, message: cropResult({ cropped: Object.keys(map).length, kept, noOriginal, notFound }) };
+  };
+
+  const apply = async () => {
+    setErr('');
     const patch: BulkPatch = {};
     if (nameDirty || numbered) {
       const t = name.trim();
@@ -80,7 +130,8 @@ export function BulkEdit({
     if (backDirty) patch.back = back ?? null;
     if (countDirty) {
       const c = Number(count);
-      if (!Number.isInteger(c) || c < 1 || c > 500) return setErr('Copies must be a whole number from 1 to 500');
+      if (!Number.isInteger(c) || c < 1 || c > 500)
+        return setErr('Copies must be a whole number from 1 to 500');
       patch.count = c;
     }
     const set = rows.filter((r) => r.changed && r.key.trim());
@@ -91,8 +142,14 @@ export function BulkEdit({
     }
     const gone = removed.filter((k) => !set.some((r) => r.key.trim() === k));
     if (gone.length) patch.removeProps = gone;
-    if (!Object.keys(patch).length) return onClose();
-    onApply(patch);
+    const crop = cropFronts && croppable > 0;
+    if (crop && fronts.edited.length && !editedChoice)
+      return setErr('Choose whether to skip or re-crop the fronts edited by hand');
+    if (!Object.keys(patch).length && !crop) return onClose();
+    if (!crop) return onApply(patch);
+    const { map, message } = await runCrops();
+    setCropping(null);
+    onApply(patch, map, message);
   };
 
   return (
@@ -128,6 +185,70 @@ export function BulkEdit({
           setDescDirty(true);
         }}
       />
+
+      <label>Front artwork</label>
+      {!lib ? (
+        <p className="small-text muted" style={{ margin: 0 }}>
+          Checking the fronts…
+        </p>
+      ) : (
+        <>
+          <label className="row small-text" style={{ gap: 6, margin: 0 }}>
+            <input
+              type="checkbox"
+              style={{ width: 20, minHeight: 20 }}
+              checked={cropFronts}
+              disabled={!croppable || !!cropping}
+              onChange={(e) => setCropFronts(e.target.checked)}
+            />
+            Auto-crop fronts
+          </label>
+          <p className="small-text muted" style={{ margin: '2px 0 0' }} data-testid="front-counts">
+            {[
+              `${fronts.crop.length} can be cropped`,
+              fronts.edited.length ? `${fronts.edited.length} edited by hand` : '',
+              fronts.noOriginal.length
+                ? `${fronts.noOriginal.length} ${fronts.noOriginal.length === 1 ? 'has' : 'have'} no original`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+          {cropFronts && fronts.edited.length > 0 && (
+            <div
+              role="radiogroup"
+              aria-label="Fronts edited by hand"
+              className="card-tile"
+              style={{ marginTop: 6 }}
+            >
+              <p className="small-text" style={{ margin: '0 0 4px' }}>
+                {fronts.edited.length} of these fronts {fronts.edited.length === 1 ? 'was' : 'were'} already
+                edited by hand.
+              </p>
+              <label className="row small-text" style={{ gap: 6, margin: 0 }}>
+                <input
+                  type="radio"
+                  name="edited-fronts"
+                  style={{ width: 20, minHeight: 20 }}
+                  checked={editedChoice === 'skip'}
+                  onChange={() => setEditedChoice('skip')}
+                />
+                Skip them: keep my crops
+              </label>
+              <label className="row small-text" style={{ gap: 6, margin: 0 }}>
+                <input
+                  type="radio"
+                  name="edited-fronts"
+                  style={{ width: 20, minHeight: 20 }}
+                  checked={editedChoice === 'recrop'}
+                  onChange={() => setEditedChoice('recrop')}
+                />
+                Re-crop them with Auto-crop
+              </label>
+            </div>
+          )}
+        </>
+      )}
 
       <label>Back artwork</label>
       {sum.back.mixed && !backDirty && (
@@ -195,7 +316,10 @@ export function BulkEdit({
             value={r.type}
             style={{ width: 'auto' }}
             onChange={(e) =>
-              setRow(i, { type: e.target.value as MetaType, value: e.target.value === 'boolean' ? 'true' : r.value })
+              setRow(i, {
+                type: e.target.value as MetaType,
+                value: e.target.value === 'boolean' ? 'true' : r.value,
+              })
             }
           >
             <option value="text">text</option>
@@ -256,6 +380,11 @@ export function BulkEdit({
         ))}
       </div>
 
+      {cropping && (
+        <p className="small-text" role="status">
+          Cropping {cropping.done} of {cropping.total}…
+        </p>
+      )}
       {err && (
         <p className="err" role="alert">
           {err}
@@ -263,8 +392,10 @@ export function BulkEdit({
       )}
       <div className="row" style={{ marginTop: 14 }}>
         <span className="grow" />
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={apply}>
+        <button onClick={onClose} disabled={!!cropping}>
+          Cancel
+        </button>
+        <button className="primary" disabled={!!cropping} onClick={() => void apply()}>
           Apply to {n} card{n === 1 ? '' : 's'}
         </button>
       </div>

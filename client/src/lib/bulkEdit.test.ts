@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardDef } from '@vct/shared';
-import { applyBulk, summarize } from './bulkEdit';
+import { applyBulk, cropResult, replaceFronts, sortFronts, summarize } from './bulkEdit';
 
 const card = (id: string, over: Partial<CardDef> = {}): CardDef => ({
   id,
@@ -112,5 +112,40 @@ describe('bulk-card-edit: applyBulk', () => {
   it('does not change the cards it was given', () => {
     applyBulk(deck, sel, { setProps: { x: 1 }, removeProps: ['cost'] });
     expect(deck[1].metadata).toEqual({ type: 'rules', cost: 1 });
+  });
+});
+
+describe('bulk-card-edit: Auto-crop fronts', () => {
+  const F = (n: number) => String(n).repeat(64);
+  const lib = [
+    { id: F(1), original: { id: 'o1', bytes: 10 }, edit: null },
+    { id: F(2), original: { id: 'o2', bytes: 10 }, edit: { rotate: 0 as const, x: 0, y: 0, w: 10, h: 10 } },
+    { id: F(3), original: null, edit: null },
+  ];
+  it('sorts the distinct fronts into can crop, edited by hand and no original', () => {
+    const cards = [
+      card('a', { frontImageId: F(1) }),
+      card('b', { frontImageId: F(1) }),
+      card('c', { frontImageId: F(2) }),
+      card('d', { frontImageId: F(3) }),
+      card('e', { frontImageId: F(4) }), // copied: not in the library
+      card('f'), // no front
+    ];
+    expect(sortFronts(cards, lib)).toEqual({ crop: [F(1)], edited: [F(2)], noOriginal: [F(3), F(4)] });
+  });
+  it('swaps fronts only on the selected cards', () => {
+    const cards = [
+      card('a', { frontImageId: F(1) }),
+      card('b', { frontImageId: F(1) }),
+      card('c', { frontImageId: F(2) }),
+    ];
+    const out = replaceFronts(cards, new Set(['a', 'c']), { [F(1)]: F(5) });
+    expect(out.map((c) => c.frontImageId)).toEqual([F(5), F(1), F(2)]);
+  });
+  it('words the result', () => {
+    expect(cropResult({ cropped: 10, kept: 0, noOriginal: 0, notFound: 0 })).toBe('Auto-cropped 10 fronts');
+    expect(cropResult({ cropped: 7, kept: 2, noOriginal: 1, notFound: 1 })).toBe(
+      'Auto-cropped 7 fronts; 2 kept your crops; 1 has no original; 1 no card found',
+    );
   });
 });

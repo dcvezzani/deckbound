@@ -7,7 +7,7 @@ import { Sheet } from '../components/ui';
 import { ImageLibrary } from '../components/ImageLibrary';
 import { ImageEditor } from '../components/ImageEditor';
 import { BulkEdit } from '../components/BulkEdit';
-import { applyBulk } from '../lib/bulkEdit';
+import { applyBulk, replaceFronts } from '../lib/bulkEdit';
 import { cardsFromImages, fetchLibrary, type LibraryDeck } from '../lib/library';
 import { DefCard, TextFace } from '../components/Card';
 import { fromRows, loadPins, prefill, savePins, snapshot, toRows, type FormSnapshot, type MetaRow, type ScalarPin } from '../lib/cardPins';
@@ -449,11 +449,11 @@ function DeckEditor({ deck, reload }: { deck: DeckDetail; reload: () => void }) 
           template={content.propertyTemplate ?? []}
           deck={libDeck}
           onClose={() => setBulkEdit(false)}
-          onApply={(patch) => {
+          onApply={(patch, fronts, message) => {
             const n = selected.size;
-            update((c) => ({ ...c, cards: applyBulk(c.cards, selected, patch) }));
+            update((c) => ({ ...c, cards: replaceFronts(applyBulk(c.cards, selected, patch), selected, fronts ?? {}) }));
             setBulkEdit(false);
-            toast(`Updated ${n} card${n === 1 ? '' : 's'}`);
+            toast(message ?? `Updated ${n} card${n === 1 ? '' : 's'}`);
           }}
         />
       )}

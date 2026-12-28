@@ -2,6 +2,28 @@ import { test, expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { newPlayer, PHONE } from './helpers';
 
+/** A photo of a card: a `color` card on a grey cloth. */
+async function photo(color: string) {
+  const card = await sharp({ create: { width: 300, height: 420, channels: 3, background: color } })
+    .png()
+    .toBuffer();
+  return sharp({ create: { width: 700, height: 900, channels: 3, background: '#b4b4b4' } })
+    .composite([{ input: card, left: 250, top: 300 }])
+    .png()
+    .toBuffer();
+}
+
+async function addPhotoCard(page: Page, name: string, file: string, color: string) {
+  await page.getByRole('button', { name: '+ Add card' }).click();
+  await page.locator('#cname').fill(name);
+  await page
+    .getByLabel('Upload front')
+    .setInputFiles({ name: file, mimeType: 'image/png', buffer: await photo(color) });
+  await page.getByRole('button', { name: 'Use this front' }).click();
+  await expect(page.getByAltText('front', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+}
+
 const png = (color: string) =>
   sharp({ create: { width: 250, height: 350, channels: 3, background: color } })
     .png()
@@ -116,5 +138,78 @@ test('bulk-card-edit: untouched fields keep each card its own; a bad count is re
   await ed.getByLabel('Copies').fill('4');
   await ed.getByRole('button', { name: 'Apply to 2 cards' }).click();
   await expect(page.getByTestId('card-row')).toHaveText([/Knight\s*×4/, /Bishop\s*×4/]);
+  await ctx.close();
+});
+
+test('bulk-card-edit: Auto-crop fronts crops each front, asks about fronts edited by hand, leaves fronts without originals; Discard restores', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { ctx, page } = await newPlayer(browser, 'Dave');
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Decks' }).click();
+  await page.getByLabel('New deck name').fill('Loot');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await addPhotoCard(page, 'Ship A', 'a.png', '#14202a');
+  await addPhotoCard(page, 'Ship B', 'b.png', '#3a1a10');
+  await addPhotoCard(page, 'Ship C', 'c.png', '#102a14');
+  const rows = page.getByTestId('card-row');
+  const fronts = () => rows.locator('img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src));
+
+  // Ship B: edited by hand
+  await rows.nth(1).locator('button.grow').click();
+  await page.getByRole('button', { name: 'Edit image…' }).first().click();
+  const ed = page.getByRole('dialog', { name: 'Edit image' });
+  await ed.getByRole('button', { name: 'Rotate 90°' }).click();
+  await ed.getByRole('button', { name: 'Save' }).click();
+  await expect(ed).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).click();
+  // Ship C: its original deleted
+  await page.getByRole('button', { name: 'Images', exact: true }).click();
+  await page.getByRole('list', { name: 'Images' }).getByRole('button', { name: 'c', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete original', exact: true }).click();
+  await page.getByRole('button', { name: 'Images', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('unsaved')).toHaveCount(0);
+  const saved = await fronts();
+
+  await page.getByLabel('Select Ship A').check();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit cards' });
+  await expect(sheet.getByTestId('front-counts')).toHaveText(
+    '1 can be cropped, 1 edited by hand, 1 has no original',
+  );
+  await sheet.getByLabel('Auto-crop fronts').check();
+  const ask = sheet.getByRole('radiogroup', { name: 'Fronts edited by hand' });
+  await expect(ask).toContainText('1 of these fronts was already edited by hand.');
+  await sheet.getByRole('button', { name: 'Apply to 3 cards' }).click();
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'Choose whether to skip or re-crop the fronts edited by hand',
+  );
+
+  // Skip: A is cropped, B keeps the hand crop, C stays
+  await ask.getByLabel('Skip them: keep my crops').check();
+  await sheet.getByRole('button', { name: 'Apply to 3 cards' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('Auto-cropped 1 front; 1 kept your crop; 1 has no original')).toBeVisible();
+  let now = await fronts();
+  expect(now[0]).not.toBe(saved[0]);
+  expect(now.slice(1)).toEqual(saved.slice(1));
+  await expect(page.getByTestId('unsaved')).toBeVisible();
+
+  // Re-crop: B is replaced too
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await sheet.getByLabel('Auto-crop fronts').check();
+  await ask.getByLabel('Re-crop them with Auto-crop').check();
+  await sheet.getByRole('button', { name: 'Apply to 3 cards' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(async () => (await fronts())[1]).not.toBe(saved[1]);
+  now = await fronts();
+  expect(now[2]).toBe(saved[2]);
+
+  // Discard: the saved fronts come back
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect.poll(fronts).toEqual(saved);
   await ctx.close();
 });

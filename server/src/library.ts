@@ -49,6 +49,18 @@ export class Library {
   }
 
   /**
+   * bulk-card-edit (Auto-crop fronts): crops a library image from its original as Auto-crop on import does, into a
+   * new "<name> (edited)" entry. Null when no card stands out.
+   */
+  async autocropImage(playerId: string, imageId: string): Promise<LibraryImage | null> {
+    const ent = this.entry(playerId, imageId);
+    if (!ent) throw new HttpError(404, 'NOT_FOUND', 'Image not found in your library');
+    if (!ent.sourceId || ent.bytes === null) throw new HttpError(409, 'NO_ORIGINAL', 'The original was deleted. Upload the image again to edit it');
+    const e = await this.app.images.autocropSource(ent.sourceId);
+    return e ? this.editImage(playerId, imageId, e) : null;
+  }
+
+  /**
    * card-image-editing: forgets the originals of these images (and of every entry sharing them) for this player.
    * Images, decks and tables are unchanged. Returns how many originals were let go.
    */
@@ -175,6 +187,9 @@ export class Library {
       if (!p.success) throw new HttpError(400, 'BAD_EDIT', 'Not a valid crop');
       return this.editImage(auth(req).id, (req.params as any).id, p.data);
     });
+    http.post('/api/library/images/:id/autocrop', async (req) => ({
+      image: await this.autocropImage(auth(req).id, (req.params as any).id),
+    }));
     http.post('/api/library/originals/delete', async (req) => {
       const p = DeleteOriginals.safeParse(req.body);
       if (!p.success) throw new HttpError(400, 'BAD_REQUEST', 'Name the images whose originals to delete');

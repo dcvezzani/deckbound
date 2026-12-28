@@ -107,3 +107,34 @@ describe('card-image-editing: crop box and Auto-crop on import', () => {
     expect((await lib()).find((i) => i.id === off.data.id).edit).toBeNull();
   });
 });
+
+describe('bulk-card-edit: Auto-crop a library image from its original', () => {
+  it('crops into a new "(edited)" entry; null with no card; 409 without an original; 404 for others', async () => {
+    // a photo no other test crops (identical crops share one library entry)
+    const own = await sharp(await photo())
+      .modulate({ brightness: 1.06 })
+      .png()
+      .toBuffer();
+    const up = await upload(own, 'IMG_2001.png');
+    const r = await D('POST', `/api/library/images/${up.data.id}/autocrop`);
+    expect(r.status).toBe(200);
+    expect(r.data.image.name).toBe('IMG_2001 (edited)');
+    expect(r.data.image.id).not.toBe(up.data.id);
+    expect(r.data.image.edit.fit).toBe('contain');
+    expect(r.data.image.original?.bytes).toBeGreaterThan(0);
+    // re-crop an edited one: same crop, same image
+    const again = await D('POST', `/api/library/images/${r.data.image.id}/autocrop`);
+    expect(again.data.image.id).toBe(r.data.image.id);
+
+    const plain = await upload(await photo(true), 'plain2.png');
+    expect((await D('POST', `/api/library/images/${plain.data.id}/autocrop`)).data).toEqual({ image: null });
+
+    const sam = await newPlayer(srv, 'Sam');
+    expect(
+      (await api(srv, 'POST', `/api/library/images/${up.data.id}/autocrop`, undefined, sam.token)).status,
+    ).toBe(404);
+
+    await D('POST', '/api/library/originals/delete', { images: [up.data.id] });
+    expect((await D('POST', `/api/library/images/${up.data.id}/autocrop`)).status).toBe(409);
+  });
+});
