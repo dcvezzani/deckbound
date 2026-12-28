@@ -16,3 +16,11 @@
 
 - A tap on a button that now reads e.g. "Flip" does something new → that is the point; it resets when full view or Info closes.
 - The ring's lowest slot moves as Info gains a fourth action → slots are computed from the count already.
+
+## As built
+
+- `Dial` (`CardDial.tsx`): new `home` prop; `current` state set by dialling (each focus change) and by tapping an action; the ring opens focused on `effectiveAction(actions, current, home)` (exported, unit-tested in `CardDial.test.ts`). `onTap` stays for the home action (a tap runs `onTap` when the effective action is `home`, otherwise `onAct(effective)`), so callers did not change their tap handling. The button shows `children` for the home action and `label(effective)` otherwise.
+- `SelectDial`: `home` is Select, or the first action when Select does not apply.
+- `InfoActions`: actions `leave, decks, settings, markers`, `home="leave"`; `run('leave')` asks "Leave this table?" like the tap.
+- If full view shows a card with no actions at all, the dial is not drawn and its current action is forgotten (Select again on the next card).
+- e2e: "dial-button-follows" in `e2e/deckbound-table.spec.ts` (phone).

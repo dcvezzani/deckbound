@@ -65,6 +65,7 @@ export function SelectDial({
       onTap={onToggle}
       onAct={onAct}
       className="dk-fv-select"
+      home={actions.includes('select') ? 'select' : actions[0]}
       pressed={selected}
       title="Tap to select; press and slide for more"
       menuLabel="Card actions"
@@ -89,8 +90,11 @@ export function Dial<K extends string>({
   title,
   menuLabel,
   centred,
+  home,
   children,
 }: {
+  /** dial-button-follows: the button's own action; the button starts on it and returns to it when it unmounts */
+  home: K;
   /** centred-info-dial: the ring opens across the middle of the screen */
   centred?: boolean;
   actions: K[];
@@ -103,8 +107,14 @@ export function Dial<K extends string>({
   pressed?: boolean;
   title: string;
   menuLabel: string;
+  /** what the button shows while its current action is `home` */
   children: ReactNode;
 }) {
+  // dial-button-follows: the button's current action follows the ring's focus and taps; closing keeps it.
+  // It lives in this component, so it resets when full view or the panel closes. One a card does not offer
+  // gives way to `home`.
+  const [current, setCurrent] = useState<K>(home);
+  const effective = effectiveAction(actions, current, home);
   const btn = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [ring, setRing] = useState<Ring | null>(null);
@@ -135,6 +145,7 @@ export function Dial<K extends string>({
       if (f !== focusOf(r)) tick();
       next.focus = f;
       next.key = actions[f];
+      setCurrent(actions[f]);
     }
     if (next.focus !== r.focus || next.key !== r.key || !r.moved) {
       ringRef.current = next;
@@ -142,6 +153,7 @@ export function Dial<K extends string>({
     }
   };
   const act = (a: K) => {
+    setCurrent(a);
     // dial-stays-open: the ring stays for another go, focused on what was done
     if (closes(a)) close();
     else if (ringRef.current) {
@@ -157,6 +169,8 @@ export function Dial<K extends string>({
     const i = r.key ? (actions as string[]).indexOf(r.key) : -1;
     return i >= 0 ? i : Math.min(r.focus, actions.length - 1);
   }
+  /** dial-button-follows: a tap does the button's current action */
+  const tap = () => (effective === home ? onTap() : onAct(effective));
   const reduced = reducedMotion();
   const n = actions.length;
   const focus = ring ? focusOf(ring) : 0;
@@ -193,7 +207,18 @@ export function Dial<K extends string>({
               centred,
             );
             tick();
-            const opened = { cx: c.x, cy: c.y, ox: e.clientX, oy: e.clientY, r, focus: 0, down: true };
+            // dial-button-follows: the ring opens on the button's current action
+            const at = Math.max(0, actions.indexOf(effective));
+            const opened = {
+              cx: c.x,
+              cy: c.y,
+              ox: e.clientX,
+              oy: e.clientY,
+              r,
+              focus: at,
+              key: effective,
+              down: true,
+            };
             ringRef.current = opened;
             setRing(opened);
           }
@@ -205,7 +230,7 @@ export function Dial<K extends string>({
           start.current = null;
           if (!was) return;
           if (ringRef.current) setRing({ ...ringRef.current, down: false });
-          else onTap();
+          else tap();
         }}
         onPointerCancel={() => {
           start.current = null;
@@ -213,10 +238,10 @@ export function Dial<K extends string>({
         }}
         onClick={(e) => {
           // keyboard activation (a pointer press is handled above)
-          if (e.detail === 0) onTap();
+          if (e.detail === 0) tap();
         }}
       >
-        {children}
+        {effective === home ? children : label(effective)}
       </button>
       {ring && (
         <div
@@ -299,4 +324,9 @@ export function Dial<K extends string>({
       )}
     </>
   );
+}
+
+/** dial-button-follows: the button's action: its current one when the ring offers it, else its own. */
+export function effectiveAction<K extends string>(actions: K[], current: K, home: K): K {
+  return actions.includes(current) ? current : home;
 }

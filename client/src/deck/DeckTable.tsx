@@ -4449,7 +4449,7 @@ function useSwipeClose(ref: React.RefObject<HTMLDivElement>, onClose: () => void
   }, [ref]);
 }
 
-type InfoAction = 'decks' | 'settings' | 'markers';
+type InfoAction = 'leave' | 'decks' | 'settings' | 'markers';
 
 /**
  * fading-player-markers: Info's actions. Leave table is a dial: a tap leaves (after asking); a press that slides opens
@@ -4458,13 +4458,26 @@ type InfoAction = 'decks' | 'settings' | 'markers';
 function InfoActions({ view, onClose }: { view: TableView; onClose: () => void }) {
   const showAll = useMarkers((s) => s.showAll);
   const label = (a: InfoAction) =>
-    a === 'decks' ? 'Decks' : a === 'settings' ? 'Settings' : showAll ? 'Hide markers' : 'Show markers';
+    a === 'leave'
+      ? 'Leave table'
+      : a === 'decks'
+        ? 'Decks'
+        : a === 'settings'
+          ? 'Settings'
+          : showAll
+            ? 'Hide markers'
+            : 'Show markers';
+  const leave = async () => {
+    if (confirm('Leave this table?')) await useTable.getState().leave();
+  };
   const run = (a: InfoAction) => {
     if (a === 'markers') return useMarkers.getState().setShowAll(!showAll);
+    if (a === 'leave') return void leave();
     onClose();
     useUI.getState().setSheet({ kind: a === 'decks' ? 'decks' : 'settings' });
   };
-  const actions: InfoAction[] = ['decks', 'settings', 'markers'];
+  // dial-button-follows: Leave table, the button's own action, is in the ring too
+  const actions: InfoAction[] = ['leave', 'decks', 'settings', 'markers'];
   if (view.me.spectator)
     return (
       <div className="actions">
@@ -4481,11 +4494,10 @@ function InfoActions({ view, onClose }: { view: TableView; onClose: () => void }
         actions={actions}
         label={label}
         closes={(a) => a !== 'markers'}
-        onTap={async () => {
-          if (confirm('Leave this table?')) await useTable.getState().leave();
-        }}
+        onTap={leave}
         onAct={run}
         className="dk-info-leave"
+        home="leave"
         centred
         title="Tap to leave; press and slide for more"
         menuLabel="Table actions"

@@ -4125,3 +4125,105 @@ test('private piles per player: Dave and Bill pull in at a plain table; Private 
   await expect(region(bill, 'Dave')).toHaveCount(0);
   await Promise.all([c1.close(), c2.close()]);
 });
+
+test('dial-button-follows: the dial button takes on the dialled action until full view or Info closes (phone)', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { ctx, page: dave } = await newPlayer(browser, 'Dave', PHONE);
+  await createTable(dave, 'Follow table', { deck: 'builtin-standard-52' });
+  await deal(dave, 2, { justMe: true });
+  await expect(hand(dave)).toHaveCount(2);
+  await settle(dave);
+  // two face-up cards on the Table
+  const table = dave.getByTestId('row-Table').locator('[data-h]');
+  for (let k = 1; k <= 2; k++) {
+    const from = await center(dave, hand(dave).first());
+    const to = await center(dave, dave.getByRole('region', { name: 'Table' }));
+    await touchPath(dave, [
+      ...line(from, { x: from.x, y: from.y - 60 }, 6),
+      ...line({ x: from.x, y: from.y - 60 }, to, 10),
+    ]);
+    await expect(table).toHaveCount(k);
+    await settle(dave);
+  }
+  const fv = dave.getByRole('dialog', { name: 'Card full view' });
+  const openFull = async () => {
+    await touchPath(dave, [await center(dave, table.first())], { holdMs: 750 });
+    await expect(fv).toBeVisible();
+  };
+  const btn = () => fv.locator('.dk-fv-select');
+  /** press the dial button, slide onto `item` in its ring, lift, and tap outside the ring */
+  const dialTo = async (button: ReturnType<Page['locator']>, menu: string, item: string) => {
+    const b = (await button.boundingBox())!;
+    const s = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await dave.mouse.move(s.x, s.y);
+    await dave.mouse.down();
+    await dave.mouse.move(s.x, s.y - 30, { steps: 4 });
+    const it = dave.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item, exact: true });
+    const t = (await it.boundingBox())!;
+    await dave.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 6 });
+    await expect(dave.getByTestId('dial-centre')).toHaveText(item);
+    await expect(button).toHaveText(item);
+    await dave.mouse.up();
+    await dave.mouse.click(3, 3); // outside the ring: closes it, keeps the button's action
+    await expect(dave.getByRole('menu', { name: menu })).toHaveCount(0);
+  };
+
+  // full view: dial to Flip; the button reads Flip and flips the card
+  await openFull();
+  await expect(btn()).toHaveText('Select');
+  await dialTo(btn(), 'Card actions', 'Flip');
+  await expect(btn()).toHaveText('Flip');
+  await btn().click();
+  await expect(table.first()).toHaveClass(/\bback\b/);
+  // the next card keeps it
+  await fv.getByRole('button', { name: 'Next card' }).click();
+  await expect(btn()).toHaveText('Flip');
+  // the ring opens on the current action
+  const b = (await btn().boundingBox())!;
+  await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await dave.mouse.down();
+  await dave.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });
+  await expect(dave.getByTestId('dial-centre')).toHaveText('Flip');
+  await dave.mouse.up();
+  await dave.mouse.click(3, 3);
+  // closing full view resets it
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+  await openFull();
+  await expect(btn()).toHaveText(/^Select/);
+  await fv.getByRole('button', { name: 'Close full view' }).click();
+
+  // Info: Leave table is in the ring; dial to Settings; the button opens Settings; reopening Info resets it
+  await dave.getByRole('button', { name: 'Info', exact: true }).click();
+  const leave = dave.locator('.dk-info-leave');
+  await expect(leave).toHaveText('Leave table');
+  await dialTo(leave, 'Table actions', 'Settings');
+  await expect(leave).toHaveText('Settings');
+  await leave.click();
+  await expect(dave.getByRole('dialog', { name: 'Table' })).toBeVisible();
+  await dave
+    .getByRole('dialog', { name: 'Table' })
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
+  await dave.getByRole('button', { name: 'Info', exact: true }).click();
+  await expect(leave).toHaveText('Leave table');
+  // Leave table from the ring still asks first
+  let asked = '';
+  dave.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  const lb = (await leave.boundingBox())!;
+  await dave.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+  await dave.mouse.down();
+  await dave.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2 - 30, { steps: 4 });
+  await dave.mouse.up();
+  await dave
+    .getByRole('menu', { name: 'Table actions' })
+    .getByRole('menuitem', { name: 'Leave table' })
+    .click();
+  await expect.poll(() => asked).toBe('Leave this table?');
+  await expect(dave.getByRole('button', { name: 'Table settings' })).toBeVisible();
+  await ctx.close();
+});
