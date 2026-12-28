@@ -111,6 +111,7 @@ export function Lobby({ onSwitchPlayer }: { onSwitchPlayer: () => void }) {
       {menu && (
         <Sheet title="You" onClose={() => setMenu(false)}>
           <Profile />
+          <FlightLookSetting />
           <div className="actions">
             <button onClick={onSwitchPlayer}>Switch player</button>
             <button onClick={() => window.open(`${location.origin}/?newPlayer`, '_blank')}>New player in new tab</button>
@@ -144,6 +145,37 @@ function Profile() {
       <input aria-label="Display name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
       <button>Save</button>
     </form>
+  );
+}
+
+/** card-flight-looks: how flying cards look on my screen, saved with my player (every table, every device). */
+function FlightLookSetting() {
+  const me = useApp((s) => s.me);
+  const look = useApp((s) => s.flightLook);
+  const choose = async (v: 'landing' | 'flip') => {
+    if (!me || v === look) return;
+    const prev = look;
+    useApp.setState({ flightLook: v });
+    try {
+      await getSocket()?.request({ t: 'profile', name: me.name, color: me.color, flightLook: v });
+      useApp.getState().toast(`Card flights: ${v === 'flip' ? 'Flip mid-flight' : 'Landing look'}`);
+    } catch (e: any) {
+      useApp.setState({ flightLook: prev });
+      useApp.getState().toast(e.message, 'error');
+    }
+  };
+  return (
+    <fieldset className="flight-look" role="radiogroup" aria-label="Card flights">
+      <legend>Card flights</legend>
+      <label>
+        <input type="radio" name="flight-look" checked={look === 'landing'} onChange={() => choose('landing')} /> Landing look
+        <span className="small-text muted"> · cards fly as they will look where they land</span>
+      </label>
+      <label>
+        <input type="radio" name="flight-look" checked={look === 'flip'} onChange={() => choose('flip')} /> Flip mid-flight
+        <span className="small-text muted"> · cards start as they were and flip halfway</span>
+      </label>
+    </fieldset>
   );
 }
 

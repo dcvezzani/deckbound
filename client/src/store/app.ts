@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { showReaction } from '../lib/reactions';
-import type { ChatMessage, PlayerPublic, ServerMessage, TableSummary } from '@vct/shared';
+import type { ChatMessage, FlightLook, PlayerPublic, ServerMessage, TableSummary } from '@vct/shared';
 import { Socket, type ConnStatus } from '../net/socket';
 import { getTabToken, holdToken, saveIdentity, setTabToken } from '../lib/identity';
 import { isGuestToken } from '../lib/guests';
@@ -16,6 +16,8 @@ interface Toast {
 interface AppState {
   status: ConnStatus;
   me: PlayerPublic | null;
+  /** card-flight-looks: how flying cards look on my screen (saved with my player). */
+  flightLook: FlightLook;
   myTableId: string | null;
   /** Whether I host my table, as of connecting (the live table view is more current when loaded). */
   myTableHost: boolean;
@@ -34,6 +36,7 @@ interface AppState {
 export const useApp = create<AppState>((set, get) => ({
   status: 'offline',
   me: null,
+  flightLook: 'landing',
   myTableId: null,
   myTableHost: false,
   players: [],
@@ -103,7 +106,12 @@ export function connect(token: string) {
     onStatus: (status) => useApp.setState({ status }),
     onHello: (data) => {
       setImageKey(data.imageKey);
-      useApp.setState({ me: data.player, myTableId: data.tableId, myTableHost: !!data.tableHost });
+      useApp.setState({
+        me: data.player,
+        myTableId: data.tableId,
+        myTableHost: !!data.tableHost,
+        flightLook: data.flightLook === 'flip' ? 'flip' : 'landing',
+      });
       if (!isGuestToken(token)) saveIdentity({ token, id: data.player.id, name: data.player.name, color: data.player.color }); // guests are not offered in the picker
       useTable.getState().onReconnected();
     },

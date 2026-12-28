@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { DB } from './db.js';
 import { randomId, sha256 } from './util.js';
+import type { FlightLook } from '@vct/shared';
 
 export interface Player {
   id: string;
@@ -10,6 +11,8 @@ export interface Player {
   /** pass-and-play: set for a guest on a host's phone. */
   guestOf?: string;
   guestTable?: string;
+  /** card-flight-looks: how flying cards look on this player's screen. */
+  flightLook: FlightLook;
 }
 
 export class Players {
@@ -23,7 +26,7 @@ export class Players {
     this.db
       .prepare('INSERT INTO players (id, token_hash, name, color, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, sha256(token), name, color, now, now);
-    const player = { id, name, color, muted: [] };
+    const player: Player = { id, name, color, muted: [], flightLook: 'landing' };
     this.cache.set(id, player);
     return { token, player };
   }
@@ -69,7 +72,7 @@ export class Players {
   }
 
   private fromRow(row: any): Player {
-    const p: Player = { id: row.id, name: row.name, color: row.color, muted: JSON.parse(row.muted), ...(row.guest_table ? { guestOf: row.guest_of, guestTable: row.guest_table } : {}) };
+    const p: Player = { id: row.id, name: row.name, color: row.color, muted: JSON.parse(row.muted), flightLook: row.flight_look === 'flip' ? 'flip' : 'landing', ...(row.guest_table ? { guestOf: row.guest_of, guestTable: row.guest_table } : {}) };
     this.cache.set(p.id, p);
     return p;
   }
@@ -81,6 +84,13 @@ export class Players {
       p.name = name;
       p.color = color;
     }
+  }
+
+  /** card-flight-looks */
+  setFlightLook(id: string, look: FlightLook) {
+    this.db.prepare('UPDATE players SET flight_look = ? WHERE id = ?').run(look, id);
+    const p = this.get(id);
+    if (p) p.flightLook = look;
   }
 
   setMuted(id: string, muted: string[]) {

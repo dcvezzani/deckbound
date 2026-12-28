@@ -135,10 +135,14 @@ export class Hub {
     switch (msg.t) {
       case 'profile': {
         app.players.update(me.id, msg.name, msg.color);
+        if (msg.flightLook) {
+          app.players.setFlightLook(me.id, msg.flightLook);
+          me.flightLook = msg.flightLook; // the connection's copy too
+        }
         const tid = app.playerTables.get(me.id);
         if (tid) app.tables.get(tid)?.system({ type: 'renamePlayer', playerId: me.id, name: msg.name, color: msg.color });
         this.lobbyChanged();
-        return ok({ player: this.publicPlayer(me) });
+        return ok({ player: this.publicPlayer(me), flightLook: me.flightLook });
       }
       case 'table.create': {
         if (me.guestOf) throw new ActionError('GUEST', 'A guest cannot create a table');
@@ -338,7 +342,7 @@ export class Hub {
     this.lobbyChanged(true);
     // tableHost: lets pages away from the table (setups) know the player can apply setups there
     const tableHost = !!tid && this.app.tables.get(tid)?.state.hostId === p.id;
-    ok({ player: this.publicPlayer(p), tableId: tid ?? null, tableHost, imageKey: this.app.imageKey(p.id) });
+    ok({ player: this.publicPlayer(p), tableId: tid ?? null, tableHost, imageKey: this.app.imageKey(p.id), flightLook: p.flightLook });
   }
 
   // ------------------------------------------------------------------ lobby presence

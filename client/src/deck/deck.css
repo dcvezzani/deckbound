@@ -1876,10 +1876,13 @@ body.dk-dragging {
   border: 1px dashed var(--dk-line);
 }
 
-/* fading-player-markers: Info's Leave table dial and its hint */
+/* fading-player-markers: Info's Leave table dial and its hint; centred-leave-table: centred, the hint below */
 .dk-info-actions {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  flex-wrap: wrap;
+  gap: 8px;
+  text-align: center;
 }
 /* swipe-down-panels: the grab handle says the panel can be swiped down; the header takes the drag */
 .dk-grab {
@@ -2247,4 +2250,21 @@ body.dk-dragging {
 }
 .dk-deal-legend button.pin {
   min-height: 32px;
+}
+/* card-flight-looks: Flip mid-flight: two looks back to back, turning a half turn */
+.dk-flight > .dk-flight-turn {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.dk-flight-turn > .dk-flight-card {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.dk-flight-turn > .dk-flight-other {
+  transform: rotateY(180deg);
 }

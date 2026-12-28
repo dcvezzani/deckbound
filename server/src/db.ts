@@ -216,6 +216,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE library_images ADD COLUMN edit_json TEXT;
   CREATE INDEX library_images_source ON library_images(source_id);
   `,
+  // 10: card-flight-looks (each player's look for flying cards)
+  `
+  ALTER TABLE players ADD COLUMN flight_look TEXT NOT NULL DEFAULT 'landing';
+  `,
 ];
 
 /** Image ids a deck's content uses, each with a readable name: "<card> (front)", "<card> (back)" or "Deck back". */

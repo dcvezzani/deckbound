@@ -275,7 +275,7 @@ export class App {
 
     app.get('/api/me', async (req) => {
       const p = this.auth(req)!;
-      return { player: { id: p.id, name: p.name, color: p.color }, tableId: this.playerTables.get(p.id) ?? null, imageKey: this.imageKey(p.id) };
+      return { player: { id: p.id, name: p.name, color: p.color }, flightLook: p.flightLook, tableId: this.playerTables.get(p.id) ?? null, imageKey: this.imageKey(p.id) };
     });
 
     app.get('/api/tables/:id', async (req) => {

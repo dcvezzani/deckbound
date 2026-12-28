@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createTable, newPlayer, PHONE } from './helpers';
 
-test('centred-info-dial: Info ring opens centred across a phone screen with its whole disc on screen', async ({
+test('centred-info-dial, centred-leave-table: Leave table is centred; its ring opens centred across a phone screen with its whole disc on screen', async ({
   browser,
 }) => {
   const { ctx, page } = await newPlayer(browser, 'Dave', PHONE);
@@ -11,8 +11,11 @@ test('centred-info-dial: Info ring opens centred across a phone screen with its 
   await leave.scrollIntoViewIfNeeded();
   const b = (await leave.boundingBox())!;
   const vw = page.viewportSize()!.width;
-  // Leave table sits left of the middle
-  expect(b.x + b.width / 2).toBeLessThan(vw / 2 - 20);
+  // centred-leave-table: Leave table sits in the middle, its hint below it
+  expect(Math.abs(b.x + b.width / 2 - vw / 2)).toBeLessThanOrEqual(2);
+  const hint = (await page.getByText('Hold and slide for Decks, Settings and markers').boundingBox())!;
+  expect(hint.y).toBeGreaterThanOrEqual(b.y + b.height);
+  expect(Math.abs(hint.x + hint.width / 2 - vw / 2)).toBeLessThanOrEqual(2);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30, { steps: 4 });

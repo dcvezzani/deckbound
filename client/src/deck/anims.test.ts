@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RIFFLE_MS, actorLabel, flight, nameTag, riffle, stagger, standIn } from './anims';
+import {
+  RIFFLE_MS,
+  actorLabel,
+  cardIn,
+  flight,
+  lookOf,
+  nameTag,
+  riffle,
+  showsFace,
+  stagger,
+  standIn,
+} from './anims';
 
 // shuffle-animation: the riffle layer over a pile
 function pile(withCard = true) {
@@ -107,6 +118,47 @@ describe('stand-ins and stagger', () => {
     expect(t.style.color).toBe('rgb(17, 17, 17)');
     vi.advanceTimersByTime(3000);
     expect(document.querySelector('.dk-flight, .dk-move-tag')).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe('card-flight-looks', () => {
+  const decks = [{ id: 'loot', defs: [{ id: 'ship', frontImageId: 'img_front' }] }] as never;
+  const hidden = { h: 'h1', faceUp: false, known: false, back: 'img_back' } as never;
+  const known = { h: 'h2', faceUp: true, known: true, deck: 'loot', def: 'ship', back: 'img_back' } as never;
+  it('a hidden card looks like its real back; a known one like its front', () => {
+    const b = lookOf(hidden, decks);
+    expect(showsFace(b)).toBe(false);
+    expect(b.querySelector('img')!.getAttribute('src')).toContain('img_back');
+    expect(b.querySelector('.gen-back')).toBeNull();
+    const f = lookOf(known, decks);
+    expect(showsFace(f)).toBe(true);
+    expect(f.querySelector('img')!.getAttribute('src')).toContain('img_front');
+  });
+  it('the striped back only for a card with no back image', () => {
+    const b = lookOf({ h: 'h3', faceUp: false, known: false } as never, decks);
+    expect(b.querySelector('.gen-back')).not.toBeNull();
+  });
+  it('finds a card in the new view, rendered or not', () => {
+    const view = {
+      zones: [
+        { id: 'z', cards: [hidden] },
+        { id: 'y', cards: [known] },
+      ],
+    } as never;
+    expect(cardIn(view, 'h2')).toBe(known);
+    expect(cardIn(view, 'nope')).toBeUndefined();
+  });
+  it('a turning flight has both looks back to back and removes itself', () => {
+    vi.useFakeTimers();
+    const r2 = (x: number) => ({ left: x, top: 0, width: 50, height: 70 });
+    const f = flight(lookOf(known, decks), r2(0), r2(100), 0, lookOf(hidden, decks));
+    const turn = f.querySelector<HTMLElement>('.dk-flight-turn')!;
+    expect(turn.children).toHaveLength(2);
+    expect(showsFace(turn.children[0] as HTMLElement)).toBe(true);
+    expect(turn.children[1].classList.contains('dk-flight-other')).toBe(true);
+    vi.advanceTimersByTime(3000);
+    expect(document.querySelector('.dk-flight')).toBeNull();
     vi.useRealTimers();
   });
 });

@@ -4,7 +4,10 @@
  * fly from where the cards were to where they are (or to a stand-in: an owner's chip, an area's tab).
  */
 import { useLayoutEffect, useRef } from 'react';
-import type { AnimView, TableView } from '@vct/shared';
+import type { AnimView, CardView, FlightLook, TableDeckView, TableView } from '@vct/shared';
+import { imageUrl } from '../lib/api';
+import { findDef } from '../components/Card';
+import { useApp } from '../store/app';
 import { useTable } from '../store/table';
 import { inkOn } from '../table/anim';
 import { noteMoved } from './markers';
@@ -36,7 +39,8 @@ export function useTableAnims(view: TableView) {
 }
 
 function play(view: TableView, a: AnimView, prev: Snapshot) {
-  if (a.kind === 'move' || a.kind === 'deal') return flyMoves(view, a, prev, { reduced: reducedMotion() });
+  if (a.kind === 'move' || a.kind === 'deal')
+    return flyMoves(view, a, prev, { reduced: reducedMotion(), look: useApp.getState().flightLook });
   if (a.kind !== 'shuffle') return;
   const pile = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(a.zone)}"] .dk-pile`);
   if (!pile) return; // in another area, or not a pile
@@ -231,9 +235,10 @@ export function flyMoves(
   view: TableView,
   a: Extract<AnimView, { kind: 'move' | 'deal' }>,
   prev: Snapshot,
-  opts: { reduced?: boolean } = {},
+  opts: { reduced?: boolean; look?: FlightLook } = {},
 ) {
   const now = snapshot();
+  const look = opts.look ?? 'landing';
   const seat =
     a.actor && a.actor !== view.me.playerId ? view.seats.find((s) => s.playerId === a.actor) : undefined;
   const delays = stagger(a.items.length);
@@ -270,8 +275,21 @@ export function flyMoves(
       nameTag(seat.name, seat.color, end, moved && !opts.reduced ? start! : undefined, delays[i]);
     }
     if (!moved || opts.reduced) return;
-    if (landed && landedRect && shown(landedRect)) flip(landed, start!, end, delays[i]);
-    else flight(old?.el, start!, end, delays[i]);
+    // card-flight-looks: the card as it lands for this viewer (the new view has its back and whether its face shows)
+    const card = cardIn(view, it.toH);
+    const onScreen = !!landed && !!landedRect && shown(landedRect);
+    const landing = onScreen ? landed! : card ? lookOf(card, view.decks) : undefined;
+    if (look === 'landing') {
+      if (onScreen) flip(landed!, start!, end, delays[i]);
+      else flight(landing ?? old?.el, start!, end, delays[i]);
+      return;
+    }
+    // Flip mid-flight: as it was (its back from a stand-in), turning halfway to how it lands
+    const from = old?.el ?? (card ? lookOf({ ...card, known: false }, view.decks) : undefined);
+    const turns = !!from && !!landing && showsFace(from) !== showsFace(landing);
+    if (onScreen && !turns) return flip(landed!, start!, end, delays[i]);
+    if (onScreen) hideUntilLanded(landed!, delays[i]);
+    flight(from ?? landing, start!, end, delays[i], turns ? landing : undefined);
   });
 }
 
@@ -308,8 +326,54 @@ function flip(el: HTMLElement, from: Rect, to: Rect, delay: number) {
   );
 }
 
-/** A copy of the card (or a plain back) flying to a stand-in, shrinking and fading; it removes itself. */
-export function flight(source: HTMLElement | undefined, from: Rect, to: Rect, delay = 0): HTMLElement {
+/** card-flight-looks: the card with this handle in the (new) view. */
+export function cardIn(view: TableView, h: string): CardView | undefined {
+  for (const z of view.zones) {
+    const c = z.cards.find((x) => x.h === h);
+    if (c) return c;
+  }
+  return undefined;
+}
+
+/** card-flight-looks: does this card element show a face (else a back)? */
+export function showsFace(el: HTMLElement): boolean {
+  return el.classList.contains('face') || !!el.querySelector('.card.face');
+}
+
+/**
+ * card-flight-looks: a card element as this viewer sees it: its real back (the card's or its deck's; the striped back
+ * only when there is no back image), or its front image when the face shows. A face without a front image (text or
+ * made faces) falls back to the back here: callers prefer an on-screen element when there is one.
+ */
+export function lookOf(card: CardView, decks: TableDeckView[]): HTMLElement {
+  const el = document.createElement('div');
+  const front = findDef(decks, card)?.frontImageId;
+  el.className = `card ${front ? 'face' : 'back'}`;
+  const id = front || card.back;
+  if (id) {
+    const img = document.createElement('img');
+    img.className = 'card-img';
+    img.alt = '';
+    img.src = imageUrl(id, true);
+    el.appendChild(img);
+  } else el.innerHTML = '<div class="gen-back"></div>';
+  return el;
+}
+
+/** card-flight-looks: a landed card under a turning flight stays hidden until the flight arrives. */
+function hideUntilLanded(el: HTMLElement, delay: number) {
+  el.animate?.([{ opacity: 0 }, { opacity: 0 }], { duration: FLY_MS + delay });
+}
+
+/** A copy of the card (or a plain back) flying to a stand-in, shrinking and fading; it removes itself. card-flight-looks:
+ * with `turnTo`, the copy has that look on its other side and turns halfway. */
+export function flight(
+  source: HTMLElement | undefined,
+  from: Rect,
+  to: Rect,
+  delay = 0,
+  turnTo?: HTMLElement,
+): HTMLElement {
   const layer = document.createElement('div');
   layer.className = 'dk-flight';
   layer.dataset.testid = 'flight';
@@ -322,17 +386,29 @@ export function flight(source: HTMLElement | undefined, from: Rect, to: Rect, de
   });
   let card: HTMLElement;
   if (source) {
-    card = source.cloneNode(true) as HTMLElement;
-    for (const el of [card, ...card.querySelectorAll<HTMLElement>('*')])
-      for (const at of ['data-h', 'data-t', 'data-z', 'data-testid', 'id', 'aria-label'])
-        el.removeAttribute(at);
+    card = clean(source.cloneNode(true) as HTMLElement);
   } else {
     card = document.createElement('div');
     card.className = 'card back';
     card.innerHTML = '<div class="gen-back"></div>';
   }
   card.classList.add('dk-flight-card');
-  layer.appendChild(card);
+  if (turnTo) {
+    // two sides back to back, turning a half turn over the flight
+    const other = clean(turnTo.cloneNode(true) as HTMLElement);
+    other.classList.add('dk-flight-card', 'dk-flight-other');
+    const turn = document.createElement('div');
+    turn.className = 'dk-flight-turn';
+    turn.dataset.testid = 'flight-turn';
+    turn.append(card, other);
+    layer.appendChild(turn);
+    turn.animate?.([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], {
+      duration: FLY_MS,
+      delay,
+      easing: EASE,
+      fill: 'both',
+    });
+  } else layer.appendChild(card);
   document.body.appendChild(layer);
   const a = centre(from);
   const b = centre(to);
@@ -390,4 +466,12 @@ export function glow(el: HTMLElement, color: string) {
     el.classList.remove('dk-move-glow');
     delete el.dataset.glow;
   }, GLOW_MS);
+}
+
+/** A copy without handles, ids or labels, so it is never found as a card. */
+function clean(card: HTMLElement): HTMLElement {
+  for (const el of [card, ...card.querySelectorAll<HTMLElement>('*')])
+    for (const at of ['data-h', 'data-t', 'data-z', 'data-testid', 'id', 'aria-label'])
+      el.removeAttribute(at);
+  return card;
 }

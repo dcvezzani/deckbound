@@ -10,3 +10,7 @@
 ## Risks / Trade-offs
 
 - None beyond layout: the spectator's `.actions` without `.dk-info-actions` is untouched.
+
+## As built
+
+- `.dk-info-actions` in `deck.css`: a centred flex column with an 8 px gap. `e2e/centred-info-dial.spec.ts` checks the button and the hint are centred, the hint below the button.

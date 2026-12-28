@@ -206,6 +206,10 @@ export interface TablePatch {
   renamed?: Record<string, string>;
 }
 
+/** card-flight-looks: how flying cards look on a player's own screen. */
+export const FlightLookSchema = z.enum(['landing', 'flip']);
+export type FlightLook = z.infer<typeof FlightLookSchema>;
+
 export interface PlayerPublic {
   id: string;
   name: string;
@@ -355,7 +359,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     playerId: z.string().max(64),
     muted: z.boolean(),
   }),
-  z.object({ t: z.literal('profile'), rid, name: DisplayNameSchema, color: PlayerColorSchema }),
+  z.object({ t: z.literal('profile'), rid, name: DisplayNameSchema, color: PlayerColorSchema, flightLook: FlightLookSchema.optional() }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
