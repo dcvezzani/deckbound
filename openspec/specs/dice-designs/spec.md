@@ -52,7 +52,7 @@ Each side SHALL show a number, a text of up to 4 characters where an emoji count
 - **THEN** every icon comes from the app itself, not from another site
 
 ### Requirement: Die and glyph colors
-A design SHALL have one die color and one glyph color, used on all its sides; emoji SHALL keep their own colors. The editor SHALL show a live preview and SHALL warn, without refusing, when the two colors are hard to tell apart (a contrast below 3 to 1).
+A design SHALL have one die color and one glyph color, used on every side that does not set its own; emoji SHALL keep their own colors. The editor SHALL show a live preview and SHALL warn, without refusing, when the two colors are hard to tell apart (a contrast below 3 to 1).
 
 #### Scenario: Colors that clash
 - **WHEN** Dave chooses a dark blue die with black glyphs
@@ -68,3 +68,78 @@ Dice with 2, 4, 6, 8, 10, 12 and 20 sides SHALL be drawn in their known shapes, 
 #### Scenario: Screen reader
 - **WHEN** a House die reads the heart icon named Heart
 - **THEN** a screen reader is given "House die" and "Heart"
+
+### Requirement: Images on sides
+A side of a design MAY show an image instead of a number, text or icon. The player SHALL choose it from their image library or upload one, with the same upload rules as card images, and SHALL crop it to a square. An image side SHALL have a name, which starts as the image's name, and MAY have a number, like an icon side. The image SHALL be drawn inside the die's shape, keeping its proportions and its own colors.
+
+#### Scenario: From the library
+- **WHEN** Dave edits side 3 of House die, chooses Dark Mark from his library and crops it
+- **THEN** the preview shows the square crop on the die and the side is named Dark Mark
+
+#### Scenario: Upload
+- **WHEN** Dave uploads a picture while editing a side
+- **THEN** it joins his image library and he can crop it for the side
+
+#### Scenario: Not cut off by the shape
+- **WHEN** a d20 reads an image side
+- **THEN** the whole square crop is visible inside the d20's shape
+
+### Requirement: Dice images are visible with the dice
+Everyone who can see a die SHALL be able to see its images: players and spectators at a table that holds it, and anyone who may view a setup that holds it. Other players SHALL NOT be able to fetch them. A die SHALL be refused when it names an image that the player adding it may not see.
+
+#### Scenario: At the table
+- **WHEN** Dave's table holds a House die and Sam joins
+- **THEN** Sam sees the images on the House die
+
+#### Scenario: Not at the table
+- **WHEN** a player who has no access to the die asks for its image
+- **THEN** the server answers that it is not found
+
+### Requirement: Dice images are kept while used
+An image on a side SHALL be kept while any design, table, setup or saved zone holds a die that uses it, also after the design or the library image is gone.
+
+#### Scenario: The design is deleted
+- **WHEN** Dave deletes House die from My dice while a table still holds a copy
+- **THEN** the table's House die still shows its images
+
+#### Scenario: Going back
+- **WHEN** the House die is removed from the table and a player goes back to before that
+- **THEN** the House die is back with its images
+
+### Requirement: Colors on a side
+Each side of a design, whatever it shows, MAY have its own die color, its own glyph color, or both. A color a side does not set SHALL be the die's, also after the die's color changes. The side editor SHALL show whether each color is the die's or the side's own, and SHALL be able to put it back to the die's. The colors SHALL be used wherever the die shows that side: the design, the zone, its table default and rolls. A die not rolled yet SHALL use the die's colors.
+
+#### Scenario: One red side
+- **WHEN** Dave makes the glyph color of side 1, a skull, red on a die with black numbers
+- **THEN** the skull is red and sides 2 to 6 stay black, in the editor and at a table with that die
+
+#### Scenario: A plain number
+- **WHEN** Dave gives side 6 a gold die color and leaves it a plain 6
+- **THEN** side 6 is gold, still reads 6 and still counts 6
+
+#### Scenario: Following the die
+- **WHEN** side 1 has its own glyph color only, and Dave changes the die's color and glyph color
+- **THEN** side 1 takes the new die color and keeps its own glyph color
+
+#### Scenario: Back to the die's color
+- **WHEN** Dave puts side 6's color back to the die's
+- **THEN** side 6 looks like the other sides and follows the die again
+
+#### Scenario: Not rolled
+- **WHEN** a die with a red side 1 has not been rolled
+- **THEN** it shows no value, in the die's colors
+
+#### Scenario: Images
+- **WHEN** an image side has its own colors
+- **THEN** its background and outline use them and the image keeps its own colors
+
+### Requirement: Side colors that are hard to read
+When a side's die color and glyph color, each its own or the die's, are too close to read, the editor SHALL say so for that side, as it does for the die's colors. It SHALL NOT stop the player from saving. The die's own warning SHALL be unchanged.
+
+#### Scenario: Too close
+- **WHEN** Dave gives side 1 a red die color and a red glyph color
+- **THEN** the side editor says that they will be hard to read, and he can still save
+
+#### Scenario: Caused by the die
+- **WHEN** side 1 has its own black glyph color and Dave makes the die's color black
+- **THEN** the die editor says that side 1 will be hard to read
