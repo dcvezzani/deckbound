@@ -133,3 +133,17 @@ export function groupOrder(slots: string[], picked: string[], to: { step: -1 | 1
   }
   return [...rest.slice(0, at), ...picks, ...rest.slice(at)];
 }
+
+/**
+ * zone-move-far: the index (among the slots not picked) halfway from the picks to the first or last place: half the
+ * remaining places, rounded up, so it always moves unless they are there already.
+ */
+export function halfwayIndex(slots: string[], picked: string[], dir: -1 | 1): number {
+  const want = new Set(picked);
+  const rest = slots.filter((x) => !want.has(x)).length;
+  const picks = slots.filter((x) => want.has(x));
+  if (!picks.length) return 0;
+  const at = slots.indexOf(picks[dir < 0 ? 0 : picks.length - 1]);
+  const before = slots.slice(0, at).filter((x) => !want.has(x)).length;
+  return dir < 0 ? Math.floor(before / 2) : Math.ceil((before + rest) / 2);
+}

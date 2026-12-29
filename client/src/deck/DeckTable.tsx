@@ -17,6 +17,7 @@ import { api, ApiError } from '../lib/api';
 import { zoneAddFields, zoneDefOf, zoneSummary } from '../lib/zoneDef';
 import {
   groupOrder,
+  halfwayIndex,
   isZoneGroup,
   nextSeat,
   parseSlot,
@@ -57,6 +58,7 @@ import { sendPoint, usePointPulses } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
 import { DiceZoneBody, RollForSheet } from './DiceZone';
 import { DiceFields } from './DiceFields';
+import { ZoneArrow, ZoneMoveMenu, moveSlots } from './ZoneArrows';
 import { initialsOf, moverOf } from '../lib/mover';
 import { inkOn } from '../table/anim';
 import { markerShown, useMarkers } from './markers';
@@ -483,6 +485,7 @@ export function DeckTable({ view }: { view: TableView }) {
       <TurnOver boardRef={boardRef} />
       <PileFan view={view} />
       <AreaMap view={view} seat={seen} />
+      <ZoneMoveMenu view={view} areaId={editing && area ? area.id : null} />
       <DeckSheets view={view} seat={seen} areaId={area?.id ?? ''} />
       {oldSheet?.kind === 'settings' && (
         <SettingsSheet view={view} onClose={() => useUI.getState().setSheet(null)} />
@@ -717,7 +720,6 @@ function toggleZonePick(slot: string) {
 /** move-zone-groups: with zones picked while editing, the bar moves them together. */
 function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string; picked: string[] }) {
   const same = (to: { step: -1 | 1 }) => groupOrder(slots, picked, to).every((x, i) => x === slots[i]);
-  const step = (s: -1 | 1) => act({ type: 'zonesMove', area: areaId, slots: picked, to: { step: s } });
   // zone-library-groups: when the bar would not fit on one line, Move to…, Duplicate, Edit… and Save… go into More…
   const bar = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -741,12 +743,20 @@ function ZoneSelBar({ slots, areaId, picked }: { slots: string[]; areaId: string
             ? '1 zone selected'
             : `${picked.length} zones selected`}
       </b>
-      <button aria-label="Move selected zones earlier" disabled={same({ step: -1 })} onClick={() => step(-1)}>
-        ←
-      </button>
-      <button aria-label="Move selected zones later" disabled={same({ step: 1 })} onClick={() => step(1)}>
-        →
-      </button>
+      <ZoneArrow
+        area={areaId}
+        slots={picked}
+        dir={-1}
+        label="Move selected zones earlier"
+        disabled={same({ step: -1 })}
+      />
+      <ZoneArrow
+        area={areaId}
+        slots={picked}
+        dir={1}
+        label="Move selected zones later"
+        disabled={same({ step: 1 })}
+      />
       {!compact && (
         <>
           <button onClick={() => useDeck.getState().setSheet({ kind: 'zonesMove' })}>Move to…</button>
@@ -772,8 +782,10 @@ function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: st
   if (!a) return null;
   const rest = a.slots.filter((x) => !picked.includes(x));
   const go = async (to: { index: number } | { area: string }) => {
-    const r = await act({ type: 'zonesMove', area: areaId, slots: picked, to });
-    if (r && 'area' in to) useDeck.setState({ zoneSel: [] });
+    if ('area' in to) {
+      if (await act({ type: 'zonesMove', area: areaId, slots: picked, to }))
+        useDeck.setState({ zoneSel: [] });
+    } else await moveSlots(areaId, picked, to);
     onClose();
   };
   const n = picked.length === 1 ? '1 zone' : `${picked.length} zones`;
@@ -781,6 +793,8 @@ function ZonesMoveSheet({ view, areaId, onClose }: { view: TableView; areaId: st
     <Sheet title={`Move ${n}`} onClose={onClose}>
       <div className="dk-menu">
         <button onClick={() => go({ index: 0 })}>To the start</button>
+        <button onClick={() => go({ index: halfwayIndex(a.slots, picked, -1) })}>Halfway to the start</button>
+        <button onClick={() => go({ index: halfwayIndex(a.slots, picked, 1) })}>Halfway to the end</button>
         <button onClick={() => go({ index: rest.length })}>To the end</button>
       </div>
       {rest.length > 0 && (
@@ -1267,24 +1281,22 @@ interface SlotEdit {
 function EditControls({ zone, edit, name }: { zone: ZoneView; edit: SlotEdit; name?: string }) {
   const setSheet = useDeck((s) => s.setSheet);
   const label = name ?? zone.name;
-  const move = (to: number) =>
-    act({ type: 'zoneMove', zone: zone.id, area: edit.areaId, index: to, slot: edit.slot });
   return (
     <span className="dk-zx">
-      <button
-        aria-label={`Move ${label} earlier`}
+      <ZoneArrow
+        area={edit.areaId}
+        slots={[edit.slot]}
+        dir={-1}
+        label={`Move ${label} earlier`}
         disabled={edit.index === 0}
-        onClick={() => move(edit.index - 1)}
-      >
-        ←
-      </button>
-      <button
-        aria-label={`Move ${label} later`}
+      />
+      <ZoneArrow
+        area={edit.areaId}
+        slots={[edit.slot]}
+        dir={1}
+        label={`Move ${label} later`}
         disabled={edit.index === edit.count - 1}
-        onClick={() => move(edit.index + 1)}
-      >
-        →
-      </button>
+      />
       <button
         aria-label={`Edit ${label}`}
         onClick={() => setSheet({ kind: 'zoneEdit', zone: zone.id, slot: edit.slot })}

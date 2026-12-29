@@ -2623,3 +2623,31 @@ body.dk-dragging {
 .dk-die-shape image {
   pointer-events: none;
 }
+
+/* zone-move-far: hold an arrow for first, last or halfway */
+.dk-zarrow {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.dk-movemenu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--dk-line);
+  background: var(--felt);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.dk-movemenu button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--dk-line);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--dk-ink);
+  font-weight: 600;
+}

@@ -33,3 +33,9 @@ Move to… lists To the start, Halfway to the start, Halfway to the end and To t
 - [Holding is not visible] → Move to… has the same moves, and the titles name it.
 - [A hold on a phone can select text or open the browser's menu] → the arrows prevent both, as Roll does.
 - [In an area shown by player, the next place in the area's order may look the same on screen] → as with the arrows today; the moves follow the area's order.
+
+## As built
+
+- `client/src/deck/ZoneArrows.tsx` holds the arrow button, the menu and the scrolling. `halfwayIndex` is in `shared/src/visibility.ts`.
+- A zone's own arrows now send `zonesMove` with that one zone, like the bar; the log text is the same.
+- After a move, only the editor's page is scrolled by the app. The browser's scroll anchoring still keeps what another player is looking at in place, which means that a player looking at the moved zone itself can be carried along with it.
