@@ -50,3 +50,14 @@ Dice fields become a list of entries, each with a stepper, a color button and Re
 - [An old client open during the deploy reads the new dice form] → the update bar already asks for a reload; old clients show no dice rather than failing, which is checked in a test.
 - [Long result text with many symbolic dice] → the last-roll line wraps, as now.
 - [Emoji look different on each device] → icons are the default choice in the side editor; emoji are the alternative.
+
+## As built
+
+- `lastRoll` stores the whole result as `text` ("2 House die: Lightning + Heart (2) = 2"), not only the results. Rolls without it are worked out from their old ids.
+- Old counts are read as entries in the schema, in `migrateState`, in the reducer (so stored actions replay) and when the server reads stored setups and saved zones.
+- Tables also send an empty `counts` with the dice, so an app opened before the update shows no dice until it reloads, instead of failing.
+- 60 icons from Phosphor Icons (MIT), with the licence in `client/src/deck/dieIcons.ts`.
+- Plain dice without a chosen number color use black or white, whichever is easier to read on the die color.
+- Adding a die that is already in the zone (same sides, colors and design) raises its count; otherwise it becomes a new entry. A number side of a design can also show any other number, for example a d6 with 0, 1, 1, 2, 2, 3.
+- Copying a design is a new design saved under "<name> copy"; renaming is part of editing.
+- The lobby has a Dice button. With five buttons its bar was wider than a phone, so the links now take their own row there.

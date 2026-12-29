@@ -24,7 +24,7 @@ async function addDice(p: Page, name: string, { preset = false, perPlayer = fals
   const form = p.getByRole('dialog');
   await expect(form.getByLabel('Number of d6')).toHaveText('2');
   await form.getByRole('button', { name: 'More d6' }).click();
-  await form.getByRole('button', { name: 'More d20' }).click();
+  await form.getByRole('button', { name: 'Add d20' }).click();
   if (preset) await form.locator('[data-die="d20-1"]').click();
   if (perPlayer) await p.getByLabel(/One\s+per player/).check();
   await p.getByRole('button', { name: 'Add', exact: true }).click();

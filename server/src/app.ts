@@ -25,6 +25,7 @@ import { Hub } from './hub.js';
 import { Decks } from './decks.js';
 import { Setups } from './setups.js';
 import { Zones } from './zones.js';
+import { MyDice } from './dice.js';
 import { Images, MAX_UPLOAD_BYTES, UPLOAD_RULES } from './images.js';
 import { Library } from './library.js';
 import { DeckIO } from './deckio.js';
@@ -59,6 +60,7 @@ export class App {
   decks: Decks;
   setups: Setups;
   zones: Zones;
+  dice: MyDice;
   images: Images;
   library: Library;
   deckio: DeckIO;
@@ -98,6 +100,7 @@ export class App {
     this.decks = new Decks(this);
     this.setups = new Setups(this);
     this.zones = new Zones(this);
+    this.dice = new MyDice(this);
     this.images = new Images(this);
     this.library = new Library(this);
     this.deckio = new DeckIO(this);
@@ -339,6 +342,7 @@ export class App {
     await this.library.routes(app);
     await this.setups.routes(app);
     await this.zones.routes(app);
+    await this.dice.routes(app);
     await this.deckio.routes();
 
     const clientDir = this.opts.clientDir!;

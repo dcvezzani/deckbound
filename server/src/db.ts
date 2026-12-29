@@ -220,6 +220,18 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE players ADD COLUMN flight_look TEXT NOT NULL DEFAULT 'landing';
   `,
+  // 11: custom-dice (each player's own die designs)
+  `
+  CREATE TABLE saved_dice (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    def_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX saved_dice_owner_name ON saved_dice(owner_id, name);
+  `,
 ];
 
 /** Image ids a deck's content uses, each with a readable name: "<card> (front)", "<card> (back)" or "Deck back". */

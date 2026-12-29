@@ -20,7 +20,7 @@ import {
   DEFAULT_IDLE_DAYS,
   holdsCards,
 } from './table.js';
-import { DEFAULT_DICE, diceToRoll, dieSides, effectivePicks, onlyDice, rollLine, tidyDice, type DiceRoll, type DiceSet } from './dice.js';
+import { DEFAULT_DICE, diceToRoll, effectivePicks, entryOf, onlyDice, rollLine, rollText, tidyDice, type DiceRoll, type DiceSet } from './dice.js';
 import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, parseSlot, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
@@ -150,6 +150,8 @@ export function migrateState(s: TableState): TableState {
   delete (s as { requests?: unknown }).requests;
   if (!s.guests) s.guests = []; // pass-and-play
   if (s.settings.idleDays === undefined) s.settings.idleDays = DEFAULT_IDLE_DAYS; // async-turns
+  // custom-dice: dice zones first held counts by kind
+  for (const z of Object.values(s.zones)) if (z.dice) z.dice = tidyDice(z.dice);
   // areas: tables saved before areas existed get one area holding every board zone
   if (!s.areaLocks) s.areaLocks = {};
   if (!s.views) s.views = [];
@@ -263,7 +265,7 @@ function clearDice(z: Zone) {
 function setDice(z: Zone, dice: DiceSet) {
   z.dice = tidyDice(structuredClone(dice));
   if (!z.diceValues) return;
-  const kept = onlyDice(z.dice, Object.keys(z.diceValues)).map((id) => [id, z.diceValues![id]] as const);
+  const kept = onlyDice(z.dice, Object.keys(z.diceValues)).filter((id) => z.diceValues![id] <= entryOf(z.dice!, id)!.sides).map((id) => [id, z.diceValues![id]] as const);
   if (kept.length) z.diceValues = Object.fromEntries(kept);
   else delete z.diceValues;
 }
@@ -1978,8 +1980,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const set = z.dice!;
       if (action.dice && onlyDice(set, action.dice).length !== new Set(action.dice).size) fail('DICE_CHANGED', 'The dice have changed; try again');
       const dice = diceToRoll(set, action.dice ?? effectivePicks(set, s.dicePicks?.[slotOf(z)]?.[forSeat.playerId!]));
-      const values = dice.map((d) => ctx.rng.int(dieSides(d)) + 1);
-      const roll: DiceRoll = { seq: s.logSeq + 1, by: actor!, byName: who, ...(forSeat.id !== mine ? { forName: forSeat.name } : {}), dice, values };
+      const values = dice.map((d) => ctx.rng.int(entryOf(set, d)!.sides) + 1);
+      const roll: DiceRoll = { seq: s.logSeq + 1, by: actor!, byName: who, ...(forSeat.id !== mine ? { forName: forSeat.name } : {}), dice, values, text: rollText(set, dice, values) };
       z.diceValues = { ...z.diceValues, ...Object.fromEntries(dice.map((d, i) => [d, values[i]])) };
       z.lastRoll = roll;
       log(s, now, actor, rollLine(roll));

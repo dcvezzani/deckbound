@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { SavedDefSchema, type SavedZone } from '@vct/shared';
 import type { App } from './app.js';
-import { HttpError, randomId } from './util.js';
+import { HttpError, parseWithDice, randomId } from './util.js';
 
 export const SAVED_ZONES_MAX = 200;
 
@@ -26,7 +26,7 @@ export class Zones {
   }
 
   private view(r: Row): SavedZone {
-    return { id: r.id, name: r.name, def: JSON.parse(r.def_json), updatedAt: r.updated_at };
+    return { id: r.id, name: r.name, def: parseWithDice(r.def_json), updatedAt: r.updated_at };
   }
 
   list(owner: string): SavedZone[] {

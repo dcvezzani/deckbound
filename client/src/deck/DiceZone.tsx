@@ -4,16 +4,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  DICE,
-  DICE_MAX,
-  dieKind,
-  diceIds,
-  diceTotal,
   effectivePicks,
+  entryName,
+  faceOf,
   onlyDice,
   rollLine,
-  tidyDice,
-  type Die,
   type DiceSet,
   type TableView,
   type ZoneView,
@@ -21,46 +16,19 @@ import {
 import { Sheet } from '../components/ui';
 import { useApp } from '../store/app';
 import { useTable } from '../store/table';
+import { DieShape, sayDie } from './DieFace';
 import { HOLD_MS } from './gestures';
 import { useDeck, zoneTitle } from './store';
 
-/** Each kind's outline, in a 100 x 100 box. */
-const SHAPE: Record<Die, string> = {
-  d4: '50,5 97,90 3,90',
-  d6: '9,9 91,9 91,91 9,91',
-  d8: '50,2 96,50 50,98 4,50',
-  d10: '50,2 97,42 80,82 50,98 20,82 3,42',
-  d12: '50,2 97,37 79,95 21,95 3,37',
-  d20: '50,2 93,26 93,74 50,98 7,74 7,26',
-};
-
-/** One die: its shape, what it reads and its kind. */
-function DieFace({ id, value }: { id: string; value?: number }) {
-  const kind = dieKind(id);
-  return (
-    <>
-      <svg viewBox="0 0 100 100" aria-hidden="true" className={`dk-die-shape ${kind}`}>
-        <polygon points={SHAPE[kind]} />
-        <text x="50" y={kind === 'd4' ? 66 : 51} textAnchor="middle" dominantBaseline="central">
-          {value ?? '–'}
-        </text>
-      </svg>
-      <small aria-hidden="true">{kind}</small>
-    </>
-  );
-}
-
-const sayDie = (id: string, value?: number) => `${id.replace('-', ' number ')}, ${value ?? 'not rolled'}`;
-
-/** A row of dice that can be picked. */
-function DicePicker({
-  dice,
+/** The set's dice as a row of buttons that can be picked. */
+export function DicePicker({
+  set,
   values,
   picked,
   onToggle,
   label,
 }: {
-  dice: string[];
+  set: DiceSet;
   values?: Record<string, number>;
   picked: string[];
   onToggle?: (id: string) => void;
@@ -68,19 +36,27 @@ function DicePicker({
 }) {
   return (
     <div className="dk-dice-row" role="group" aria-label={label}>
-      {dice.map((id) => (
-        <button
-          key={id}
-          type="button"
-          className="dk-die"
-          data-die={id}
-          aria-label={sayDie(id, values?.[id])}
-          {...(onToggle ? { 'aria-pressed': picked.includes(id) } : { disabled: true })}
-          onClick={() => onToggle?.(id)}
-        >
-          <DieFace id={id} value={values?.[id]} />
-        </button>
-      ))}
+      {set.dice.flatMap((e) =>
+        Array.from({ length: e.count }, (_, i) => {
+          const id = `${e.key}-${i + 1}`;
+          const side = values?.[id];
+          const face = side ? faceOf(e.design?.faces, side) : null;
+          return (
+            <button
+              key={id}
+              type="button"
+              className="dk-die"
+              data-die={id}
+              aria-label={sayDie(entryName(e), String(i + 1), face)}
+              {...(onToggle ? { 'aria-pressed': picked.includes(id) } : { disabled: true })}
+              onClick={() => onToggle?.(id)}
+            >
+              <DieShape sides={e.sides} color={e.color} glyph={e.glyph} face={face} />
+              <small aria-hidden="true">{entryName(e)}</small>
+            </button>
+          );
+        }),
+      )}
     </div>
   );
 }
@@ -125,7 +101,7 @@ export function DiceZoneBody({ view, zone }: { view: TableView; zone: ZoneView }
   return (
     <div className="dk-dice" data-testid={`dice-${zone.name}`}>
       <DicePicker
-        dice={diceIds(set)}
+        set={set}
         values={zone.diceValues}
         picked={picked}
         onToggle={me.spectator || theirs ? undefined : (id) => void choose(flip(picked, id))}
@@ -266,7 +242,7 @@ export function RollForSheet({
   return (
     <Sheet title={`Roll for ${seat.name}`} onClose={onClose}>
       <DicePicker
-        dice={diceIds(zone.dice)}
+        set={zone.dice}
         values={zone.diceValues}
         picked={now}
         onToggle={(id) => setDice(flip(now, id))}
@@ -286,64 +262,5 @@ export function RollForSheet({
         </button>
       </div>
     </Sheet>
-  );
-}
-
-/** The dice a zone holds and its table default: used by Add zone, Edit zone and the setup editor. */
-export function DiceFields({
-  value,
-  onChange,
-  label = 'Dice',
-  disabled = false,
-}: {
-  value: DiceSet;
-  onChange: (v: DiceSet) => void;
-  label?: string;
-  disabled?: boolean;
-}) {
-  const n = diceTotal(value);
-  const step = (d: Die, by: number) =>
-    onChange(tidyDice({ ...value, counts: { ...value.counts, [d]: (value.counts[d] ?? 0) + by } }));
-  const preset = value.preset ?? [];
-  return (
-    <fieldset className="dk-dice-fields" aria-label={label} disabled={disabled}>
-      <legend>
-        {label} <small>{`${n} of ${DICE_MAX}`}</small>
-      </legend>
-      <div className="dk-dice-steps">
-        {DICE.map((d) => (
-          <div key={d} role="group" aria-label={d}>
-            <b>{d}</b>
-            <button
-              type="button"
-              aria-label={`Fewer ${d}`}
-              disabled={!value.counts[d] || n <= 1}
-              onClick={() => step(d, -1)}
-            >
-              −
-            </button>
-            <output aria-label={`Number of ${d}`}>{value.counts[d] ?? 0}</output>
-            <button
-              type="button"
-              aria-label={`More ${d}`}
-              disabled={n >= DICE_MAX}
-              onClick={() => step(d, 1)}
-            >
-              +
-            </button>
-          </div>
-        ))}
-      </div>
-      <p className="small-text muted">
-        Table default: tap the dice that start picked for players who haven&apos;t chosen their own. None
-        means roll all.
-      </p>
-      <DicePicker
-        dice={diceIds(value)}
-        picked={preset}
-        onToggle={(id) => onChange(tidyDice({ ...value, preset: flip(preset, id) }))}
-        label="Table default"
-      />
-    </fieldset>
   );
 }

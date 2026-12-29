@@ -24,17 +24,22 @@ export function Lobby({ onSwitchPlayer }: { onSwitchPlayer: () => void }) {
 
   return (
     <div className="page">
-      <header className="topbar">
+      <header className="topbar lobby-bar">
         <h1>Deckbound</h1>
-        <Link to="/decks">
-          <button>Decks</button>
-        </Link>
-        <Link to="/setups">
-          <button>Setups</button>
-        </Link>
-        <Link to="/zones">
-          <button>Zones</button>
-        </Link>
+        <nav className="lobby-nav" aria-label="Your things">
+          <Link to="/decks">
+            <button>Decks</button>
+          </Link>
+          <Link to="/setups">
+            <button>Setups</button>
+          </Link>
+          <Link to="/zones">
+            <button>Zones</button>
+          </Link>
+          <Link to="/dice">
+            <button>Dice</button>
+          </Link>
+        </nav>
         <button aria-label="Player menu" onClick={() => setMenu(true)}>
           <span className="dot" style={{ background: me?.color }} /> {me?.name}
         </button>

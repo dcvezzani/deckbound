@@ -51,7 +51,7 @@ export function zoneSummary(d: SavedDef): string {
     return `Group of ${names.length} zones: ${shown}`;
   }
   const bits = [KIND[d.layout]];
-  if (d.dice) bits.push(diceName(diceIds(d.dice)));
+  if (d.dice) bits.push(diceName(d.dice, diceIds(d.dice)));
   if (d.perPlayer) bits.push('one per player');
   if (d.slots?.length) bits.push(`${d.slots.length} position${d.slots.length === 1 ? '' : 's'}`);
   if (d.lockH) bits.push('locked');

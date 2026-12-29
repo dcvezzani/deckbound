@@ -2417,19 +2417,8 @@ body.dk-dragging {
   height: var(--die);
   display: block;
 }
-.dk-die-shape polygon {
-  fill: #fbf7ea;
-  stroke: #4a4030;
-  stroke-width: 4;
-  stroke-linejoin: round;
-}
 .dk-die-shape text {
-  font-size: 40px;
   font-weight: 800;
-  fill: #1d1a14;
-}
-.dk-die-shape.d4 text {
-  font-size: 34px;
 }
 .dk-dice-last {
   margin: 0;
@@ -2473,23 +2462,131 @@ body.dk-dragging {
   padding: 0;
   font-weight: 600;
 }
-.dk-dice-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px 14px;
-  margin-top: 6px;
+.dk-dice-entries {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
 }
-.dk-dice-steps > div {
+.dk-dice-entries > li {
   display: grid;
-  grid-template-columns: 34px 40px 1fr 40px;
+  grid-template-columns: 36px minmax(0, 1fr) 40px 26px 40px 40px;
+  gap: 4px 6px;
   align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
   text-align: center;
 }
-.dk-dice-steps b {
+.dk-dice-entries b {
   text-align: left;
+  overflow-wrap: anywhere;
 }
-.dk-dice-steps button {
+.dk-dice-entries .dk-die-shape,
+.dk-dice-add .dk-die-shape {
+  --die: 36px;
+}
+.dk-dice-entries button {
   min-width: 40px;
   min-height: 40px;
   padding: 0;
+}
+.dk-dice-colors {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+}
+.dk-dice-colors label,
+.dk-die-colors label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.dk-dice-colors input,
+.dk-die-colors input {
+  width: 44px;
+  min-height: 40px;
+  padding: 2px;
+}
+.dk-dice-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dk-dice-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+}
+.dk-dice-other {
+  display: inline-flex;
+  gap: 6px;
+}
+.dk-dice-other input {
+  width: 84px;
+}
+/* custom-dice: My dice */
+.dk-my-die {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.dk-my-die .dk-die-shape {
+  --die: 52px;
+}
+.dk-die-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+}
+.dk-die-preview .dk-die-shape {
+  --die: 96px;
+  flex: none;
+}
+.dk-die-colors {
+  display: grid;
+  gap: 6px;
+}
+.dk-die-sides,
+.dk-die-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.dk-die-sides button,
+.dk-die-icons button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-width: 0;
+  padding: 4px 2px;
+}
+.dk-die-sides .dk-die-shape {
+  --die: 44px;
+}
+.dk-die-sides small {
+  max-width: 100%;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-die-sides button.changed {
+  border-width: 2px;
+  border-color: var(--accent);
+}
+.dk-die-icons svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+.dk-die-icons button[aria-pressed='true'] {
+  outline: 3px solid var(--accent);
+  outline-offset: -2px;
 }

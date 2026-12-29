@@ -10,6 +10,7 @@ import { DecksPage } from './pages/Decks';
 import { ImagesPage } from './pages/Images';
 import { SetupPage, SetupSharePage, SetupsPage } from './pages/Setups';
 import { ZonesPage } from './pages/Zones';
+import { DicePage } from './pages/Dice';
 import { DeckPage, ShareLinkPage } from './pages/DeckEditor';
 import { TablePage } from './pages/Table';
 
@@ -83,6 +84,7 @@ export function App() {
         <Route path="/setups" element={<SetupsPage />} />
         <Route path="/setups/:id" element={<SetupPage />} />
         <Route path="/zones" element={<ZonesPage />} />
+        <Route path="/dice" element={<DicePage />} />
         <Route path="/s/:token" element={<SetupSharePage />} />
         <Route path="/d/:token" element={<ShareLinkPage />} />
         <Route path="/t/:id" element={<TablePage />} />

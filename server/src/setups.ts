@@ -17,7 +17,7 @@ import {
 import { builtInSetups } from './builtinSetups.js';
 import type { TableSession } from './tables.js';
 import type { App } from './app.js';
-import { HttpError, randomId } from './util.js';
+import { HttpError, randomId, parseWithDice } from './util.js';
 
 /** table-setups / setup-sharing: setups with the deck library's lifecycle and sharing. */
 export interface SetupRow {
@@ -68,12 +68,12 @@ export class Setups {
 
   versionContent(versionId: string): SetupContent {
     const r = this.db.prepare('SELECT content FROM setup_versions WHERE id = ?').get(versionId) as { content: string };
-    return JSON.parse(r.content);
+    return parseWithDice(r.content);
   }
 
   draftContent(id: string): SetupContent | null {
     const r = this.db.prepare('SELECT content FROM setup_drafts WHERE setup_id = ?').get(id) as { content: string } | undefined;
-    return r ? JSON.parse(r.content) : null;
+    return r ? parseWithDice(r.content) : null;
   }
 
   /** Edits stay owner-only. */

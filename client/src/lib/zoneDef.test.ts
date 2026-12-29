@@ -3,7 +3,13 @@ import type { ZoneView } from '@vct/shared';
 import { zoneDefOf, zoneSummary } from './zoneDef';
 
 it('dice-zones: a saved dice zone keeps its dice and table default, not what they read, and its summary names them', () => {
-  const dice = { counts: { d6: 2, d20: 1 }, preset: ['d20-1'] };
+  const dice = {
+    dice: [
+      { key: 'd6', sides: 6, count: 2 },
+      { key: 'd20', sides: 20, count: 1 },
+    ],
+    preset: ['d20-1'],
+  };
   const def = zoneDefOf({
     id: 'z',
     kind: 'player',

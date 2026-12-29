@@ -8,7 +8,13 @@ describe('dice-zones over the wire (dice-zones 2.1)', () => {
     const a = await Client.connect(srv, 'Alex');
     const b = await Client.connect(srv, 'Sam');
     const tid = await tableWith(srv, a, [b]);
-    const dice = { counts: { d6: 3, d20: 1 }, preset: ['d20-1'] };
+    const dice = {
+      dice: [
+        { key: 'd6', sides: 6, count: 3 },
+        { key: 'd20', sides: 20, count: 1 },
+      ],
+      preset: ['d20-1'],
+    };
     await a.act({ type: 'zoneAdd', name: 'Dice', layout: 'dice', dice });
     await until(() => b.table!.zones.some((z: any) => z.name === 'Dice'));
     const z = (c: Client) => c.zone('Dice') as any;

@@ -9,6 +9,7 @@ import {
   type Anim,
   type CardInst,
   type CardView,
+  type DiceSet,
   type LogView,
   type SeatView,
   type TableDeckView,
@@ -19,6 +20,9 @@ import {
   type ZoneView,
   type ViewerPresence,
 } from '@vct/shared';
+
+/** custom-dice: an app opened before the update expects counts by kind; with none it shows no dice until it reloads. */
+const diceView = (dice: DiceSet) => ({ ...dice, counts: {} });
 
 let handleCounter = 0;
 /** Fresh, never-reused opaque handle. */
@@ -149,7 +153,7 @@ export class Viewer {
       ...(z.layout === 'free' ? { h: z.h ?? null, lockH: !!z.lockH, slots: z.slots ?? [], slotSnap: z.slotSnap !== false } : {}),
       ...(z.group ? { group: z.group } : {}),
       ...(z.layout === 'text' ? { text: z.text ?? '' } : {}),
-      ...(z.layout === 'dice' && z.dice ? { dice: z.dice, diceValues: z.diceValues ?? {}, ...(z.lastRoll ? { lastRoll: z.lastRoll } : {}) } : {}),
+      ...(z.layout === 'dice' && z.dice ? { dice: diceView(z.dice), diceValues: z.diceValues ?? {}, ...(z.lastRoll ? { lastRoll: z.lastRoll } : {}) } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
     };
   }

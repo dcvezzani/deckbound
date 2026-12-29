@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { SetupContent, SetupDetail, SetupSummary, SetupZone } from '@vct/shared';
 import { DEFAULT_DICE, holdsCards } from '@vct/shared';
-import { DiceFields } from '../deck/DiceZone';
+import { DiceFields } from '../deck/DiceFields';
 import { api } from '../lib/api';
 import { Tabs } from '../components/ui';
 import { useApp } from '../store/app';

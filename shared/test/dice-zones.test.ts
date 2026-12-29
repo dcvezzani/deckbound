@@ -15,7 +15,13 @@ import {
 } from '@vct/shared';
 import { ALEX, KIM, SAM, ctx, seqRng, setup, zoneByName } from './helpers.js';
 
-const D: DiceSet = { counts: { d6: 3, d20: 1 } };
+const D: DiceSet = {
+  dice: [
+    { key: 'd6', sides: 6, count: 3 },
+    { key: 'd20', sides: 20, count: 1 },
+  ],
+};
+const d6 = (count: number) => ({ dice: [{ key: 'd6', sides: 6, count }] });
 
 function table(dice: DiceSet = D, perPlayer = false) {
   const { eng, deckZone } = setup([SAM]);
@@ -42,25 +48,22 @@ const code = (f: () => unknown) => {
 describe('dice-zones: the dice', () => {
   it('names each die, tidies a set and resolves picks: own, then the table default, then none', () => {
     expect(diceIds(D)).toEqual(['d6-1', 'd6-2', 'd6-3', 'd20-1']);
-    expect(tidyDice({ counts: { d4: 0, d6: 1 }, preset: ['d20-1', 'd6-1'] })).toEqual({
-      counts: { d6: 1 },
-      preset: ['d6-1'],
-    });
+    expect(tidyDice({ ...d6(1), preset: ['d20-1', 'd6-1'] })).toEqual({ ...d6(1), preset: ['d6-1'] });
     const set = { ...D, preset: ['d20-1'] };
     expect(effectivePicks(set, undefined)).toEqual(['d20-1']);
     expect(effectivePicks(set, [])).toEqual([]);
     expect(effectivePicks(D, undefined)).toEqual([]);
-    expect(rollText({ dice: ['d6-1', 'd6-2', 'd20-1'], values: [4, 6, 17] })).toBe(
-      '2d6 + 1d20: 4 + 6 + 17 = 27',
-    );
-    expect(rollText({ dice: ['d20-1'], values: [17] })).toBe('1d20: 17');
+    expect(rollText(D, ['d6-1', 'd6-2', 'd20-1'], [4, 6, 17])).toBe('2d6 + 1d20: 4 + 6 + 17 = 27');
+    expect(rollText(D, ['d20-1'], [17])).toBe('1d20: 17');
   });
 
   it('a zone holds 1 to 20 dice', () => {
-    expect(DiceSetSchema.safeParse({ counts: { d6: 20 } }).success).toBe(true);
-    expect(DiceSetSchema.safeParse({ counts: { d6: 20, d4: 1 } }).success).toBe(false);
-    expect(DiceSetSchema.safeParse({ counts: { d6: 0 } }).success).toBe(false);
-    expect(ActionSchema.safeParse({ type: 'diceRoll', zone: 'z', dice: ['d7-1'] }).success).toBe(false);
+    expect(DiceSetSchema.safeParse(d6(20)).success).toBe(true);
+    expect(
+      DiceSetSchema.safeParse({ dice: [...d6(20).dice, { key: 'd4', sides: 4, count: 1 }] }).success,
+    ).toBe(false);
+    expect(DiceSetSchema.safeParse({ dice: [] }).success).toBe(false);
+    expect(ActionSchema.safeParse({ type: 'diceRoll', zone: 'z', dice: ['d7-0'] }).success).toBe(false);
   });
 });
 
@@ -87,7 +90,7 @@ describe('dice-zones: zones', () => {
     expect(code(() => act({ type: 'zoneUpdate', zone: deckZone, layout: 'dice' }))).toBe('DECK_HOME');
     const d = zoneByName(eng.state, 'Discard').id;
     act({ type: 'zoneUpdate', zone: d, layout: 'dice' });
-    expect(eng.state.zones[d].dice).toEqual({ counts: { d6: 2 } });
+    expect(eng.state.zones[d].dice).toEqual(d6(2));
     act({ type: 'zoneUpdate', zone: d, layout: 'pile' });
     expect(eng.state.zones[d].dice).toBeUndefined();
   });
@@ -97,7 +100,7 @@ describe('dice-zones: zones', () => {
     act({ type: 'diceRoll', zone: zone().id }, ALEX, { rng: seqRng([3, 5, 1, 16]) });
     act({ type: 'dicePick', zone: zone().id, dice: ['d6-1', 'd20-1'] });
     act({ type: 'dicePick', zone: zone().id, dice: ['d20-1'] }, SAM);
-    act({ type: 'zoneUpdate', zone: zone().id, dice: { counts: { d6: 2 }, preset: ['d6-2'] } });
+    act({ type: 'zoneUpdate', zone: zone().id, dice: { ...d6(2), preset: ['d6-2'] } });
     expect(zone().diceValues).toEqual({ 'd6-1': 4, 'd6-2': 6 });
     // Alex keeps the d6; Sam's only pick is gone, so Sam is back on the table default
     expect(eng.state.dicePicks![zone().id]).toEqual({ [ALEX.playerId]: ['d6-1'] });

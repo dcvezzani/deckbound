@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Rng } from '@vct/shared';
+import { asDiceSet, type Rng } from '@vct/shared';
 
 export const randomId = (bytes = 9) => crypto.randomBytes(bytes).toString('base64url');
 export const sha256 = (s: string | Buffer) => crypto.createHash('sha256').update(s).digest('hex');
@@ -54,3 +54,6 @@ export class HttpError extends Error {
     super(message);
   }
 }
+
+/** Stored JSON that may hold dice zones: dice saved as counts by kind (before custom-dice) are read as entries. */
+export const parseWithDice = (json: string) => JSON.parse(json, (k, v) => (k === 'dice' ? asDiceSet(v) : v));
