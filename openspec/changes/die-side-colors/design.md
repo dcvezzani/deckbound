@@ -33,3 +33,9 @@ The contrast check runs on each side that has a color of its own. The side edito
 - [Two dice of the same design could look like different dice when they show different sides] → that is what the player asked for by coloring them; shape and name stay the same.
 - [A page still open on the old version ignores side colors, and saving a design there drops them] → the update notice asks to reload; nothing else is lost.
 - [Dice at tables don't change] → as with every design change, stated in My dice.
+
+## As built
+
+- `sideColors` in `shared/src/dice.ts` works out a side's colors; `DieShape` uses it.
+- An image side gets no readability warning, because its image doesn't use the glyph color.
+- When sides are dropped, a side that only had colors is listed as "the colors of side 6".

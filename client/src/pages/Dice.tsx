@@ -11,6 +11,7 @@ import {
   charsOf,
   faceLabel,
   faceOf,
+  sideColors,
   tidyFaces,
   type DieDesign,
   type DieIcon,
@@ -150,7 +151,12 @@ function DieEditor({
       .map(Number)
       .filter((s) => s > n);
     if (lost.length) {
-      const what = lost.map((s) => `${faceLabel(def.faces[s])} on side ${s}`);
+      const what = lost.map((s) => {
+        const f = def.faces[s];
+        return f.kind === 'number' && f.value === s
+          ? `the colors of side ${s}`
+          : `${faceLabel(f)} on side ${s}`;
+      });
       const list = what.slice(0, 5).join(', ') + (what.length > 5 ? ` and ${what.length - 5} more` : '');
       if (!window.confirm(`With ${n} sides, you lose: ${list}. Continue?`)) {
         setSidesText(String(def.sides));
@@ -179,6 +185,9 @@ function DieEditor({
     setPreview(s);
     setSide(null);
   };
+  const hard = Object.keys(def.faces)
+    .map(Number)
+    .filter((s) => (def.faces[s].color || def.faces[s].glyph) && unreadable(def, def.faces[s]));
   return (
     <Sheet title={die ? `Edit ${die.name}` : 'New die'} onClose={onClose}>
       <form
@@ -234,7 +243,14 @@ function DieEditor({
             These colors are close to each other, so the sides will be hard to read.
           </p>
         )}
-        <p className="small-text muted">Tap a side to change what it shows.</p>
+        {hard.length > 0 && (
+          <p className="small-text" role="status" data-testid="sides-contrast">
+            Hard to read, because the colors are close to each other: side{hard.length > 1 ? 's' : ''}{' '}
+            {hard.slice(0, 10).join(', ')}
+            {hard.length > 10 ? ` and ${hard.length - 10} more` : ''}.
+          </p>
+        )}
+        <p className="small-text muted">Tap a side to change what it shows and its colors.</p>
         <div className="dk-die-sides" role="group" aria-label="Sides">
           {Array.from({ length: Math.min(shown, def.sides) }, (_, i) => i + 1).map((s) => {
             const f = faceOf(def.faces, s);
@@ -278,6 +294,12 @@ function DieEditor({
   );
 }
 
+/** die-side-colors: are a side's colors too close to read? (An image doesn't use them.) */
+function unreadable(def: DieDesign, f: Face): boolean {
+  const c = sideColors(def, f);
+  return f.kind !== 'image' && contrast(c.color!, c.glyph!) < GLYPH_CONTRAST;
+}
+
 const autoName = (f: Face) => (f.kind === 'text' ? f.text : f.kind === 'icon' ? iconLabel(f.icon) : '');
 const whole = (t: string) => /^-?\d{1,4}$/.test(t.trim());
 
@@ -298,6 +320,8 @@ function SideSheet({
   const [number, setNumber] = useState(was.value === undefined ? '' : String(was.value));
   const [text, setText] = useState(was.kind === 'text' ? was.text : '');
   const [icon, setIcon] = useState<DieIcon | null>(was.kind === 'icon' ? was.icon : null);
+  // die-side-colors: undefined = the die's
+  const [own, setOwn] = useState<{ color?: string; glyph?: string }>({ color: was.color, glyph: was.glyph });
   // dice-images: the picture on this side, and the step of choosing or cropping one
   const [image, setImage] = useState<Partial<DieImage> | null>(was.kind === 'image' ? was : null);
   const [imageName, setImageName] = useState('');
@@ -317,7 +341,7 @@ function SideSheet({
   };
   const value = number.trim() ? { value: Number(number) } : {};
   const long = charsOf(text.trim()).length > FACE_TEXT_MAX;
-  const face: Face | null =
+  const shows: Face | null =
     number.trim() && !whole(number)
       ? null
       : kind === 'number'
@@ -344,6 +368,11 @@ function SideSheet({
               : icon
                 ? { kind, icon, name: name.trim(), ...value }
                 : null;
+  const face: Face | null = shows && {
+    ...shows,
+    ...(own.color ? { color: own.color } : {}),
+    ...(own.glyph ? { glyph: own.glyph } : {}),
+  };
   return (
     <Sheet title={`Side ${side}`} onClose={onClose}>
       <form
@@ -436,6 +465,39 @@ function SideSheet({
           {kind === 'number' ? 'Number' : 'Counts as (optional; leave empty to add nothing)'}
         </label>
         <input id="side-number" type="number" value={number} onChange={(e) => setNumber(e.target.value)} />
+        <div className="dk-side-colors" role="group" aria-label="Colors of this side">
+          {(['color', 'glyph'] as const).map((k) => (
+            <div key={k} className="row">
+              <label>
+                <input
+                  type="color"
+                  aria-label={k === 'color' ? 'Side die color' : 'Side glyph color'}
+                  value={own[k] ?? def[k]}
+                  onChange={(e) => setOwn({ ...own, [k]: e.target.value })}
+                />{' '}
+                {k === 'color' ? 'Die' : 'Numbers, text and icons'}
+              </label>
+              <span className="grow" />
+              {own[k] ? (
+                <button
+                  type="button"
+                  className="small"
+                  aria-label={k === 'color' ? 'Reset side die color' : 'Reset side glyph color'}
+                  onClick={() => setOwn({ ...own, [k]: undefined })}
+                >
+                  Reset
+                </button>
+              ) : (
+                <span className="small-text muted">Same as die</span>
+              )}
+            </div>
+          ))}
+        </div>
+        {face && unreadable(def, face) && (
+          <p className="small-text" role="status" data-testid="side-contrast">
+            These colors are close to each other, so this side will be hard to read.
+          </p>
+        )}
         <div className="actions">
           {def.faces[side] && (
             <button type="button" onClick={() => onSave(null)}>

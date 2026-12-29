@@ -49,16 +49,20 @@ export const DieCropSchema = z.object({
 });
 export type DieCrop = z.infer<typeof DieCropSchema>;
 
+/** die-side-colors: a side's own colors; one it doesn't set is the die's. */
+const sideColor = { color: color.optional(), glyph: color.optional() };
+
 /** What a side shows: a number, or a glyph with a name and maybe a number that counts. */
 export const FaceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('number'), value: faceValue }),
+  z.object({ kind: z.literal('number'), value: faceValue, ...sideColor }),
   z.object({
     kind: z.literal('text'),
     text: z.string().trim().min(1).max(60).refine((t) => charsOf(t).length <= FACE_TEXT_MAX, { message: `A side's text has up to ${FACE_TEXT_MAX} characters` }),
     name: faceName,
     value: faceValue.optional(),
+    ...sideColor,
   }),
-  z.object({ kind: z.literal('icon'), icon: z.enum(DIE_ICONS), name: faceName, value: faceValue.optional() }),
+  z.object({ kind: z.literal('icon'), icon: z.enum(DIE_ICONS), name: faceName, value: faceValue.optional(), ...sideColor }),
   z.object({
     kind: z.literal('image'),
     /** The side's own square image. */
@@ -68,6 +72,7 @@ export const FaceSchema = z.discriminatedUnion('kind', [
     crop: DieCropSchema.optional(),
     name: faceName,
     value: faceValue.optional(),
+    ...sideColor,
   }),
 ]);
 export type Face = z.infer<typeof FaceSchema>;
@@ -158,6 +163,11 @@ export const entryName = (e: Pick<DieEntry, 'sides' | 'design'>): string => e.de
 
 /** What a side shows: its own face, or its plain number. */
 export const faceOf = (faces: Faces | undefined, side: number): Face => faces?.[side] ?? { kind: 'number', value: side };
+/** die-side-colors: the colors a side is drawn in (null = no side is up yet: the die's). */
+export const sideColors = (die: Pick<DieEntry, 'color' | 'glyph'>, face: Face | null): Pick<DieEntry, 'color' | 'glyph'> => ({
+  color: face?.color ?? die.color,
+  glyph: face?.glyph ?? die.glyph,
+});
 /** "4", "Lightning" or "Heart (2)" */
 export function faceLabel(f: Face): string {
   if (f.kind === 'number') return String(f.value);
@@ -185,9 +195,9 @@ export function onlyDice(set: DiceSet, dice: readonly string[]): string[] {
   return diceIds(set).filter((id) => want.has(id));
 }
 
-/** Only the faces of sides the die has, without those that are just the side's number. */
+/** Only the faces of sides the die has, without those that are just the side's number in the die's colors. */
 export function tidyFaces(faces: Faces, n: number): Faces {
-  return Object.fromEntries(Object.entries(faces).filter(([s, f]) => Number(s) <= n && !(f.kind === 'number' && f.value === Number(s))));
+  return Object.fromEntries(Object.entries(faces).filter(([s, f]) => Number(s) <= n && !(f.kind === 'number' && f.value === Number(s) && !f.color && !f.glyph)));
 }
 
 /** The set in today's form, without empty entries, and a table default naming only its own dice. */

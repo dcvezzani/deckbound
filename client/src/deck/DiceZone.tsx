@@ -3,6 +3,7 @@
  * rolls my picks, or every die when none are picked. Holding Roll (or its ▾) rolls for another player.
  */
 import { useEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
 import {
   effectivePicks,
   entryName,
@@ -66,30 +67,62 @@ const flip = (list: string[], id: string) =>
 const rollLabel = (n: number) => (n ? `Roll ${n}` : 'Roll all');
 const pickKey = (z: ZoneView) => z.group ?? z.id;
 
-export function DiceZoneBody({ view, zone }: { view: TableView; zone: ZoneView }) {
+/**
+ * My picks the server doesn't have yet, by table and zone: a tap shows at once, wherever the zone's dice are drawn, and
+ * quick taps build on each other. `n` counts the taps.
+ */
+const usePending = create<Record<string, { n: number; dice: string[] | null } | undefined>>(() => ({}));
+
+function useDice(view: TableView, zone: ZoneView) {
   const set = zone.dice!;
   const me = view.me;
   // another player's copy: Roll there is for them, so my own picks are not marked on it
   const theirs = zone.kind === 'player' && zone.seatId !== me.seatId;
   const own = view.dicePicks?.[pickKey(zone)]?.[me.playerId];
-  // a tap shows at once; quick taps build on each other until the server has them
-  const [pending, setPending] = useState<string[] | null>(null);
-  const tap = useRef(0);
+  const key = `${view.id} ${pickKey(zone)}`;
+  const waiting = usePending((s) => s[key]);
+  const pending = waiting?.dice ?? null;
   const picked = me.spectator || theirs ? [] : pending ? onlyDice(set, pending) : effectivePicks(set, own);
-  const others = view.seats.some((s) => s.playerId && s.id !== me.seatId);
   const choose = async (dice: string[] | null) => {
-    const n = ++tap.current;
-    setPending(dice);
+    const n = (usePending.getState()[key]?.n ?? 0) + 1;
+    usePending.setState({ [key]: { n, dice } });
     await useTable.getState().send({ type: 'dicePick', zone: zone.id, dice });
-    if (tap.current === n) setPending(null);
+    if (usePending.getState()[key]?.n === n) usePending.setState({ [key]: undefined });
   };
   const rollFor = () =>
     useDeck
       .getState()
       .setSheet({ kind: 'rollFor', zone: zone.id, ...(theirs && zone.seatId ? { seat: zone.seatId } : {}) });
-  const roll = () =>
-    theirs ? rollFor() : void useTable.getState().send({ type: 'diceRoll', zone: zone.id });
+  const owner = theirs ? view.seats.find((s) => s.id === zone.seatId) : undefined;
+  return {
+    set,
+    theirs,
+    picked,
+    others: view.seats.some((s) => s.playerId && s.id !== me.seatId),
+    canRoll: !me.spectator && (!theirs || !!owner?.playerId),
+    hasOwn: !me.spectator && !theirs && (own !== undefined || !!pending),
+    toggle: me.spectator || theirs ? undefined : (id: string) => void choose(flip(picked, id)),
+    useDefault: () => void choose(null),
+    rollFor,
+    /** Rolls my picks (true once rolled); on another player's copy, asks what to roll for them. */
+    roll: async () => {
+      if (!theirs) return (await useTable.getState().send({ type: 'diceRoll', zone: zone.id })).ok;
+      rollFor();
+      return false;
+    },
+    label: owner ? `Roll for ${owner.name}…` : rollLabel(picked.length),
+  };
+}
 
+/** Rolls on a tap; holding it rolls for another player. */
+function RollButton({
+  dice,
+  className = 'primary',
+}: {
+  dice: ReturnType<typeof useDice>;
+  className?: string;
+}) {
+  const { others, rollFor, roll, label } = dice;
   const hold = useRef<{ t: number; x: number; y: number } | null>(null);
   const held = useRef(false);
   const cancel = () => {
@@ -97,70 +130,135 @@ export function DiceZoneBody({ view, zone }: { view: TableView; zone: ZoneView }
     hold.current = null;
   };
   useEffect(() => cancel, []);
-  const owner = theirs ? view.seats.find((s) => s.id === zone.seatId) : undefined;
+  return (
+    <button
+      type="button"
+      className={className}
+      title={others ? 'Press and hold to roll for another player' : undefined}
+      onPointerDown={(e) => {
+        held.current = false;
+        cancel();
+        if (e.button > 0 || !others) return;
+        hold.current = {
+          x: e.clientX,
+          y: e.clientY,
+          t: window.setTimeout(() => {
+            hold.current = null;
+            held.current = true;
+            navigator.vibrate?.(10);
+            rollFor();
+          }, HOLD_MS),
+        };
+      }}
+      onPointerMove={(e) => {
+        if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 10) cancel();
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        // (the click that ends a hold only opened the sheet)
+        if (held.current) held.current = false;
+        else void roll();
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+const LastRoll = ({ zone, hidden = false }: { zone: ZoneView; hidden?: boolean }) => (
+  <p className={`dk-dice-last${hidden ? ' sr-only' : ''}`} role="status" data-testid="last-roll">
+    {zone.lastRoll ? rollLine(zone.lastRoll) : 'Not rolled yet'}
+  </p>
+);
+
+/** The zone's dice and, unless it is compact (compact-dice: Roll is on its header line then), their actions. */
+export function DiceZoneBody({
+  view,
+  zone,
+  compact = false,
+}: {
+  view: TableView;
+  zone: ZoneView;
+  compact?: boolean;
+}) {
+  const dice = useDice(view, zone);
   return (
     <div className="dk-dice" data-testid={`dice-${zone.name}`}>
       <DicePicker
-        set={set}
+        set={dice.set}
         values={zone.diceValues}
-        picked={picked}
-        onToggle={me.spectator || theirs ? undefined : (id) => void choose(flip(picked, id))}
+        picked={dice.picked}
+        onToggle={dice.toggle}
         label={`Dice in ${zoneTitle(view, zone)}`}
       />
-      <p className="dk-dice-last" role="status" data-testid="last-roll">
-        {zone.lastRoll ? rollLine(zone.lastRoll) : 'Not rolled yet'}
-      </p>
-      {!me.spectator && (!theirs || owner?.playerId) && (
+      {/* (a compact zone only says the roll to screen readers) */}
+      <LastRoll zone={zone} hidden={compact} />
+      {!compact && dice.canRoll && (
         <div className="dk-dice-actions">
           <span className="dk-roll">
-            <button
-              type="button"
-              className="primary"
-              title={others ? 'Press and hold to roll for another player' : undefined}
-              onPointerDown={(e) => {
-                held.current = false;
-                cancel();
-                if (e.button > 0 || !others) return;
-                hold.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  t: window.setTimeout(() => {
-                    hold.current = null;
-                    held.current = true;
-                    navigator.vibrate?.(10);
-                    rollFor();
-                  }, HOLD_MS),
-                };
-              }}
-              onPointerMove={(e) => {
-                if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 10)
-                  cancel();
-              }}
-              onPointerUp={cancel}
-              onPointerCancel={cancel}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={() => {
-                // (the click that ends a hold only opened the sheet)
-                if (held.current) held.current = false;
-                else roll();
-              }}
-            >
-              {owner ? `Roll for ${owner.name}…` : rollLabel(picked.length)}
-            </button>
-            {others && !theirs && (
-              <button type="button" aria-label="Roll for another player" onClick={rollFor}>
+            <RollButton dice={dice} />
+            {dice.others && !dice.theirs && (
+              <button type="button" aria-label="Roll for another player" onClick={dice.rollFor}>
                 ▾
               </button>
             )}
           </span>
-          {!theirs && (own !== undefined || pending) && (
-            <button type="button" className="dk-dice-default" onClick={() => void choose(null)}>
+          {dice.hasOwn && (
+            <button type="button" className="dk-dice-default" onClick={dice.useDefault}>
               Use table default
             </button>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** compact-dice: Roll on a compact zone's header line. */
+export function DiceHeaderRoll({ view, zone }: { view: TableView; zone: ZoneView }) {
+  const dice = useDice(view, zone);
+  return dice.canRoll ? <RollButton dice={dice} className="primary dk-head-roll" /> : null;
+}
+
+/** compact-dice: a dice zone's part of its header menu: the dice with their names, the last roll and every action. */
+export function DiceMenu({ view, zone, onClose }: { view: TableView; zone: ZoneView; onClose: () => void }) {
+  const dice = useDice(view, zone);
+  return (
+    <>
+      <DicePicker
+        set={dice.set}
+        values={zone.diceValues}
+        picked={dice.picked}
+        onToggle={dice.toggle}
+        label={`Dice in ${zoneTitle(view, zone)}`}
+      />
+      <LastRoll zone={zone} />
+      {dice.canRoll && (
+        <div className="actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={async () => {
+              if (await dice.roll()) onClose();
+            }}
+          >
+            {dice.label}
+          </button>
+          {dice.others && !dice.theirs && (
+            <button type="button" onClick={dice.rollFor}>
+              Roll for…
+            </button>
+          )}
+          {dice.hasOwn && (
+            <button type="button" onClick={dice.useDefault}>
+              Use table default
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

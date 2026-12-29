@@ -1,6 +1,6 @@
 /** custom-dice: draws a die: its shape by its number of sides, its colors, and what a side shows. */
 import { createContext, useContext, useState } from 'react';
-import { DIE_COLOR, charsOf, faceLabel, type DieIcon, type Face } from '@vct/shared';
+import { DIE_COLOR, charsOf, faceLabel, sideColors, type DieIcon, type Face } from '@vct/shared';
 import { imageUrl } from '../lib/api';
 import { glyphOn } from '../lib/contrast';
 import { ICON_PATHS } from './dieIcons';
@@ -54,8 +54,8 @@ export function glyphSize(text: string, w: number, h: number): number {
 
 export function DieShape({
   sides,
-  color = DIE_COLOR,
-  glyph: chosen,
+  color: dieColor = DIE_COLOR,
+  glyph: dieGlyph,
   face,
 }: {
   sides: number;
@@ -64,6 +64,7 @@ export function DieShape({
   /** What it reads (null = not rolled). */
   face: Face | null;
 }) {
+  const { color = DIE_COLOR, glyph: chosen } = sideColors({ color: dieColor, glyph: dieGlyph }, face);
   const glyph = glyphOn(color, chosen);
   const s = SHAPES[sides] ?? NEUTRAL;
   const line = { fill: color, stroke: glyph, strokeOpacity: 0.75, strokeWidth: 4 };

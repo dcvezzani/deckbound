@@ -26,6 +26,27 @@ const def = {
 };
 
 describe('custom-dice: My dice (custom-dice 2.1)', () => {
+  it('keeps side colors in designs, saved zones and setups (die-side-colors 1.2)', async () => {
+    const faces = {
+      1: { kind: 'icon', icon: 'skull', name: 'Skull', glyph: '#e03020' },
+      6: { kind: 'number', value: 6, color: '#ffd700' },
+    };
+    const d = (await A('POST', '/api/dice', { name: 'Side colors', def: { ...def, faces } })).data;
+    expect(d.def.faces).toEqual(faces);
+    const dice = { dice: [{ key: 'x1', sides: 6, count: 1, design: { name: 'Side colors', faces } }] };
+    const z = await A('POST', '/api/zones', { name: 'Colored', def: { name: 'Colored', layout: 'dice', dice } });
+    expect(z.status).toBe(200);
+    const zones = (await A('GET', '/api/zones')).data.zones;
+    expect(zones.find((x: { id: string }) => x.id === z.data.id).def.dice).toEqual(dice);
+    const s = (await A('POST', '/api/setups', { name: 'Colored' })).data;
+    const base = miniContent('Colored');
+    const content = { ...base, zones: [...base.zones, { key: 'dice', name: 'Dice', layout: 'dice', down: 0, up: 0, dice }] };
+    const saved = await A('POST', `/api/setups/${s.id}/save`, { content });
+    expect(saved.data.content.zones.at(-1).dice).toEqual(dice);
+    await A('DELETE', `/api/dice/${d.id}`);
+    await A('DELETE', `/api/zones/${z.data.id}`);
+  });
+
   it('creates, edits, copies and deletes; names are unique per player; private', async () => {
     const r = await A('POST', '/api/dice', { name: ' House die ', def });
     expect(r.status).toBe(200);

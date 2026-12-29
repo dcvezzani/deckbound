@@ -11,6 +11,9 @@ import {
   migrateState,
   rollLine,
   rollText,
+  sideColors,
+  tidyDice,
+  tidyFaces,
   type AnyAction,
   type DiceSet,
   type Faces,
@@ -147,5 +150,26 @@ describe('custom-dice: dice zones from before', () => {
     });
     expect(r.zones[0].dice).toEqual(now);
     expect(table(old as never).zone().dice).toEqual(now);
+  });
+});
+
+describe('die-side-colors', () => {
+  const die = { color: '#ffffff', glyph: '#000000' };
+  it("a side uses its own colors, else the die's; before a roll the die's", () => {
+    expect(sideColors(die, { kind: 'number', value: 1, glyph: '#ff0000' })).toEqual({ color: '#ffffff', glyph: '#ff0000' });
+    expect(sideColors(die, { kind: 'number', value: 1 })).toEqual(die);
+    expect(sideColors(die, null)).toEqual(die);
+  });
+  it('keeps a plain number that has a color, in a design and in a zone; refuses other colors', () => {
+    const f: Faces = { 5: { kind: 'number', value: 5 }, 6: { kind: 'number', value: 6, color: '#ffd700' } };
+    const kept = { 6: f[6] };
+    expect(tidyFaces(f, 6)).toEqual(kept);
+    const set: DiceSet = { dice: [{ key: 'x1', sides: 6, count: 1, design: { name: 'Gold', faces: f } }] };
+    expect(tidyDice(DiceSetSchema.parse(set)).dice[0].design!.faces).toEqual(kept);
+    expect(rollText(set, ['x1-1'], [6])).toBe(rollText({ dice: [{ ...set.dice[0], design: { name: 'Gold', faces: {} } }] }, ['x1-1'], [6]));
+    for (const kind of [{ kind: 'number', value: 1 }, { kind: 'text', text: 'a', name: 'a' }, { kind: 'icon', icon: 'heart', name: 'h' }]) {
+      expect(FaceSchema.safeParse({ ...kind, glyph: '#ff0000' }).data).toEqual({ ...kind, glyph: '#ff0000' });
+      expect(FaceSchema.safeParse({ ...kind, glyph: 'red' }).success).toBe(false);
+    }
   });
 });

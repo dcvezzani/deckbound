@@ -56,7 +56,7 @@ import { FullView } from './CardInfo';
 import { markDropped, useTableAnims } from './anims';
 import { sendPoint, usePointPulses } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
-import { DiceZoneBody, RollForSheet } from './DiceZone';
+import { DiceHeaderRoll, DiceMenu, DiceZoneBody, RollForSheet } from './DiceZone';
 import { DiceFields } from './DiceFields';
 import { ZoneArrow, ZoneMoveMenu, moveSlots } from './ZoneArrows';
 import { initialsOf, moverOf } from '../lib/mover';
@@ -1457,7 +1457,8 @@ function ZoneBox({
     body = <FreeBody view={view} zone={zone} edit={!!edit} />;
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
   else if (zone.layout === 'text') body = <TextZoneBody view={view} zone={zone} />;
-  else if (zone.layout === 'dice') body = zone.dice ? <DiceZoneBody view={view} zone={zone} /> : null;
+  else if (zone.layout === 'dice')
+    body = zone.dice ? <DiceZoneBody view={view} zone={zone} compact={!!compact} /> : null;
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
@@ -1490,6 +1491,9 @@ function ZoneBox({
         {holdsCards(zone.layout) && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
         {edit && <EditControls zone={zone} edit={edit} />}
+        {!edit && compact && zone.layout === 'dice' && zone.dice && (
+          <DiceHeaderRoll view={view} zone={zone} />
+        )}
       </div>
       {body}
     </section>
@@ -3077,6 +3081,7 @@ function ZoneSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
   return (
     <Sheet title={cardy ? `${zoneTitle(view, z)} · ${z.cards.length}` : zoneTitle(view, z)} onClose={onClose}>
       {pile && <p className="muted">Or pull the top card up to drag it.</p>}
+      {z.layout === 'dice' && z.dice && <DiceMenu view={view} zone={z} onClose={onClose} />}
       {ro && pile && z.cards[0] && (
         <div className="actions">
           <button onClick={() => useDeck.getState().setSheet({ kind: 'cardInfo', h: z.cards[0].h })}>
