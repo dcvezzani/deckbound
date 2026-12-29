@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { autocrop, type ImageEdit } from '@vct/shared';
+import { autocrop, dieImages, type DieCrop, type ImageEdit } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError, sha256 } from './util.js';
 
@@ -14,6 +14,12 @@ const ALLOWED = new Set(['png', 'jpeg', 'webp']);
 export const UPLOAD_RULES = 'PNG, JPEG or WebP images up to 10 MB';
 /** card-image-editing: the longest side an original is kept at. */
 export const SOURCE_MAX = 2000;
+
+/** dice-images: the longest side of the square image on a die. */
+export const DIE_IMAGE = 512;
+const DIE_IMAGE_REF = /"diceImageId":"([a-f0-9]{64})"/g;
+/** A square image is made before its design is saved: cleanup leaves it alone at least this long. */
+const DIE_GRACE_MS = 24 * 3600_000;
 
 export class Images {
   dir: string;
@@ -134,6 +140,44 @@ export class Images {
     return this.store(out, ownerId);
   }
 
+  /** dice-images: the picture a side is cut from: the original if it is kept, else the card image without its clear border. */
+  async dieSource(imageId: string, sourceId: string | null): Promise<Buffer> {
+    if (sourceId && this.sourceExists(sourceId)) return fs.promises.readFile(this.sourceFile(sourceId));
+    const card = sharp(this.file(imageId));
+    if (!(await card.metadata()).hasAlpha) return card.toBuffer();
+    try {
+      return await card.clone().trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).webp({ quality: 90 }).toBuffer();
+    } catch {
+      return card.toBuffer(); // nothing to trim
+    }
+  }
+
+  /** dice-images: cuts a square out of a picture for a die side. Each player's squares are their own. */
+  async renderDie(source: Buffer, c: DieCrop, ownerId: string): Promise<string> {
+    const { data, info } = await sharp(source).rotate(c.rotate).ensureAlpha().toBuffer({ resolveWithObject: true });
+    const size = Math.min(c.size, info.width, info.height);
+    const out = await sharp(data)
+      .extract({ left: Math.min(c.x, info.width - size), top: Math.min(c.y, info.height - size), width: size, height: size })
+      .resize(DIE_IMAGE, DIE_IMAGE, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 86 })
+      .toBuffer({ resolveWithObject: true });
+    const id = sha256(Buffer.concat([Buffer.from(`die:${ownerId}:`), out.data]));
+    fs.writeFileSync(this.file(id), out.data);
+    this.app.db
+      .prepare(
+        `INSERT INTO images (id, owner_id, width, height, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at`,
+      )
+      .run(id, ownerId, out.info.width, out.info.height, out.data.byteLength, Date.now());
+    return id;
+  }
+
+  /** dice-images: refuses dice that name an image which is gone or which the player may not see. */
+  checkDice(value: unknown, playerId: string): void {
+    for (const [, id] of (JSON.stringify(value) ?? '').matchAll(DIE_IMAGE_REF))
+      if (!this.exists(id) || !this.canFetch(id, playerId)) throw new HttpError(403, 'NO_IMAGE', "A picture on these dice isn't available to you");
+  }
+
   /**
    * card-image-editing (Auto-crop on import): finds the card in an original, as the editor's Auto-crop does (on a
    * copy at most 400 px across), and returns the crop in the original's pixels, or null when no card stands out.
@@ -192,6 +236,22 @@ export class Images {
     for (const r of this.app.db.prepare('SELECT content FROM deck_versions').iterate() as Iterable<any>) scan(r.content);
     for (const r of this.app.db.prepare('SELECT content FROM deck_drafts').iterate() as Iterable<any>) scan(r.content);
     for (const r of this.app.db.prepare('SELECT content FROM table_decks').iterate() as Iterable<any>) scan(r.content);
+    // dice-images: dice in designs, saved zones, setups and tables. A table's stored actions count too, and so do the
+    // moments a running table can go back to, which may have dice that were removed since
+    for (const sql of [
+      'SELECT def_json AS j FROM saved_dice',
+      'SELECT def_json AS j FROM saved_zones',
+      'SELECT content AS j FROM setup_versions',
+      'SELECT content AS j FROM setup_drafts',
+      'SELECT state AS j FROM game_tables',
+      'SELECT undo AS j FROM game_tables WHERE undo IS NOT NULL',
+      'SELECT action AS j FROM table_actions',
+    ])
+      for (const r of this.app.db.prepare(`SELECT j FROM (${sql}) WHERE j LIKE '%"diceImageId"%'`).iterate() as Iterable<{ j: string }>)
+        for (const m of r.j.matchAll(DIE_IMAGE_REF)) ids.add(m[1]);
+    for (const t of this.app.tables.sessions.values())
+      for (const s of [t.state, ...t.engine.history.map((h) => h.state)])
+        for (const z of Object.values(s.zones)) if (z.dice) for (const id of dieImages(z.dice)) ids.add(id);
     // Images kept in any player's library stay until they are removed from it (image-library).
     for (const r of this.app.db.prepare('SELECT DISTINCT image_id FROM library_images').iterate() as Iterable<any>) ids.add(r.image_id);
     return ids;
@@ -202,12 +262,13 @@ export class Images {
     const keep = this.referenced();
     const rows = (
       onlyId
-        ? this.app.db.prepare('SELECT id, created_at FROM images WHERE id = ?').all(onlyId)
-        : this.app.db.prepare('SELECT id, created_at FROM images').all()
-    ) as { id: string; created_at: number }[];
+        ? this.app.db.prepare('SELECT id, width, created_at FROM images WHERE id = ?').all(onlyId)
+        : this.app.db.prepare('SELECT id, width, created_at FROM images').all()
+    ) as { id: string; width: number; created_at: number }[];
     let removed = 0;
     for (const r of rows) {
-      if (keep.has(r.id) || Date.now() - r.created_at < graceMs) continue;
+      const grace = r.width === CARD_W ? graceMs : Math.max(graceMs, DIE_GRACE_MS);
+      if (keep.has(r.id) || Date.now() - r.created_at < grace) continue;
       fs.rmSync(this.file(r.id), { force: true });
       fs.rmSync(this.file(r.id, true), { force: true });
       this.app.db.prepare('DELETE FROM images WHERE id = ?').run(r.id);
@@ -216,7 +277,7 @@ export class Images {
     return removed;
   }
 
-  /** Can this player fetch the image? Uploader, library holder, or it belongs to a deck they can view or a table they are at. */
+  /** Can this player fetch the image? Uploader, library holder, or it belongs to a deck, setup or dice they can view or a table they are at. */
   canFetch(id: string, playerId: string | null, shareToken?: string): boolean {
     const row = this.app.db.prepare('SELECT owner_id FROM images WHERE id = ?').get(id) as any;
     if (row && playerId && row.owner_id === playerId) return true;
@@ -234,6 +295,26 @@ export class Images {
          WHERE v.content LIKE ? OR (dr.content LIKE ? AND d.owner_id = ?)`,
       )
       .all(needle, needle, playerId ?? '') as { id: string }[];
-    return decks.some((d) => this.app.decks.canView(d.id, playerId, shareToken) !== null);
+    if (decks.some((d) => this.app.decks.canView(d.id, playerId, shareToken) !== null)) return true;
+    return this.onVisibleDice(id, playerId, shareToken);
+  }
+  /** dice-images: is the image on dice the player can see: at their table, in their designs or saved zones, or in a setup? */
+  private onVisibleDice(id: string, playerId: string | null, shareToken?: string): boolean {
+    const needle = `%"diceImageId":"${id}"%`;
+    if (playerId) {
+      const t = this.app.tables.get(this.app.playerTables.get(playerId) ?? '');
+      if (t && Object.values(t.state.zones).some((z) => z.dice && dieImages(z.dice).includes(id))) return true;
+      for (const table of ['saved_dice', 'saved_zones'])
+        if (this.app.db.prepare(`SELECT 1 FROM ${table} WHERE owner_id = ? AND def_json LIKE ?`).get(playerId, needle)) return true;
+    }
+    const setups = this.app.db
+      .prepare(
+        `SELECT DISTINCT s.id FROM setups s
+         LEFT JOIN setup_versions v ON v.id = s.current_version_id
+         LEFT JOIN setup_drafts dr ON dr.setup_id = s.id
+         WHERE v.content LIKE ? OR (dr.content LIKE ? AND s.owner_id = ?)`,
+      )
+      .all(needle, needle, playerId ?? '') as { id: string }[];
+    return setups.some((s) => this.app.setups.canView(s.id, playerId, shareToken) !== null);
   }
 }

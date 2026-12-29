@@ -47,6 +47,7 @@ export class Zones {
   save(owner: string, name: string, def: unknown, replace = false, at = Date.now()): SavedZone {
     // zone-library-groups: one zone or a group of zones
     const d = SavedDefSchema.parse(def);
+    this.app.images.checkDice(d, owner);
     const taken = this.byName(owner, name);
     if (taken) {
       if (!replace) throw new HttpError(409, 'NAME_TAKEN', `You already have a zone named ${name}`);

@@ -50,6 +50,7 @@ export class MyDice {
   }
 
   create(owner: string, name: string, def: DieDesign, at = Date.now()): SavedDie {
+    this.app.images.checkDice(def, owner);
     this.checkName(owner, name);
     const n = (this.db.prepare('SELECT COUNT(*) AS n FROM saved_dice WHERE owner_id = ?').get(owner) as { n: number }).n;
     if (n >= SAVED_DICE_MAX) throw new HttpError(400, 'TOO_MANY_DICE', `You can save up to ${SAVED_DICE_MAX} dice; delete some first`);
@@ -62,6 +63,7 @@ export class MyDice {
 
   update(id: string, owner: string, name: string, def: DieDesign, at = Date.now()): SavedDie {
     this.own(id, owner);
+    this.app.images.checkDice(def, owner);
     this.checkName(owner, name, id);
     this.db.prepare('UPDATE saved_dice SET name = ?, def_json = ?, updated_at = ? WHERE id = ?').run(name, this.json(def), at, id);
     return this.view(this.own(id, owner));

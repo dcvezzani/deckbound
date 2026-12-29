@@ -250,6 +250,7 @@ export class Setups {
   writeDraft(id: string, playerId: string, raw: unknown): SetupContent {
     this.ownedActive(id, playerId);
     const content = parseSetup(raw, { strict: false });
+    this.app.images.checkDice(content, playerId);
     this.db
       .prepare('INSERT INTO setup_drafts (setup_id, content, updated_at) VALUES (?, ?, ?) ON CONFLICT(setup_id) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at')
       .run(id, JSON.stringify(content), Date.now());
@@ -266,6 +267,7 @@ export class Setups {
     const src = raw ?? this.draftContent(id);
     if (!src) throw new HttpError(400, 'NO_CHANGES', 'Nothing to save');
     const content = parseSetup(src, { strict: true });
+    this.app.images.checkDice(content, playerId);
     this.db.transaction(() => {
       const vid = this.writeVersion(id, content);
       this.db.prepare('UPDATE setups SET current_version_id = ?, name = ?, updated_at = ? WHERE id = ?').run(vid, content.name, Date.now(), r.id);

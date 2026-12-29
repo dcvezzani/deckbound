@@ -4,6 +4,7 @@
  * work on every copy of a one-per-player zone, in setups and in saved zones.
  */
 import { z } from 'zod';
+import { ImageIdSchema } from './cards.js';
 
 /** The most dice one zone holds. */
 export const DICE_MAX = 20;
@@ -39,6 +40,15 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const sides = z.number().int().min(SIDES_MIN).max(SIDES_MAX);
 const faceValue = z.number().int().min(-9999).max(9999);
 const faceName = z.string().trim().min(1).max(40);
+/** dice-images: which square of the library image (its original, turned) a side shows. */
+export const DieCropSchema = z.object({
+  rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+  x: z.number().int().min(0).max(40000),
+  y: z.number().int().min(0).max(40000),
+  size: z.number().int().min(8).max(40000),
+});
+export type DieCrop = z.infer<typeof DieCropSchema>;
+
 /** What a side shows: a number, or a glyph with a name and maybe a number that counts. */
 export const FaceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('number'), value: faceValue }),
@@ -49,6 +59,16 @@ export const FaceSchema = z.discriminatedUnion('kind', [
     value: faceValue.optional(),
   }),
   z.object({ kind: z.literal('icon'), icon: z.enum(DIE_ICONS), name: faceName, value: faceValue.optional() }),
+  z.object({
+    kind: z.literal('image'),
+    /** The side's own square image. */
+    diceImageId: ImageIdSchema,
+    /** In My dice only: the library image and square it was cut from, to crop it again. */
+    fromImageId: ImageIdSchema.optional(),
+    crop: DieCropSchema.optional(),
+    name: faceName,
+    value: faceValue.optional(),
+  }),
 ]);
 export type Face = z.infer<typeof FaceSchema>;
 
@@ -144,6 +164,21 @@ export function faceLabel(f: Face): string {
   return f.value === undefined ? f.name : `${f.name} (${f.value})`;
 }
 
+/** dice-images: the faces as a zone keeps them, without where their images came from. */
+export function zoneFaces(faces: Faces): Faces {
+  return Object.fromEntries(
+    Object.entries(faces).map(([s, f]) => {
+      if (f.kind !== 'image') return [s, f];
+      const { fromImageId: _from, crop: _crop, ...rest } = f;
+      return [s, rest];
+    }),
+  );
+}
+
+/** dice-images: the square images some faces show. */
+export const faceImages = (faces: Faces): string[] => Object.values(faces).flatMap((f) => (f.kind === 'image' ? [f.diceImageId] : []));
+export const dieImages = (set: DiceSet): string[] => set.dice.flatMap((e) => (e.design ? faceImages(e.design.faces) : []));
+
 /** The given dice that the set has, once each, in the set's order. */
 export function onlyDice(set: DiceSet, dice: readonly string[]): string[] {
   const want = new Set(dice);
@@ -160,7 +195,7 @@ export function tidyDice(raw: DiceSet): DiceSet {
   const set = asDiceSet(raw) as DiceSet;
   const dice = set.dice
     .filter((e) => e.count > 0)
-    .map((e) => (e.design ? { ...e, design: { ...e.design, faces: tidyFaces(e.design.faces, e.sides) } } : e));
+    .map((e) => (e.design ? { ...e, design: { ...e.design, faces: zoneFaces(tidyFaces(e.design.faces, e.sides)) } } : e));
   const preset = onlyDice({ dice }, set.preset ?? []);
   return preset.length ? { dice, preset } : { dice };
 }

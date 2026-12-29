@@ -20,6 +20,7 @@ import {
 import { Sheet } from '../components/ui';
 import { ICON_PATHS } from '../deck/dieIcons';
 import { DieShape, iconLabel } from '../deck/DieFace';
+import { PickDieImage, SquareCrop, type DieImage, type Picked } from '../deck/DieImage';
 import { api } from '../lib/api';
 import { GLYPH_CONTRAST, contrast } from '../lib/contrast';
 import { useApp } from '../store/app';
@@ -297,11 +298,16 @@ function SideSheet({
   const [number, setNumber] = useState(was.value === undefined ? '' : String(was.value));
   const [text, setText] = useState(was.kind === 'text' ? was.text : '');
   const [icon, setIcon] = useState<DieIcon | null>(was.kind === 'icon' ? was.icon : null);
+  // dice-images: the picture on this side, and the step of choosing or cropping one
+  const [image, setImage] = useState<Partial<DieImage> | null>(was.kind === 'image' ? was : null);
+  const [imageName, setImageName] = useState('');
+  const [step, setStep] = useState<'pick' | (Picked & { crop?: DieImage['crop'] }) | null>(null);
+  const [renamed, setRenamed] = useState(false);
   // the name follows the text or icon until the player types their own
   const [typed, setTyped] = useState<string | null>(
     was.kind === 'number' || was.name === autoName(was) ? null : was.name,
   );
-  const auto = kind === 'text' ? text.trim() : icon ? iconLabel(icon) : '';
+  const auto = kind === 'text' ? text.trim() : kind === 'image' ? imageName : icon ? iconLabel(icon) : '';
   const name = typed ?? auto;
   const pickKind = (k: Face['kind']) => {
     // a plain number is not carried over as what the picture counts for
@@ -324,9 +330,20 @@ function SideSheet({
             ? text.trim() && !long
               ? { kind, text: text.trim(), name: name.trim(), ...value }
               : null
-            : icon
-              ? { kind, icon, name: name.trim(), ...value }
-              : null;
+            : kind === 'image'
+              ? image?.diceImageId
+                ? {
+                    kind,
+                    diceImageId: image.diceImageId,
+                    fromImageId: image.fromImageId,
+                    crop: image.crop,
+                    name: name.trim(),
+                    ...value,
+                  }
+                : null
+              : icon
+                ? { kind, icon, name: name.trim(), ...value }
+                : null;
   return (
     <Sheet title={`Side ${side}`} onClose={onClose}>
       <form
@@ -337,8 +354,14 @@ function SideSheet({
       >
         <div className="dk-die-preview">
           <DieShape sides={def.sides} color={def.color} glyph={def.glyph} face={face} />
+          {kind === 'image' && face && (
+            <span className="dk-die dk-die-actual" data-testid="die-at-table">
+              <DieShape sides={def.sides} color={def.color} glyph={def.glyph} face={face} />
+              <small>At the table</small>
+            </span>
+          )}
           <div role="radiogroup" aria-label="Shows" className="dk-die-colors">
-            {(['number', 'text', 'icon'] as const).map((k) => (
+            {(['number', 'text', 'icon', 'image'] as const).map((k) => (
               <label key={k}>
                 <input
                   type="radio"
@@ -347,7 +370,7 @@ function SideSheet({
                   checked={kind === k}
                   onChange={() => pickKind(k)}
                 />
-                {{ number: 'Number', text: 'Text or emoji', icon: 'Icon' }[k]}
+                {{ number: 'Number', text: 'Text or emoji', icon: 'Icon', image: 'Image' }[k]}
               </label>
             ))}
           </div>
@@ -380,10 +403,33 @@ function SideSheet({
             ))}
           </div>
         )}
+        {kind === 'image' && (
+          <div className="row wrap">
+            <button type="button" onClick={() => setStep('pick')}>
+              {image ? 'Change image…' : 'Choose image…'}
+            </button>
+            {image?.fromImageId && (
+              <button
+                type="button"
+                onClick={() => setStep({ id: image.fromImageId!, name: imageName, crop: image.crop })}
+              >
+                Crop again…
+              </button>
+            )}
+          </div>
+        )}
         {kind !== 'number' && (
           <>
             <label htmlFor="side-name">Name (shown in the log)</label>
-            <input id="side-name" value={name} maxLength={40} onChange={(e) => setTyped(e.target.value)} />
+            <input
+              id="side-name"
+              value={name}
+              maxLength={40}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setRenamed(true);
+              }}
+            />
           </>
         )}
         <label htmlFor="side-number">
@@ -404,6 +450,22 @@ function SideSheet({
           </button>
         </div>
       </form>
+      {step === 'pick' && <PickDieImage onPick={setStep} onClose={() => setStep(null)} />}
+      {step && step !== 'pick' && (
+        <SquareCrop
+          imageId={step.id}
+          crop={step.crop}
+          onClose={() => setStep(null)}
+          onDone={(i) => {
+            if (i.fromImageId !== image?.fromImageId) {
+              setImageName(step.name.slice(0, 40));
+              if (!renamed) setTyped(null);
+            }
+            setImage(i);
+            setStep(null);
+          }}
+        />
+      )}
     </Sheet>
   );
 }

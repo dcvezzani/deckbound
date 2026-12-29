@@ -27,7 +27,7 @@ export function withDeckUsage(images: LibraryImage[], deck?: LibraryDeck): Libra
   const local = deckUsage(deck.content);
   return images.map((i) => {
     const l = local.get(i.id);
-    return l ? { ...i, uses: { cards: i.uses.cards + l.cards, deckBacks: i.uses.deckBacks + l.deckBacks, decks: i.uses.decks + 1 } } : i;
+    return l ? { ...i, uses: { ...i.uses, cards: i.uses.cards + l.cards, deckBacks: i.uses.deckBacks + l.deckBacks, decks: i.uses.decks + 1 } } : i;
   });
 }
 export const renameImage = (id: string, name: string) => api('PATCH', `/api/library/images/${id}`, { name });
@@ -130,6 +130,6 @@ export function cardsFromImages(images: { id: string; name: string }[], pins: Ca
 
 /** "3 cards · 1 deck back" or "Unused". */
 export function usageText(u: LibraryImage['uses']): string {
-  const parts = [u.cards && `${u.cards} card${u.cards === 1 ? '' : 's'}`, u.deckBacks && `${u.deckBacks} deck back${u.deckBacks === 1 ? '' : 's'}`].filter(Boolean);
+  const parts = [u.cards && `${u.cards} card${u.cards === 1 ? '' : 's'}`, u.deckBacks && `${u.deckBacks} deck back${u.deckBacks === 1 ? '' : 's'}`, u.dice && `${u.dice} ${u.dice === 1 ? 'die' : 'dice'}`].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Unused';
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { SetupContent, SetupDetail, SetupSummary, SetupZone } from '@vct/shared';
 import { DEFAULT_DICE, holdsCards } from '@vct/shared';
 import { DiceFields } from '../deck/DiceFields';
+import { DiceShare } from '../deck/DieFace';
 import { api } from '../lib/api';
 import { Tabs } from '../components/ui';
 import { useApp } from '../store/app';
@@ -187,7 +188,11 @@ export function SetupSharePage() {
       </div>
     );
   if (!setup) return <div className="page"><div className="content">Loading…</div></div>;
-  return <SetupEditor setup={setup} reload={() => {}} share={token} />;
+  return (
+    <DiceShare.Provider value={token}>
+      <SetupEditor setup={setup} reload={() => {}} share={token} />
+    </DiceShare.Provider>
+  );
 }
 
 export function SetupPage() {

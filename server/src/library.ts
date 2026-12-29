@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { DeleteOriginals, ImageEditSchema, RenameLibraryImage, type ImageEdit, type LibraryImage } from '@vct/shared';
+import { DeleteOriginals, DieCropSchema, ImageEditSchema, RenameLibraryImage, type ImageEdit, type LibraryImage } from '@vct/shared';
 import type { App } from './app.js';
 import { HttpError } from './util.js';
 import { addContentToLibrary } from './db.js';
@@ -137,6 +137,14 @@ export class Library {
       }
       for (const id of inDeck) get(id).decks++;
     }
+    // dice-images: the player's own die designs
+    for (const d of this.app.dice.list(playerId)) {
+      const from = new Set(Object.values(d.def.faces).flatMap((f) => (f.kind === 'image' && f.fromImageId ? [f.fromImageId] : [])));
+      for (const id of from) {
+        const u = get(id);
+        u.dice = (u.dice ?? 0) + 1;
+      }
+    }
     return map;
   }
 
@@ -169,9 +177,11 @@ export class Library {
   remove(playerId: string, imageId: string) {
     if (!this.holds(playerId, imageId)) throw new HttpError(404, 'NOT_FOUND', 'Image not found in your library');
     const u = this.usage(playerId).get(imageId);
-    if (u && (u.cards || u.deckBacks)) {
+    if (u && (u.cards || u.deckBacks || u.dice)) {
       const parts = [u.cards && `${u.cards} card${u.cards === 1 ? '' : 's'}`, u.deckBacks && `${u.deckBacks} deck back${u.deckBacks === 1 ? '' : 's'}`].filter(Boolean);
-      throw new HttpError(409, 'IN_USE', `Used by ${parts.join(' and ')} in ${u.decks} deck${u.decks === 1 ? '' : 's'}`);
+      const decks = parts.length ? `${parts.join(' and ')} in ${u.decks} deck${u.decks === 1 ? '' : 's'}` : '';
+      const dice = u.dice ? `${u.dice} ${u.dice === 1 ? 'die' : 'dice'}` : '';
+      throw new HttpError(409, 'IN_USE', `Used by ${[decks, dice].filter(Boolean).join(', and by ')}`);
     }
     const src = this.entry(playerId, imageId)?.sourceId;
     this.app.db.prepare('DELETE FROM library_images WHERE player_id = ? AND image_id = ?').run(playerId, imageId);
@@ -206,6 +216,24 @@ export class Library {
       const p = ImageEditSchema.safeParse(req.body);
       if (!p.success) throw new HttpError(400, 'BAD_EDIT', 'Not a valid crop');
       return this.editImage(auth(req).id, (req.params as any).id, p.data);
+    });
+    // dice-images: the picture a die side is cut from, and cutting the square
+    const own = (req: any) => {
+      const id = (req.params as any).id as string;
+      const me = auth(req).id;
+      const ent = this.entry(me, id);
+      if (!ent || !this.app.images.exists(id)) throw new HttpError(404, 'NOT_FOUND', 'Image not found in your library');
+      return { id, me, sourceId: ent.sourceId };
+    };
+    http.get('/api/library/images/:id/die-source', async (req, reply) => {
+      const o = own(req);
+      return reply.type('image/webp').send(await this.app.images.dieSource(o.id, o.sourceId));
+    });
+    http.post('/api/library/images/:id/die', async (req) => {
+      const o = own(req);
+      const p = DieCropSchema.safeParse(req.body);
+      if (!p.success) throw new HttpError(400, 'BAD_CROP', 'Not a valid crop');
+      return { id: await this.app.images.renderDie(await this.app.images.dieSource(o.id, o.sourceId), p.data, o.me) };
     });
     http.post('/api/library/images/:id/autocrop', async (req) => ({
       image: await this.autocropImage(auth(req).id, (req.params as any).id),

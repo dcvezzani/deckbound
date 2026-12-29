@@ -2590,3 +2590,36 @@ body.dk-dragging {
   outline: 3px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* dice-images: cutting a square for a side, and the side at the size a table shows it */
+.dk-square-crop {
+  position: relative;
+  width: min(280px, 100%);
+  margin: 8px auto;
+  overflow: hidden;
+  border-radius: 6px;
+  outline: 2px solid var(--gold);
+  background: repeating-conic-gradient(#ddd 0 25%, #f4f4f4 0 50%) 0 0 / 16px 16px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.dk-square-crop img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.dk-square-crop p {
+  color: #333;
+  text-align: center;
+}
+.dk-die.dk-die-actual {
+  cursor: default;
+}
+.dk-die.dk-die-actual .dk-die-shape {
+  width: 52px;
+  height: 52px;
+}
+.dk-die-shape image {
+  pointer-events: none;
+}

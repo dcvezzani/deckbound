@@ -6,7 +6,13 @@ export interface LibraryImage {
   name: string;
   addedAt: number;
   /** Use in the player's own decks (current version, or the unsaved draft when there is one). */
-  uses: { cards: number; deckBacks: number; decks: number };
+  uses: {
+    cards: number;
+    deckBacks: number;
+    decks: number;
+    /** dice-images: how many of the player's own die designs show it (missing = none). */
+    dice?: number;
+  };
   /** card-image-editing: the original kept for editing (several entries can share one), if any. */
   original?: { id: string; bytes: number } | null;
   /** card-image-editing: how this image was framed from its original, if it was edited. */

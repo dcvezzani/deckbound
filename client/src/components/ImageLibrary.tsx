@@ -87,7 +87,9 @@ export function ImportImages({ onDone }: { onDone: (r: ImportResult) => void }) 
 function ImageDetail({ img, onClose, onChanged }: { img: LibraryImage; onClose: () => void; onChanged: () => void }) {
   const [name, setName] = useState(img.name);
   const [err, setErr] = useState('');
-  const used = img.uses.cards + img.uses.deckBacks > 0;
+  const dice = img.uses.dice ? `${img.uses.dice} ${img.uses.dice === 1 ? 'die' : 'dice'}` : '';
+  const inDecks = img.uses.cards + img.uses.deckBacks > 0 ? `${usageText({ ...img.uses, dice: 0 })} in ${img.uses.decks} deck${img.uses.decks === 1 ? '' : 's'}` : '';
+  const used = !!(inDecks || dice);
   const [editing, setEditing] = useState(false);
   return (
     <Sheet title={img.name} label="Image details" onClose={onClose}>
@@ -98,7 +100,7 @@ function ImageDetail({ img, onClose, onChanged }: { img: LibraryImage; onClose: 
         <div className="grow">
           <label htmlFor="imgname">Name</label>
           <input id="imgname" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-          <p className="small-text muted">{used ? `Used by ${usageText(img.uses)} in ${img.uses.decks} deck${img.uses.decks === 1 ? '' : 's'}` : 'Not used by any of your decks'}</p>
+          <p className="small-text muted">{used ? `Used by ${[inDecks, dice].filter(Boolean).join(', and by ')}` : 'Not used by any of your decks or dice'}</p>
           {/* card-image-editing */}
           {img.original ? (
             <div className="row wrap">

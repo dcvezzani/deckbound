@@ -9,6 +9,7 @@ import {
   entryName,
   faceOf,
   tidyDice,
+  zoneFaces,
   type DiceSet,
   type DieEntry,
   type SavedDie,
@@ -196,7 +197,7 @@ export function DiceFields({
                     sides: d.def.sides,
                     color: d.def.color,
                     glyph: d.def.glyph,
-                    design: { name: d.name, faces: d.def.faces },
+                    design: { name: d.name, faces: zoneFaces(d.def.faces) },
                   }),
                 )
               }

@@ -35,3 +35,13 @@ The crop is made from the original when it is kept, else from the library image 
 - [Cleanup reads more stored text] → it runs rarely and already reads all decks; measure it with a large log before deploying.
 - [Artwork with fine detail is unreadable on a 40 px die] → the side editor's preview shows the die at the table's real size.
 - [Deleting the library image is blocked, although the die has its own copy] → on purpose, so the side can be cropped again and dice behave like decks.
+
+## As built
+
+- The square is at most 512 by 512: a smaller crop is not enlarged. Its id includes its owner, so two players who cut the same picture have separate files.
+- `GET /api/library/images/:id/die-source` gives the picture being cropped (the original, or the card image without its clear border), and `POST /api/library/images/:id/die` cuts the square.
+- A zone's copy of a die leaves out `fromImageId` and `crop`; only My dice keeps them.
+- A new square is made before its design is saved, so cleanup leaves unused squares alone for a day.
+- Cleanup also reads the moments a running table can go back to. Its scan took about 0.3 s with 200,000 stored actions.
+- Images in a setup opened by its share link are fetched with that link.
+- An image that can't be loaded shows a question mark on the die; its name is still read out and logged.

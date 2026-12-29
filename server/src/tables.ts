@@ -17,7 +17,7 @@ import {
 } from '@vct/shared';
 import type { App } from './app.js';
 import { Viewer, type ProjectionExtras } from './projection.js';
-import { RecordingRng, ReplayRng, randomId } from './util.js';
+import { HttpError, RecordingRng, ReplayRng, randomId } from './util.js';
 
 /** setTimeout cannot wait longer than 2^31-1 ms; long waits go in chunks of this size. */
 export const MAX_TIMER_MS = 24 * 86_400_000;
@@ -378,6 +378,7 @@ export class TableSession {
     try {
       if (!viewer) throw new ActionError('NO_VIEW', 'Reload the table');
       const parsed = ActionSchema.parse(wire);
+      this.app.images.checkDice(parsed, pid); // dice-images
       const action = mapCardRefs(parsed, (h) => {
         const inst = viewer.resolve(h);
         if (!inst) throw new ActionError('STALE', 'That card has moved');
@@ -387,6 +388,7 @@ export class TableSession {
       ack(true, res.notice ? { notice: res.notice } : {});
     } catch (e) {
       if (e instanceof ActionError) ack(false, { code: e.code, error: e.message });
+      else if (e instanceof HttpError) ack(false, { code: e.code, error: e.message });
       else if ((e as any)?.issues) ack(false, { code: 'BAD_ACTION', error: 'Malformed action' });
       else throw e;
     }

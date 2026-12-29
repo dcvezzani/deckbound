@@ -1,5 +1,7 @@
 /** custom-dice: draws a die: its shape by its number of sides, its colors, and what a side shows. */
+import { createContext, useContext, useState } from 'react';
 import { DIE_COLOR, charsOf, faceLabel, type DieIcon, type Face } from '@vct/shared';
+import { imageUrl } from '../lib/api';
 import { glyphOn } from '../lib/contrast';
 import { ICON_PATHS } from './dieIcons';
 
@@ -15,6 +17,33 @@ const SHAPES: Record<number, { points?: string; y: number; w: number; h: number 
 };
 /** Every other number of sides. */
 const NEUTRAL = { points: '30,5 70,5 95,30 95,70 70,95 30,95 5,70 5,30', y: 50, w: 74, h: 54 };
+
+/** dice-images: the share link a setup was opened with, which its dice's images need too. */
+export const DiceShare = createContext<string | undefined>(undefined);
+
+/** dice-images: a side's picture: an empty frame while it loads, and a question mark when it can't be shown. */
+function FaceImage({ id, size, y, glyph }: { id: string; size: number; y: number; glyph: string }) {
+  const share = useContext(DiceShare);
+  const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const box = { x: 50 - size / 2, y: y - size / 2, width: size, height: size };
+  return (
+    <g data-image={state}>
+      {state === 'loading' && <rect {...box} rx="4" fill={glyph} opacity="0.15" />}
+      {state === 'missing' ? (
+        <text x="50" y={y} textAnchor="middle" dominantBaseline="central" fill={glyph} fontSize={size * 0.8}>
+          ?
+        </text>
+      ) : (
+        <image
+          {...box}
+          href={imageUrl(id, false, share)}
+          onLoad={() => setState('ready')}
+          onError={() => setState('missing')}
+        />
+      )}
+    </g>
+  );
+}
 
 const isEmoji = (c: string) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(c);
 /** The font size that fits a text into a width and height (the font's own widths, a little rounded up). */
@@ -64,6 +93,8 @@ export function DieShape({
           fill={glyph}
           transform={`translate(${50 - icon / 2} ${s.y - icon / 2}) scale(${icon / 256})`}
         />
+      ) : face?.kind === 'image' ? (
+        <FaceImage key={face.diceImageId} id={face.diceImageId} size={icon} y={s.y} glyph={glyph} />
       ) : (
         <text
           x="50"
