@@ -8,7 +8,7 @@
  * - tap a player chip: see their side of the table; hold it: turns.
  * - swipe the empty board sideways: change areas.
  */
-import { FREE_Y_MAX, type Action, type TableView, type ZoneView } from '@vct/shared';
+import { FREE_Y_MAX, holdsCards, type Action, type TableView, type ZoneView } from '@vct/shared';
 import { useTable } from '../store/table';
 import { useHand } from './handView';
 import { markDropped } from './anims';
@@ -970,12 +970,7 @@ function openTarget(key: string) {
     // carried) there is only one spot, so a hold just acknowledges the zone
     const rest = z ? z.cards.filter((c) => !d.hs.includes(c.h)).length : 0;
     if (z && !rest) vibrate();
-    else if (
-      z &&
-      z.layout !== 'free' &&
-      z.layout !== 'counters' &&
-      dropMode(z, getDropMode()) === 'inplace'
-    ) {
+    else if (z && z.layout !== 'free' && holdsCards(z.layout) && dropMode(z, getDropMode()) === 'inplace') {
       // in-place-drop: a caret in the zone itself, at the default spot (the end) until the finger moves away;
       // an overlapped column rises above its neighbours while it shows
       vibrate();
@@ -989,7 +984,7 @@ function openTarget(key: string) {
         const s2 = useDeck.getState();
         if (s2.place?.zone === id && s2.drag) placeMove(s2.drag.x, s2.drag.y);
       });
-    } else if (z && z.layout !== 'free' && z.layout !== 'counters') {
+    } else if (z && z.layout !== 'free' && holdsCards(z.layout)) {
       vibrate();
       lensIdx = 0;
       lensHold = { x: d.x };
@@ -1110,7 +1105,7 @@ async function endDrag(drop: boolean) {
     action = { type: 'move', cards: d.hs, to: id, index, ...faceFor(z) };
   } else if (k === 'zone') {
     const z = zoneById(v, id);
-    if (!z || z.layout === 'counters' || z.layout === 'text') return;
+    if (!z || !holdsCards(z.layout)) return;
     if (z.layout === 'free') {
       // free-zone-arrange: each card lands on the outline shown for it
       if (fd?.zone !== id) return;

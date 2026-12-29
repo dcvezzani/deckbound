@@ -42,3 +42,13 @@
 ## Migration Plan
 
 All new state is optional, so stored tables, setups and saved zones load unchanged. Rolling back the app after dice zones exist would leave tables with a kind the old version does not know, so a rollback would need those zones removed first.
+
+## As built
+
+- The dice live in `shared/src/dice.ts` (kinds, ids such as `d6-2`, limits, `effectivePicks`, `diceToRoll`, roll text). `holdsCards(layout)` sits beside `LAYOUTS` in `shared/src/table.ts` and replaces the `counters`/`text` checks.
+- `lastRoll` keeps the names of who rolled and, for a roll for someone else, `forName`; it does not store the other seat's id, since only the name is shown.
+- A roll sent with dice that are no longer in the zone is refused ("The dice have changed; try again") instead of rolling fewer dice. Unknown dice in a pick are dropped.
+- Undoing or going back past the removal of a dice zone brings its picks back with it; for zones still on the table the current picks always win.
+- Making the deck's home zone a dice zone, or loading a deck into one, is refused.
+- Taps on dice show at once and are sent as whole selections, so quick taps do not lose each other.
+- The Roll for sheet lists players who are away as "(away)".

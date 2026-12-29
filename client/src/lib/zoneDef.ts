@@ -1,5 +1,13 @@
 /** zone-library: a zone's definition for the library, built from what the table shows, and a short summary of one. */
-import { isZoneGroup, type SavedDef, type ZoneDef, type ZoneView } from '@vct/shared';
+import {
+  diceIds,
+  diceName,
+  holdsCards,
+  isZoneGroup,
+  type SavedDef,
+  type ZoneDef,
+  type ZoneView,
+} from '@vct/shared';
 
 const KIND: Record<ZoneDef['layout'], string> = {
   pile: 'Pile',
@@ -8,6 +16,7 @@ const KIND: Record<ZoneDef['layout'], string> = {
   free: 'Free',
   counters: 'Counters',
   text: 'Text',
+  dice: 'Dice',
 };
 
 /** The zone's definition (no cards). A free zone with cards but no card positions saves its cards' spots as positions. */
@@ -20,8 +29,9 @@ export function zoneDefOf(z: ZoneView, name = z.name): ZoneDef {
   if (z.overlap) d.overlap = true;
   if (z.drop !== 'default') d.drop = z.drop;
   if (z.layout === 'free' && z.snap !== 'default') d.snap = z.snap;
-  if (z.layout !== 'counters' && z.layout !== 'text' && z.face !== 'default') d.face = z.face;
+  if (holdsCards(z.layout) && z.face !== 'default') d.face = z.face;
   if (z.layout === 'text' && z.text) d.text = z.text;
+  if (z.layout === 'dice' && z.dice) d.dice = z.dice;
   if (z.layout === 'free') {
     if (z.h) d.h = z.h;
     if (z.h && z.lockH) d.lockH = true;
@@ -41,6 +51,7 @@ export function zoneSummary(d: SavedDef): string {
     return `Group of ${names.length} zones: ${shown}`;
   }
   const bits = [KIND[d.layout]];
+  if (d.dice) bits.push(diceName(diceIds(d.dice)));
   if (d.perPlayer) bits.push('one per player');
   if (d.slots?.length) bits.push(`${d.slots.length} position${d.slots.length === 1 ? '' : 's'}`);
   if (d.lockH) bits.push('locked');

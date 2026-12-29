@@ -27,7 +27,9 @@ export type DeckSheet =
   /** log-rewind: confirm going back to the table right after log entry `to` */
   | { kind: 'rewind'; to: number }
   /** text-zones: write a text zone's text */
-  | { kind: 'text'; zone: string };
+  | { kind: 'text'; zone: string }
+  /** dice-zones: roll for another player */
+  | { kind: 'rollFor'; zone?: string; seat?: string };
 
 export interface DragInfo {
   hs: string[];

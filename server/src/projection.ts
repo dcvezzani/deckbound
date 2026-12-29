@@ -149,6 +149,7 @@ export class Viewer {
       ...(z.layout === 'free' ? { h: z.h ?? null, lockH: !!z.lockH, slots: z.slots ?? [], slotSnap: z.slotSnap !== false } : {}),
       ...(z.group ? { group: z.group } : {}),
       ...(z.layout === 'text' ? { text: z.text ?? '' } : {}),
+      ...(z.layout === 'dice' && z.dice ? { dice: z.dice, diceValues: z.diceValues ?? {}, ...(z.lastRoll ? { lastRoll: z.lastRoll } : {}) } : {}),
       cards: z.cards.map((id) => this.cardView(s, s.cards[id], z)),
     };
   }
@@ -242,6 +243,7 @@ export class Viewer {
       areaLocks: s.areaLocks,
       // Show: everyone sees who is looking at which zone (never the cards themselves)
       views: s.views.map((v) => ({ player: v.player, zone: v.zone, at: v.at })),
+      dicePicks: s.dicePicks ?? {},
     };
   }
 
@@ -315,7 +317,7 @@ export class Viewer {
   private anims(anims: Anim[], renamed: Map<string, string>): AnimView[] {
     const out: AnimView[] = [];
     for (const a of anims) {
-      if (a.kind === 'shuffle') out.push(a);
+      if (a.kind === 'shuffle' || a.kind === 'roll') out.push(a);
       else if (a.kind === 'flip') {
         const handles = a.cards.map((c) => this.i2h.get(c)).filter((h): h is string => !!h);
         if (handles.length) out.push({ kind: 'flip', actor: a.actor, handles });

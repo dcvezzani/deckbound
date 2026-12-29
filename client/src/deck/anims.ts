@@ -41,6 +41,7 @@ export function useTableAnims(view: TableView) {
 function play(view: TableView, a: AnimView, prev: Snapshot) {
   if (a.kind === 'move' || a.kind === 'deal')
     return flyMoves(view, a, prev, { reduced: reducedMotion(), look: useApp.getState().flightLook });
+  if (a.kind === 'roll') return tumble(a.zone, a.dice, { reduced: reducedMotion() });
   if (a.kind !== 'shuffle') return;
   const pile = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(a.zone)}"] .dk-pile`);
   if (!pile) return; // in another area, or not a pile
@@ -48,6 +49,26 @@ function play(view: TableView, a: AnimView, prev: Snapshot) {
   const seat =
     a.actor && a.actor !== view.me.playerId ? view.seats.find((s) => s.playerId === a.actor) : null;
   if (seat) actorLabel(pile, seat.name, seat.color);
+}
+
+/** dice-zones: the rolled dice tumble briefly where they lie (they already read their new values). */
+export function tumble(zone: string, dice: string[], opts: { reduced?: boolean } = {}): void {
+  if (opts.reduced) return;
+  const box = document.querySelector<HTMLElement>(`[data-z="${CSS.escape(zone)}"]`);
+  dice.forEach((id, i) => {
+    const el = box?.querySelector<SVGElement>(`[data-die="${CSS.escape(id)}"] svg`);
+    if (!el?.animate) return;
+    const turn = i % 2 ? -1 : 1;
+    el.animate(
+      [
+        { transform: `translateY(-14px) rotate(${-540 * turn}deg) scale(0.8)` },
+        { transform: `translateY(0) rotate(${-90 * turn}deg) scale(1)`, offset: 0.6 },
+        { transform: `translateY(-5px) rotate(${20 * turn}deg)`, offset: 0.8 },
+        { transform: 'none' },
+      ],
+      { duration: 650 + (i % 4) * 60, easing: 'ease-out' },
+    );
+  });
 }
 
 /**

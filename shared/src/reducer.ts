@@ -18,7 +18,9 @@ import {
   type TableState,
   type Zone,
   DEFAULT_IDLE_DAYS,
+  holdsCards,
 } from './table.js';
+import { DEFAULT_DICE, diceToRoll, dieSides, effectivePicks, onlyDice, rollLine, tidyDice, type DiceRoll, type DiceSet } from './dice.js';
 import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, parseSlot, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
@@ -38,6 +40,7 @@ export type Anim =
   | { kind: 'move'; actor: string | null; items: { card: string; from: string; to: string }[] }
   | { kind: 'flip'; actor: string | null; cards: string[] }
   | { kind: 'shuffle'; actor: string | null; zone: string }
+  | { kind: 'roll'; actor: string | null; zone: string; dice: string[] }
   | { kind: 'deal'; actor: string | null; items: { card: string; from: string; to: string }[] };
 
 export interface ReduceResult {
@@ -191,6 +194,7 @@ function addSeat(s: TableState): Seat {
   for (const g of groupsOf(s)) {
     const first = s.zones[g.ids[0]];
     const copy: Zone = { ...structuredClone(first), id: perPlayerZoneId(g.group, seat.id), seatId: seat.id, cards: [], pos: {} };
+    clearDice(copy);
     s.zones[copy.id] = copy;
     s.zoneOrder.splice(s.zoneOrder.indexOf(g.ids[g.ids.length - 1]) + 1, 0, copy.id);
   }
@@ -249,9 +253,46 @@ function removeSeat(s: TableState, seatId: string) {
   if (s.turn.active === seatId) s.turn.active = null;
 }
 
+/** dice-zones: forgets what a zone's dice read and its last roll (its dice stay). */
+function clearDice(z: Zone) {
+  delete z.diceValues;
+  delete z.lastRoll;
+}
+
+/** dice-zones: sets a zone's dice; the dice that stay keep what they read. */
+function setDice(z: Zone, dice: DiceSet) {
+  z.dice = tidyDice(structuredClone(dice));
+  if (!z.diceValues) return;
+  const kept = onlyDice(z.dice, Object.keys(z.diceValues)).map((id) => [id, z.diceValues![id]] as const);
+  if (kept.length) z.diceValues = Object.fromEntries(kept);
+  else delete z.diceValues;
+}
+
+/** dice-zones: a zone that changes kind drops its dice, or starts with the default ones. */
+function diceForKind(z: Zone) {
+  clearDice(z);
+  if (z.layout === 'dice') z.dice = structuredClone(DEFAULT_DICE);
+  else delete z.dice;
+}
+
+/** dice-zones: picks keep only dice that still exist; a player left with none of theirs is back on the table default. */
+function prunePicks(s: TableState) {
+  if (!s.dicePicks) return;
+  const sets = new Map(Object.values(s.zones).flatMap((z) => (z.layout === 'dice' && z.dice ? [[slotOf(z), z.dice] as const] : [])));
+  for (const [zone, players] of Object.entries(s.dicePicks)) {
+    const set = sets.get(zone);
+    for (const [p, dice] of Object.entries(players)) {
+      const kept = set ? onlyDice(set, dice) : [];
+      if (!set || (dice.length && !kept.length)) delete players[p];
+      else players[p] = kept;
+    }
+    if (!Object.keys(players).length) delete s.dicePicks[zone];
+  }
+}
+
 function addZone(
   s: TableState,
-  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; h?: number; lockH?: boolean; slots?: Zone['slots']; slotSnap?: boolean; text?: string; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
+  o: { name: string; layout: Zone['layout']; color?: string; x?: number; y?: number; width?: Zone['width']; newRow?: boolean; compact?: boolean; overlap?: boolean; drop?: Zone['drop']; snap?: Zone['snap']; face?: Zone['face']; h?: number; lockH?: boolean; slots?: Zone['slots']; slotSnap?: boolean; text?: string; dice?: DiceSet; perPlayer?: boolean; area?: string; copies?: string; as?: 'zones' },
   /** Where to put it in the order: the end (default), after a zone, or with the leading piles. */
   place: { after: string } | 'pileRow' | 'end' = 'end',
 ): Zone {
@@ -279,7 +320,8 @@ function addZone(
   if (o.layout === 'free' && o.slots?.length) z.slots = o.slots.map((p) => ({ ...p }));
   if (o.layout === 'free' && o.slotSnap === false) z.slotSnap = false;
   if (o.layout === 'text' && o.text) z.text = o.text;
-  if (o.face && o.layout !== 'counters') z.face = o.face;
+  if (o.layout === 'dice') z.dice = tidyDice(structuredClone(o.dice ?? DEFAULT_DICE));
+  if (o.face && holdsCards(o.layout)) z.face = o.face;
   s.zones[id] = z;
   let at = s.zoneOrder.length;
   if (place === 'pileRow') {
@@ -449,10 +491,11 @@ function privateDescs(
   return out;
 }
 
-/** Counter and text zones hold no cards. */
+/** Counter, text and dice zones hold no cards. */
 function noCards(to: Zone) {
   if (to.layout === 'counters') fail('COUNTER_ZONE', 'Cards cannot go in a counter zone');
   if (to.layout === 'text') fail('NOT_A_CARD_ZONE', 'Cards cannot go in a text zone');
+  if (to.layout === 'dice') fail('NOT_A_CARD_ZONE', 'Cards cannot go in a dice zone');
 }
 
 /** "<area> › <zone>" for the first area showing the zone, else its name. */
@@ -718,6 +761,8 @@ const ADMIN = new Set([
 
 /** Out-of-turn safe actions: they change no shared zone and no other player's zone. */
 const ALWAYS_ALLOWED = new Set([
+  // dice-zones: a player's own selection, seen only by them until someone rolls for them
+  'dicePick',
   // marker-placement: only where markers are drawn
   'markerSpot',
   'seeAsk',
@@ -771,6 +816,11 @@ export function authorize(s: TableState, action: AnyAction, actor: string | null
   if (action.type === 'endTurn') {
     if (s.mode !== 'turn') fail('NOT_TURN_MODE', 'The table is in real-time mode');
     if (s.turn.active !== seat!.id) fail('NOT_YOUR_TURN', `It's ${activePlayerName(s)}'s turn`);
+    return;
+  }
+  // dice-zones: under Strict what counts is whose roll it is, not who taps
+  if (action.type === 'diceRoll') {
+    if (s.mode === 'turn' && s.settings.turnRule === 'strict' && s.turn.active !== (action.as ?? seat!.id)) fail('NOT_YOUR_TURN', `It's ${activePlayerName(s)}'s turn`);
     return;
   }
   // out-of-turn-play: only the Strict turn rule keeps the table to the active player
@@ -861,6 +911,13 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     if (held.length) doMove(held, dest, { face: 'down' });
     log(s, now, actor, text ?? `${who} cleared ${name}'s seat to ${dest.name}`, 'system');
     if (s.settings.seatLimit === null && !seat.playerId) removeSeat(s, seat.id);
+  };
+
+  /** dice-zones: only a zone without cards, and no deck's home, can become a dice zone. */
+  const canBeDice = (z: Zone) => {
+    if (z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a dice zone`);
+    const d = Object.values(s.decks).find((x) => x.homeZoneId === z.id);
+    if (d) fail('DECK_HOME', `${z.name} is where ${d.name} returns to; it can't be a dice zone`);
   };
 
   /** Log a move in a way that reveals nothing hidden. */
@@ -1358,13 +1415,16 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (action.name) z.name = action.name;
       if (action.layout === 'counters' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a counter zone`);
       if (action.layout === 'text' && z.cards.length) fail('ZONE_NOT_EMPTY', `Empty ${z.name} before making it a text zone`);
+      if (action.layout === 'dice') canBeDice(z);
       // keep-spots-on-zone-save: only a real change of kind lays the cards out afresh
       if (action.layout && action.layout !== z.layout) {
         // text-zones: a zone that stops being text forgets its text
         if (action.layout !== 'text') delete z.text;
         z.layout = action.layout;
         z.pos = {};
+        diceForKind(z);
       }
+      if (action.dice && z.layout === 'dice') setDice(z, action.dice);
       if (action.color) z.color = action.color;
       if (action.x !== undefined) z.x = action.x;
       if (action.y !== undefined) z.y = action.y;
@@ -1400,6 +1460,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (action.face === null) delete z.face;
       else if (action.face) z.face = action.face;
       }
+      prunePicks(s);
       break;
     }
     case 'zoneHeight': {
@@ -1482,7 +1543,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         const copies: Zone[] = s.seats.map((seat) => ({ ...structuredClone(z), id: perPlayerZoneId(group, seat.id), kind: 'player' as const, seatId: seat.id, group, cards: [], pos: {} }));
         const home = copies.find((c) => c.seatId === mine)!;
         // text-zones: the actor's copy keeps the text; the others start empty
-        for (const c of copies) if (c !== home) delete c.text;
+        for (const c of copies) if (c !== home) {
+          delete c.text;
+          clearDice(c); // dice-zones: only the actor's copy keeps what the dice read
+        }
         home.cards = z.cards;
         home.pos = z.pos;
         delete s.zones[z.id];
@@ -1511,6 +1575,9 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         const own = all.find((c) => c.seatId === seatOfPlayer(s, actor)?.id) ?? first;
         if (own.text) shared.text = own.text;
         else delete shared.text;
+        clearDice(shared);
+        if (own.diceValues) shared.diceValues = own.diceValues;
+        if (own.lastRoll) shared.lastRoll = own.lastRoll;
         for (const c of all) {
           shared.cards.push(...c.cards);
           Object.assign(shared.pos, c.pos);
@@ -1557,6 +1624,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.zoneOrder = s.zoneOrder.filter((x) => s.zones[x]);
       if (z.layout === 'counters') s.counters = s.counters.filter((c) => c.zone !== z.id);
       pruneAreaRefs(s);
+      prunePicks(s);
       log(s, now, actor, `${who} removed ${z.name}`, 'system');
       break;
     }
@@ -1660,6 +1728,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
             slots: src.slots,
             slotSnap: src.slotSnap,
             text: src.text,
+            dice: src.dice,
             perPlayer: per,
             area: a.id,
             copies,
@@ -1696,7 +1765,8 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (!zones.length) fail('NOT_IN_AREA', `Those zones are not in ${a.name}`);
       if (zones.some((z) => z.kind === 'hand')) fail('HAND_ZONE', 'Hands are edited one at a time');
       const kind = action.kind;
-      if (kind === 'counters' || kind === 'text') {
+      if (kind === 'dice') for (const z of zones) for (const c of copiesOf(s, z)) canBeDice(c);
+      if (kind && !holdsCards(kind)) {
         const full = zones.filter((z) => copiesOf(s, z).some((c) => c.cards.length));
         if (full.length) fail('ZONE_NOT_EMPTY', `Empty ${full.map((z) => z.name).join(', ')} first`);
       }
@@ -1708,6 +1778,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
             if (kind !== 'text') delete z.text;
             z.layout = kind;
             z.pos = {};
+            diceForKind(z);
           }
           if (set.color) z.color = set.color;
           if (set.width === null) delete z.width;
@@ -1722,7 +1793,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
           if (set.drop === null) delete z.drop;
           else if (set.drop) z.drop = set.drop;
           if (set.face === null) delete z.face;
-          else if (set.face && z.layout !== 'counters') z.face = set.face;
+          else if (set.face && holdsCards(z.layout)) z.face = set.face;
           if (z.layout === 'free') {
             if (set.snap === null) delete z.snap;
             else if (set.snap) z.snap = set.snap;
@@ -1742,6 +1813,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         }
       });
       if (kind === 'counters') for (const z of zones) s.counters = s.counters.filter((c) => c.zone !== z.id);
+      prunePicks(s);
       log(s, now, actor, `${who} edited ${zones.length} zones`, 'system');
       break;
     }
@@ -1752,7 +1824,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       for (const zid of action.zones) {
         if (!inArea.has(zid)) continue;
         const z = slotZone(s, zid);
-        if (!z || z.kind === 'hand' || z.layout === 'text' || z.layout === 'counters') continue;
+        if (!z || z.kind === 'hand' || !holdsCards(z.layout)) continue;
         const all = copiesOf(s, z);
         if (all.some((c) => c.cards.length)) continue;
         if (Object.values(s.decks).some((d) => all.some((c) => c.id === d.homeZoneId))) continue;
@@ -1878,6 +1950,40 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       const name = zoneLabel(s, z);
       const short = text.replace(/\s+/g, ' ');
       log(s, now, actor, text ? `${who} changed ${name}: ${short.length > 80 ? `${short.slice(0, 79)}…` : short}` : `${who} cleared ${name}`);
+      break;
+    }
+    // ----------------------------------------------------------------- dice
+    case 'dicePick': {
+      const z = getZone(s, action.zone);
+      if (z.layout !== 'dice' || !z.dice) fail('NOT_DICE_ZONE', `${z.name} is not a dice zone`);
+      const key = slotOf(z);
+      const all = (s.dicePicks ??= {});
+      if (action.dice) (all[key] ??= {})[actor!] = onlyDice(z.dice!, action.dice);
+      else if (all[key]) {
+        delete all[key][actor!];
+        if (!Object.keys(all[key]).length) delete all[key];
+      }
+      break;
+    }
+    case 'diceRoll': {
+      let z = getZone(s, action.zone);
+      const mine = seatOfPlayer(s, actor)?.id;
+      const forSeat = s.seats.find((x) => x.id === (action.as ?? mine) && x.playerId) ?? fail('NO_SEAT', 'Choose a seated player');
+      // a one-per-player zone rolls on the copy of the player it is for
+      if (z.kind === 'player' && z.seatId !== forSeat.id) {
+        if (!action.as) fail('OTHERS_DICE', `Those are ${zoneLabel(s, z)}`);
+        z = getZone(s, perPlayerZoneId(z.group!, forSeat.id));
+      }
+      if (z.layout !== 'dice' || !z.dice) fail('NOT_DICE_ZONE', `${z.name} is not a dice zone`);
+      const set = z.dice!;
+      if (action.dice && onlyDice(set, action.dice).length !== new Set(action.dice).size) fail('DICE_CHANGED', 'The dice have changed; try again');
+      const dice = diceToRoll(set, action.dice ?? effectivePicks(set, s.dicePicks?.[slotOf(z)]?.[forSeat.playerId!]));
+      const values = dice.map((d) => ctx.rng.int(dieSides(d)) + 1);
+      const roll: DiceRoll = { seq: s.logSeq + 1, by: actor!, byName: who, ...(forSeat.id !== mine ? { forName: forSeat.name } : {}), dice, values };
+      z.diceValues = { ...z.diceValues, ...Object.fromEntries(dice.map((d, i) => [d, values[i]])) };
+      z.lastRoll = roll;
+      log(s, now, actor, rollLine(roll));
+      anims.push({ kind: 'roll', actor, zone: z.id, dice });
       break;
     }
     // ----------------------------------------------------------------- turns
@@ -2037,6 +2143,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       for (const z of Object.values(s.zones)) {
         z.cards = [];
         z.pos = {};
+        clearDice(z);
       }
       for (const d of Object.values(s.decks)) {
         if (!s.zones[d.homeZoneId]) d.homeZoneId = addZone(s, { name: d.name, layout: 'pile', x: 0.1, y: 0.1 }, 'pileRow').id;
@@ -2077,13 +2184,14 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       s.cards = {};
       s.decks = {};
       s.counters = [];
+      delete s.dicePicks;
       s.seeRequests = [];
       s.views = [];
       s.areaLocks = {};
       s.areas = [{ id: nextId(s, 'a'), name: plan.areas?.[0]?.name ?? 'Main', slots: [] }];
       const zoneOf: Record<string, string> = {};
       for (const pz of plan.zones) {
-        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.snap ? { snap: pz.snap } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.h ? { h: pz.h } : {}), ...(pz.lockH ? { lockH: true } : {}), ...(pz.slots?.length ? { slots: pz.slots } : {}), ...(pz.slotSnap === false ? { slotSnap: false as const } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
+        const z = addZone(s, { name: pz.name, layout: pz.layout, ...(pz.color ? { color: pz.color } : {}), ...(pz.width ? { width: pz.width } : {}), ...(pz.newRow ? { newRow: true } : {}), ...(pz.compact ? { compact: true } : {}), ...(pz.overlap ? { overlap: true } : {}), ...(pz.drop ? { drop: pz.drop } : {}), ...(pz.snap ? { snap: pz.snap } : {}), ...(pz.face ? { face: pz.face } : {}), ...(pz.h ? { h: pz.h } : {}), ...(pz.lockH ? { lockH: true } : {}), ...(pz.slots?.length ? { slots: pz.slots } : {}), ...(pz.slotSnap === false ? { slotSnap: false as const } : {}), ...(pz.dice ? { dice: pz.dice } : {}), ...(pz.perPlayer ? { perPlayer: true } : {}) });
         if (pz.text && pz.layout === 'text') for (const c of copiesOf(s, z)) c.text = pz.text;
         zoneOf[pz.key] = z.group ?? z.id;
       }
@@ -2200,7 +2308,10 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'loadDeck': {
       if (s.decks[action.deck.id]) fail('DECK_LOADED', 'That deck is already loaded');
       let home: Zone;
-      if (action.zone && s.zones[action.zone]) home = s.zones[action.zone];
+      if (action.zone && s.zones[action.zone]) {
+        home = s.zones[action.zone];
+        noCards(home);
+      }
       else {
         const piles = Object.values(s.decks).length;
         home = addZone(s, { name: action.deck.name, layout: 'pile', x: 0.1 + piles * 0.15, y: 0.1 }, 'pileRow');
@@ -2536,6 +2647,7 @@ const NO_HISTORY = new Set([
   'view',
   'unview',
   'areaEdit',
+  'dicePick',
 ]);
 
 /** log-rewind: membership and deck changes cannot be rolled back: going back stops at them. */
@@ -2553,6 +2665,17 @@ const HISTORY_BARRIER = new Set([
   'moveSeat',
   'resolveVacated',
 ]);
+
+/** dice-zones: a restored table keeps the players' current dice selections, as far as its dice allow. */
+function keepPicks(restored: TableState, cur: TableState) {
+  const now = new Set(Object.values(cur.zones).map(slotOf));
+  // a zone that comes back with this keeps the selections it went with
+  const back = Object.entries(restored.dicePicks ?? {}).filter(([zone]) => !now.has(zone));
+  const picks = { ...Object.fromEntries(back), ...structuredClone(cur.dicePicks ?? {}) };
+  if (Object.keys(picks).length) restored.dicePicks = picks;
+  else delete restored.dicePicks;
+  prunePicks(restored);
+}
 
 export interface HistoryEntry {
   logId: number;
@@ -2591,7 +2714,7 @@ export class TableEngine {
     this.state = res.state;
     this.record(action, prev.logSeq);
     // request bookkeeping (expiry, an asker leaving the view) is not anyone's action: it must not end an undo window
-    if (action.type === 'requestExpire' || action.type === 'seeDrop') return res;
+    if (action.type === 'requestExpire' || action.type === 'seeDrop' || action.type === 'dicePick') return res;
     if (actor && UNDOABLE.has(action.type)) {
       // free-zone-group-tools: one Undo takes back a run of step moves
       const key = action.type === 'arrangeCards' && action.verb === 'moved' ? `moved:${zoneOfCard(prev, action.cards[0])}` : undefined;
@@ -2620,6 +2743,8 @@ export class TableEngine {
     restored.idSeq = Math.max(restored.idSeq, cur.idSeq);
     // an undo must not bring back a request that has been answered, cancelled or has expired since
     restored.seeRequests = structuredClone(cur.seeRequests ?? []);
+    // dice-zones: nobody's dice selection is undone
+    keepPicks(restored, cur);
     // area locks and Show views are not undone; areas come back with the zones they show
     restored.areaLocks = structuredClone(cur.areaLocks ?? {});
     restored.views = structuredClone(cur.views ?? []).filter((v) => restored.zones[v.zone]);
@@ -2652,6 +2777,7 @@ export class TableEngine {
     restored.seeRequests = structuredClone(cur.seeRequests ?? []);
     restored.areaLocks = structuredClone(cur.areaLocks ?? {});
     restored.views = structuredClone(cur.views ?? []).filter((v) => restored.zones[v.zone]);
+    keepPicks(restored, cur);
     restored.hostId = cur.hostId;
     restored.settings = structuredClone(cur.settings);
     restored.mode = cur.mode;

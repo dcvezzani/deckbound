@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CardView, HandView, RequestView, TableView, ZoneView } from '@vct/shared';
-import { MAX_IDLE_DAYS, MIN_IDLE_DAYS } from '@vct/shared';
+import { MAX_IDLE_DAYS, MIN_IDLE_DAYS, holdsCards } from '@vct/shared';
 import { useCountdown } from './requestCountdown';
 import { PLAYER_COLORS, Sheet } from '../components/ui';
 import { addPhoneGuest, phonePeople, phoneTable, removePhoneGuest } from '../lib/guests';
@@ -1010,7 +1010,7 @@ function PhonePlayers({ view }: { view: TableView }) {
 /** empty-seat-cleanup: empty seats that still hold cards, each cleared to a pile the host picks. */
 function EmptySeats({ view }: { view: TableView }) {
   const [to, setTo] = useState<Record<string, string>>({});
-  const piles = view.zones.filter((z) => z.kind === 'shared' && z.layout !== 'text' && z.layout !== 'counters');
+  const piles = view.zones.filter((z) => z.kind === 'shared' && holdsCards(z.layout));
   const held = view.seats
     .filter((x) => !x.playerId)
     .map((x) => ({

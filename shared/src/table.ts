@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { CardDefSchema, ImageIdSchema, type CardDef } from './cards.js';
+import { DiceListSchema, DiceSetSchema, type DicePicks, type DiceRoll, type DiceSet } from './dice.js';
 import type { Plan } from './setups.js';
 
 export const MAX_SEATS = 12;
 export const UNDO_WINDOW_MS = 10_000;
 
 export type TableMode = 'realtime' | 'turn';
-export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters' | 'text';
+export type ZoneLayout = 'pile' | 'spread' | 'column' | 'free' | 'counters' | 'text' | 'dice';
 export type ZoneWidth = 'fit' | 'half' | 'full';
-const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters', 'text'] as const;
+export const LAYOUTS = ['pile', 'spread', 'column', 'free', 'counters', 'text', 'dice'] as const;
+/** Counter, text and dice zones hold no cards. */
+export const holdsCards = (layout: ZoneLayout): boolean => layout !== 'counters' && layout !== 'text' && layout !== 'dice';
 /** free-zone-group-tools: a free zone grows downwards; y is in units of its 190px base height. */
 export const FREE_Y_MAX = 50;
 /** text-zones: the longest text a text zone holds. */
@@ -17,7 +20,7 @@ const WIDTHS = ['fit', 'half', 'full'] as const;
 
 /** Width a zone takes in the board's flow when the host has not chosen one (zone-arrangement). */
 export function defaultZoneWidth(layout: ZoneLayout): ZoneWidth {
-  return layout === 'pile' || layout === 'column' ? 'fit' : 'full'; // counters, text: full
+  return layout === 'pile' || layout === 'column' ? 'fit' : 'full'; // counters, text, dice: full
 }
 /** shared: one zone for everyone; hand: a seat's private hand; player: one copy per seat of a per-player zone. */
 export type ZoneKind = 'shared' | 'hand' | 'player';
@@ -103,6 +106,12 @@ export interface Zone {
   slots?: { x: number; y: number }[];
   /** free-zone-card-positions: false turns snapping to the positions off (missing = on). */
   slotSnap?: false;
+  /** dice-zones: the dice it holds and the table default. */
+  dice?: DiceSet;
+  /** dice-zones: what each rolled die reads (missing = not rolled yet). */
+  diceValues?: Record<string, number>;
+  /** dice-zones: the last roll here. */
+  lastRoll?: DiceRoll;
 }
 
 export interface Seat {
@@ -256,6 +265,8 @@ export interface TableState {
   areaLocks: Record<string, string>;
   /** Show: who is looking at which hidden cards. */
   views: ZoneViewing[];
+  /** dice-zones: each player's own dice selections (missing on older tables). */
+  dicePicks?: DicePicks;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,6 +294,7 @@ export const ZoneDefSchema = z.object({
   face: z.enum(['up', 'down']).optional(),
   perPlayer: z.boolean().optional(),
   text: z.string().max(ZONE_TEXT_MAX).optional(),
+  dice: DiceSetSchema.optional(),
   h: z.number().min(0.5).max(FREE_Y_MAX).optional(),
   lockH: z.boolean().optional(),
   slots: slotList.optional(),
@@ -410,6 +422,7 @@ export const ActionSchema = z.discriminatedUnion('type', [
     y: z.number().min(0).max(1).optional(),
     /** zone-library: the rest of a saved zone's definition (each only where the layout has it). */
     text: z.string().max(ZONE_TEXT_MAX).optional(),
+    dice: DiceSetSchema.optional(),
     h: z.number().min(0.5).max(FREE_Y_MAX).optional(),
     lockH: z.boolean().optional(),
     slots: slotList.optional(),
@@ -432,6 +445,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     snap: z.enum(['off', 'cards', 'grid']).nullable().optional(),
     /** null returns to Default. */
     face: z.enum(['up', 'down']).nullable().optional(),
+    /** dice-zones: the dice and the table default. */
+    dice: DiceSetSchema.optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),
@@ -528,6 +543,11 @@ export const ActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setNotes'), notes: z.string().max(5000) }),
   /** text-zones: change what a text zone says (any seated player). */
   z.object({ type: z.literal('zoneText'), zone: id, text: z.string().max(ZONE_TEXT_MAX + 100) }),
+  // --- dice-zones
+  /** My whole selection in a dice zone (empty = roll all; null = back to the table default). */
+  z.object({ type: z.literal('dicePick'), zone: id, dice: DiceListSchema.nullable() }),
+  /** Roll a zone's dice: the given ones, or the picks of the player it is for. `as`: the seat rolled for (missing = me). */
+  z.object({ type: z.literal('diceRoll'), zone: id, as: id.optional(), dice: DiceListSchema.optional() }),
   // --- turns
   z.object({ type: z.literal('setMode'), mode: z.enum(['realtime', 'turn']), active: id.optional() }),
   z.object({ type: z.literal('endTurn') }),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DicePicks, DiceRoll, DiceSet } from './dice.js';
 import { ActionSchema, type Area, type ZoneViewing, type Counter, type LogEntry, type Participant, type TableMode, type TableSettings, type ZoneKind, type ZoneLayout, type ZoneWidth } from './table.js';
 import type { CardDef } from './cards.js';
 
@@ -79,6 +80,10 @@ export interface ZoneView {
   group?: string;
   /** text-zones: what a text zone says (public). */
   text?: string;
+  /** dice-zones: the dice and table default, what they read, and the last roll (public). */
+  dice?: DiceSet;
+  diceValues?: Record<string, number>;
+  lastRoll?: DiceRoll;
   cards: CardView[];
 }
 
@@ -190,12 +195,15 @@ export interface TableView {
   areaLocks: Record<string, string>;
   /** Show: who is privately looking at which zone. Everyone gets the full list. */
   views: ZoneViewing[];
+  /** dice-zones: every player's own dice selections, by zone (or per-player group) and player. */
+  dicePicks: DicePicks;
 }
 
 export type AnimView =
   | { kind: 'move' | 'deal'; actor: string | null; items: { from: string; to: string; fromH?: string; toH: string }[] }
   | { kind: 'flip'; actor: string | null; handles: string[] }
-  | { kind: 'shuffle'; actor: string | null; zone: string };
+  | { kind: 'shuffle'; actor: string | null; zone: string }
+  | { kind: 'roll'; actor: string | null; zone: string; dice: string[] };
 
 export interface TablePatch {
   version: number;

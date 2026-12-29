@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { SetupContent, SetupDetail, SetupSummary, SetupZone } from '@vct/shared';
+import { DEFAULT_DICE, holdsCards } from '@vct/shared';
+import { DiceFields } from '../deck/DiceZone';
 import { api } from '../lib/api';
 import { Tabs } from '../components/ui';
 import { useApp } from '../store/app';
@@ -297,7 +299,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
       f(c.areas, c);
     });
   const inNoArea = (key: string) => !!content.areas && !content.areas.some((a) => a.zones.some((x) => x.key === key));
-  const homeChoices = content.zones.filter((z) => !z.perSeat && z.layout !== 'text' && z.layout !== 'counters');
+  const homeChoices = content.zones.filter((z) => !z.perSeat && holdsCards(z.layout));
   const disabled = archived || !setup.mine;
   const unshareable = setup.slots.filter((x) => x.defaultDeckId && !x.defaultDeckShareable);
   const shareUrl = setup.shareToken ? `${location.origin}/s/${setup.shareToken}` : '';
@@ -562,12 +564,16 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                       delete zz.slotSnap;
                     }
                     // text-zones: a text zone is dealt no cards; only it has text
-                    if (zz.layout === 'text') {
+                    if (zz.layout === 'text' || zz.layout === 'dice') {
                       zz.down = 0;
                       zz.up = 0;
                       delete zz.face;
                       delete zz.slot;
-                    } else delete zz.text;
+                    }
+                    if (zz.layout !== 'text') delete zz.text;
+                    // dice-zones: only a dice zone has dice
+                    if (zz.layout === 'dice') zz.dice ??= structuredClone(DEFAULT_DICE);
+                    else delete zz.dice;
                   })
                 }>
                 <option value="pile">Pile</option>
@@ -576,7 +582,11 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <option value="free">Free</option>
                 {z.layout === 'counters' && <option value="counters">Counters</option>}
                 {!z.private && <option value="text">Text</option>}
+                {!z.private && <option value="dice">Dice</option>}
               </select>
+              {z.layout === 'dice' && (
+                <DiceFields label={`Zone ${i + 1} dice`} value={z.dice ?? DEFAULT_DICE} disabled={disabled} onChange={(v) => update((c) => void (c.zones[i].dice = v))} />
+              )}
               {z.layout === 'text' && (
                 <textarea aria-label={`Zone ${i + 1} text`} rows={2} maxLength={500} placeholder="Starting text" value={z.text ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value.trim() ? (c.zones[i].text = e.target.value) : delete c.zones[i].text))} />
               )}
@@ -587,14 +597,14 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 <option value="full">Full</option>
               </select>
               {/* zone-arrival-face: every card placed in the zone turns this way (Default: played from a hand face up, others keep their face) */}
-              {z.layout !== 'text' && (
+              {z.layout !== 'text' && z.layout !== 'dice' && (
               <select aria-label={`Zone ${i + 1} face on arrival`} value={z.face ?? ''} disabled={disabled} onChange={(e) => update((c) => void (e.target.value ? (c.zones[i].face = e.target.value as 'up' | 'down') : delete c.zones[i].face))}>
                 <option value="">Arrive: default</option>
                 <option value="up">Arrive face up</option>
                 <option value="down">Arrive face down</option>
               </select>
               )}
-              {z.layout !== 'text' && (
+              {z.layout !== 'text' && z.layout !== 'dice' && (
                 <>
               <CountText caption="Face down" label={`Zone ${i + 1} face down`} value={z.down} onChange={(v) => update((c) => void (c.zones[i].down = v))} />
               <CountText caption="Face up" label={`Zone ${i + 1} face up`} value={z.up} onChange={(v) => update((c) => void (c.zones[i].up = v))} />
@@ -660,7 +670,7 @@ function SetupEditor({ setup, reload, share }: { setup: SetupDetail; reload: () 
                 </label>
               )}
               {/* deal-source-visible: a zone that deals says which deck it deals from */}
-              {content.slots.length > 0 && z.layout !== 'text' && (z.down !== 0 || z.up !== 0) && (
+              {content.slots.length > 0 && z.layout !== 'text' && z.layout !== 'dice' && (z.down !== 0 || z.up !== 0) && (
                 <span className="row small-text" style={{ gap: 4, margin: 0 }}>
                   From:
                   {content.slots.length > 1 ? (

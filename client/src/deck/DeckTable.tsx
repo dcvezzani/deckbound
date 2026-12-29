@@ -27,6 +27,8 @@ import {
   type TableView,
   type ZoneLayout,
   type ZoneView,
+  DEFAULT_DICE,
+  holdsCards,
 } from '@vct/shared';
 import { useTable } from '../store/table';
 import { getSocket, switchPerson, useApp } from '../store/app';
@@ -53,6 +55,7 @@ import { FullView } from './CardInfo';
 import { markDropped, useTableAnims } from './anims';
 import { sendPoint, usePointPulses } from './points';
 import { TextSheet, TextZoneBody } from './TextZone';
+import { DiceFields, DiceZoneBody, RollForSheet } from './DiceZone';
 import { initialsOf, moverOf } from '../lib/mover';
 import { inkOn } from '../table/anim';
 import { markerShown, useMarkers } from './markers';
@@ -105,6 +108,7 @@ const LAYOUT_NAMES: Record<ZoneLayout, string> = {
   free: 'Free',
   counters: 'Counters',
   text: 'Text',
+  dice: 'Dice',
 };
 
 async function act(action: Action) {
@@ -1002,7 +1006,7 @@ function ZonesEditSheet({ view, areaId, onClose }: { view: TableView; areaId: st
   const allSlots = isFree && !kind && zones.every((z) => !!z.slots?.length);
   const losing =
     kind && kind !== 'free' ? zones.filter((z) => z.layout === 'free' && z.cards.length).length : 0;
-  const mustEmpty = kind === 'counters' || kind === 'text' ? zones.filter((z) => z.cards.length) : [];
+  const mustEmpty = kind && !holdsCards(kind) ? zones.filter((z) => z.cards.length) : [];
   const save = async () => {
     const set: Record<string, unknown> = {};
     if (width) set.width = width;
@@ -1011,7 +1015,7 @@ function ZonesEditSheet({ view, areaId, onClose }: { view: TableView; areaId: st
     if (overlap !== undefined && all((l) => l === 'column')) set.overlap = overlap;
     if (drop && all(offersDrop)) set.drop = drop === 'default' ? null : drop;
     if (snap && isFree) set.snap = snap === 'default' ? null : snap;
-    if (face && all((l) => l !== 'counters' && l !== 'text')) set.face = face === 'default' ? null : face;
+    if (face && all(holdsCards)) set.face = face === 'default' ? null : face;
     if (lockH !== undefined && isFree) set.lockH = lockH;
     if (slotSnap !== undefined && allSlots) set.slotSnap = slotSnap;
     const heights: Record<string, number> = {};
@@ -1148,7 +1152,7 @@ function ZonesEditSheet({ view, areaId, onClose }: { view: TableView; areaId: st
             onChange={setSlotSnap}
           />
         )}
-        {all((l) => l !== 'counters' && l !== 'text') && (
+        {all(holdsCards) && (
           <MixedSelect
             id="dk-gf"
             label="Face on arrival"
@@ -1183,7 +1187,7 @@ function emptyZones(view: TableView, areaId: string) {
   const out: { id: string; name: string; also: string[] }[] = [];
   for (const slot of area?.slots ?? []) {
     const z = zoneOfSlot(view, slot);
-    if (!z || z.kind === 'hand' || z.layout === 'text' || z.layout === 'counters') continue;
+    if (!z || z.kind === 'hand' || !holdsCards(z.layout)) continue;
     const id = z.kind === 'player' && z.group ? z.group : z.id;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -1440,13 +1444,14 @@ function ZoneBox({
     body = <FreeBody view={view} zone={zone} edit={!!edit} />;
   } else if (zone.layout === 'counters') body = <Counters view={view} zone={zone} />;
   else if (zone.layout === 'text') body = <TextZoneBody view={view} zone={zone} />;
+  else if (zone.layout === 'dice') body = zone.dice ? <DiceZoneBody view={view} zone={zone} /> : null;
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
       className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}${picked ? ' zpicked' : ''}`}
       style={{ ['--n' as string]: Math.max(2, zone.cards.length) } as CSSProperties}
       data-z={zone.id}
-      {...(zone.layout === 'counters' || zone.layout === 'text' ? {} : { 'data-t': `zone:${zone.id}` })}
+      {...(holdsCards(zone.layout) ? { 'data-t': `zone:${zone.id}` } : {})}
       aria-label={title}
     >
       <div
@@ -1469,7 +1474,7 @@ function ZoneBox({
             : {})}
       >
         <b>{short ? zone.name : title}</b>
-        {zone.layout !== 'counters' && zone.layout !== 'text' && <span>{zone.cards.length}</span>}
+        {holdsCards(zone.layout) && <span>{zone.cards.length}</span>}
         <Watchers view={view} zone={zone.id} />
         {edit && <EditControls zone={zone} edit={edit} />}
       </div>
@@ -2783,7 +2788,7 @@ function AreaMap({ view, seat }: { view: TableView; seat: string | null }) {
               {areaZones(view, a.id, seat).map((z) => (
                 <span key={z.id} className="dk-mz">
                   {z.kind === 'player' ? zoneTitle(view, z, false) : z.name}
-                  {z.layout === 'counters' || z.layout === 'text' ? '' : ` · ${z.cards.length}`}
+                  {holdsCards(z.layout) ? ` · ${z.cards.length}` : ''}
                 </span>
               ))}
             </div>
@@ -2862,6 +2867,16 @@ function DeckSheets({ view, seat, areaId }: { view: TableView; seat: string | nu
       return <ZonesMoreSheet areaId={areaId} onClose={close} />;
     case 'text':
       return <TextSheet view={view} zoneId={sheet.zone} onClose={close} />;
+    case 'rollFor':
+      return (
+        <RollForSheet
+          view={view}
+          zones={diceZonesHere(view, areaId)}
+          zoneId={sheet.zone}
+          seatId={sheet.seat}
+          onClose={close}
+        />
+      );
   }
 }
 
@@ -3038,7 +3053,7 @@ function ZoneSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
   const z = view.zones.find((x) => x.id === zoneId);
   if (!z) return null;
   const pile = z.layout === 'pile';
-  const cardy = z.layout !== 'counters' && z.layout !== 'text';
+  const cardy = holdsCards(z.layout);
   const hidden = cardy && z.cards.some((c) => !c.known);
   const myHand = handOf(view, view.me.seatId);
   const ro = view.me.spectator;
@@ -3047,7 +3062,7 @@ function ZoneSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
     onClose();
   };
   return (
-    <Sheet title={`${zoneTitle(view, z)} · ${z.cards.length}`} onClose={onClose}>
+    <Sheet title={cardy ? `${zoneTitle(view, z)} · ${z.cards.length}` : zoneTitle(view, z)} onClose={onClose}>
       {pile && <p className="muted">Or pull the top card up to drag it.</p>}
       {ro && pile && z.cards[0] && (
         <div className="actions">
@@ -3163,7 +3178,8 @@ function DealSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
     setPins(p);
     saveDealPins(view.id, zoneId, p);
   };
-  const pinTitle = (on: boolean) => (on ? 'Kept for the next deal from this pile' : 'Keep this for the next deal from this pile');
+  const pinTitle = (on: boolean) =>
+    on ? 'Kept for the next deal from this pile' : 'Keep this for the next deal from this pile';
   if (!z) return null;
   const toggle = (id: string) => setTo((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
   const me = view.me.seatId;
@@ -3293,6 +3309,15 @@ function PeekSheet({ view, zoneId, onClose }: { view: TableView; zoneId: string;
  * The player menu (hold a chip): everything about that player in one place. Turn changes still ask for confirmation;
  * on a shared phone it switches the phone to that person behind the pass cover.
  */
+/** dice-zones: the dice zones of the area on screen, a one-per-player zone once. */
+function diceZonesHere(view: TableView, areaId = currentArea(view, useDeck.getState().area)?.id) {
+  if (!areaId) return [];
+  const seen = shownSeatOf(view, useDeck.getState().viewSeat);
+  return areaZones(view, areaId, seen).filter(
+    (z, i, all) => z.layout === 'dice' && all.findIndex((x) => (x.group ?? x.id) === (z.group ?? z.id)) === i,
+  );
+}
+
 function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; onClose: () => void }) {
   const [confirm, setConfirm] = useState<'done' | 'turn' | 'kick' | null>(null);
   const [withPrivate, setWithPrivate] = useState(true);
@@ -3403,6 +3428,11 @@ function PlayerMenu({ view, seat, onClose }: { view: TableView; seat: string; on
         {turnMode && !view.me.spectator && view.turn.active !== seat && (
           <button onClick={() => setConfirm('turn')}>
             {mine ? 'Make it my turn' : `Make it ${s.name}'s turn`}
+          </button>
+        )}
+        {!mine && !view.me.spectator && s.playerId && !!diceZonesHere(view).length && (
+          <button onClick={() => useDeck.getState().setSheet({ kind: 'rollFor', seat })}>
+            Roll dice for {s.name}
           </button>
         )}
         {person && person.id !== meId && (
@@ -3618,6 +3648,7 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
   const [showAs, setShowAs] = useState<'players' | 'zones'>('players');
   const [added, setAdded] = useState('');
   const [from, setFrom] = useState<'new' | 'saved'>('new');
+  const [dice, setDice] = useState(DEFAULT_DICE);
   return (
     <Sheet title="Add a zone" onClose={onClose}>
       <div className="dk-seg" role="radiogroup" aria-label="Add">
@@ -3644,7 +3675,8 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
               ...(overlap && layout === 'column' ? { overlap: true } : {}),
               ...(drop !== 'default' && offersDrop(layout) ? { drop } : {}),
               ...(snapTo !== 'default' && layout === 'free' ? { snap: snapTo } : {}),
-              ...(face !== 'default' && layout !== 'counters' && layout !== 'text' ? { face } : {}),
+              ...(face !== 'default' && holdsCards(layout) ? { face } : {}),
+              ...(layout === 'dice' ? { dice } : {}),
               ...(perPlayer
                 ? { perPlayer: true, copies, ...(showAs === 'zones' ? { as: 'zones' as const } : {}) }
                 : {}),
@@ -3688,9 +3720,8 @@ function AddZoneSheet({ view, areaId, onClose }: { view: TableView; areaId: stri
           )}
           {offersDrop(layout) && <DropSpotChoice id="dk-zd" value={drop} onChange={setDrop} />}
           {layout === 'free' && <SnapChoiceSelect id="dk-zs" value={snapTo} onChange={setSnapTo} />}
-          {layout !== 'counters' && layout !== 'text' && (
-            <FaceChoice id="dk-zf" value={face} onChange={setFace} />
-          )}
+          {layout === 'dice' && <DiceFields value={dice} onChange={setDice} />}
+          {holdsCards(layout) && <FaceChoice id="dk-zf" value={face} onChange={setFace} />}
           <p className="small-text" role="status" data-testid="zone-added">
             {added}
           </p>
@@ -3811,6 +3842,7 @@ function ZoneEditSheet({
   const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
   const [snapTo, setSnapTo] = useState<SnapChoice>(z?.snap ?? 'default');
   const [face, setFace] = useState<ArrivalFace>(z?.face ?? 'default');
+  const [dice, setDice] = useState(z?.dice ?? DEFAULT_DICE);
   // switch-per-player: shared and one per player can be switched; the copies choice and Show as come with a new switch
   const wasPer = z?.kind === 'player';
   const [perPlayer, setPerPlayer] = useState(wasPer);
@@ -3849,7 +3881,8 @@ function ZoneEditSheet({
               overlap: overlap && layout === 'column',
               drop: drop !== 'default' && offersDrop(layout) ? drop : null,
               snap: snapTo !== 'default' && layout === 'free' ? snapTo : null,
-              face: face !== 'default' && layout !== 'counters' && layout !== 'text' ? face : null,
+              face: face !== 'default' && holdsCards(layout) ? face : null,
+              ...(layout === 'dice' ? { dice } : {}),
             })) &&
             (layout !== 'free' || lockH === !!z.lockH || (await act(lockAction(afterId, lockH)))) &&
             (layout !== 'free' ||
@@ -3937,9 +3970,8 @@ function ZoneEditSheet({
             )}
           </div>
         )}
-        {layout !== 'counters' && layout !== 'text' && (
-          <FaceChoice id="dk-ef" value={face} onChange={setFace} />
-        )}
+        {layout === 'dice' && <DiceFields value={dice} onChange={setDice} />}
+        {holdsCards(layout) && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
         {z.kind !== 'hand' && (
           <label className="row small-text" style={{ marginTop: 8 }}>
             <input type="checkbox" checked={perPlayer} onChange={(e) => setPerPlayer(e.target.checked)} /> One
@@ -3949,7 +3981,9 @@ function ZoneEditSheet({
         {switching && perPlayer && (
           <>
             <p className="small-text muted" data-testid="switch-note">
-              Its cards go to your own copy.
+              {holdsCards(z.layout)
+                ? 'Its cards go to your own copy.'
+                : 'What it shows now goes to your own copy.'}
             </p>
             <CopiesChoice view={view} value={copies} onChange={setCopies} id="dk-ec" />
             <ShowAsChoice value={newAs} onChange={setNewAs} id="dk-eas" />
@@ -3957,7 +3991,9 @@ function ZoneEditSheet({
         )}
         {switching && !perPlayer && (
           <p className="small-text muted" data-testid="switch-note">
-            Every player&apos;s cards are gathered into one zone, player by player.
+            {holdsCards(z.layout)
+              ? "Every player's cards are gathered into one zone, player by player."
+              : 'The shared zone shows what your own copy shows now.'}
           </p>
         )}
         {hasShowAs && !switching && (
@@ -4001,7 +4037,7 @@ function ZoneRemoveSheet({
   const copies = z.kind === 'player' ? view.zones.filter((x) => x.group === z.group) : [z];
   const cards = copies.reduce((n, c) => n + c.cards.length, 0);
   const targets = view.zones.filter(
-    (x) => x.kind === 'shared' && x.layout !== 'counters' && !copies.includes(x),
+    (x) => x.kind === 'shared' && holdsCards(x.layout) && !copies.includes(x),
   );
   return (
     <Sheet title={`Remove ${z.name}?`} onClose={onClose}>
@@ -4449,9 +4485,19 @@ function useSwipeClose(ref: React.RefObject<HTMLDivElement>, onClose: () => void
  * turn-based mode: then it reads Next for the active player (a tap ends the turn) or whose turn it is for others (a
  * tap only says so), and a press held for HOLD_MS offers to switch modes.
  */
-function ModePill({ view, collapsed, onSwitch }: { view: TableView; collapsed: boolean; onSwitch: () => void }) {
+function ModePill({
+  view,
+  collapsed,
+  onSwitch,
+}: {
+  view: TableView;
+  collapsed: boolean;
+  onSwitch: () => void;
+}) {
   const turnButton = collapsed && view.mode === 'turn' && !view.me.spectator;
-  const hold = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const hold = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(
+    null,
+  );
   const swallow = useRef(false);
   const cancel = () => {
     if (hold.current) clearTimeout(hold.current.t);

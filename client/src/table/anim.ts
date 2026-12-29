@@ -113,6 +113,7 @@ function runEffect(view: TableView, a: AnimView, prev: Map<string, DOMRect>) {
     if (first) actorLabel(view, a.actor, first.getBoundingClientRect());
     return;
   }
+  if (a.kind === 'roll') return;
   // move / deal: cards going to a hidden hand (rendered as a seat marker) travel as ghosts
   let labelled = false;
   a.items.forEach((it, i) => {

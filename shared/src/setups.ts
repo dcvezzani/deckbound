@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { TableState, Zone, ZoneLayout, ZoneWidth } from './table.js';
-import { ZONE_TEXT_MAX, FREE_Y_MAX } from './table.js';
+import { DiceSetSchema, type DiceSet } from './dice.js';
+import { ZONE_TEXT_MAX, FREE_Y_MAX, LAYOUTS, holdsCards } from './table.js';
 import { boardSlots } from './visibility.js';
 
 /**
@@ -35,9 +36,11 @@ export const SetupZoneSchema = z.object({
   key,
   /** For per-seat zones, `{name}` is replaced by the player's name. */
   name: label,
-  layout: z.enum(['pile', 'spread', 'column', 'free', 'counters', 'text']),
+  layout: z.enum(LAYOUTS),
   /** text-zones: a text zone's starting text (every copy of a per-seat zone). */
   text: z.string().max(ZONE_TEXT_MAX).optional(),
+  /** dice-zones: a dice zone's dice and table default. */
+  dice: DiceSetSchema.optional(),
   width: z.enum(['fit', 'half', 'full']).optional(),
   newRow: z.boolean().optional(),
   compact: z.boolean().optional(),
@@ -128,6 +131,7 @@ export interface PlanZone {
   color?: string;
   /** text-zones: a text zone's starting text. */
   text?: string;
+  dice?: DiceSet;
   /** One copy per seat (per-player zone); deals target `{ zone, seat }`. */
   perPlayer?: boolean;
   /** setup-private-cards: each player's private cards go here. */
@@ -203,11 +207,13 @@ export function checkSetup(c: SetupContent): string | null {
     const z = h ? zones.get(h) : undefined;
     if (!z) return `Deck slot "${s.label}" needs a home zone`;
     if (z.perSeat) return `Deck slot "${s.label}" cannot live in a per-seat zone`;
-    if (z.layout === 'text' || z.layout === 'counters') return `Deck slot "${s.label}" needs a zone that holds cards`;
+    if (!holdsCards(z.layout)) return `Deck slot "${s.label}" needs a zone that holds cards`;
   }
   // text-zones: text zones hold no cards; only text zones hold text
   for (const z of c.zones) {
     if (z.layout === 'text' && (z.down !== 0 || z.up !== 0)) return `Text zone "${z.name}" cannot be dealt cards`;
+    if (z.layout === 'dice' && (z.down !== 0 || z.up !== 0)) return `Dice zone "${z.name}" cannot be dealt cards`;
+    if (z.dice && z.layout !== 'dice') return `Only dice zones have dice ("${z.name}")`;
     if (z.text && z.layout !== 'text') return `Only text zones have text ("${z.name}")`;
   }
   for (const z of c.zones) if (z.slot && !slots.has(z.slot)) return `Zone "${z.name}" uses a missing deck slot`;
@@ -259,7 +265,7 @@ export function expandSetup(c: SetupContent, input: ExpandInput): ExpandResult {
   const zones: PlanZone[] = [];
   const dealZones: { to: PlanTarget; z: SetupZone }[] = [];
   for (const z of c.zones) {
-    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}), ...(z.layout === 'free' && z.spots?.length ? { spots: z.spots } : {}), ...(z.layout === 'free' && z.h ? { h: z.h } : {}), ...(z.layout === 'free' && z.h && z.lockH ? { lockH: true } : {}), ...(z.layout === 'free' && z.slots?.length ? { slots: z.slots } : {}), ...(z.layout === 'free' && z.slotSnap === false ? { slotSnap: false as const } : {}) };
+    const base = { layout: z.layout, ...(z.width ? { width: z.width } : {}), ...(z.color ? { color: z.color } : {}), ...(z.newRow ? { newRow: true } : {}), ...(z.compact ? { compact: true } : {}), ...(z.overlap ? { overlap: true } : {}), ...(z.drop ? { drop: z.drop } : {}), ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}), ...(z.face ? { face: z.face } : {}), ...(z.layout === 'text' && z.text ? { text: z.text } : {}), ...(z.layout === 'dice' && z.dice ? { dice: z.dice } : {}), ...(z.layout === 'free' && z.spots?.length ? { spots: z.spots } : {}), ...(z.layout === 'free' && z.h ? { h: z.h } : {}), ...(z.layout === 'free' && z.h && z.lockH ? { lockH: true } : {}), ...(z.layout === 'free' && z.slots?.length ? { slots: z.slots } : {}), ...(z.layout === 'free' && z.slotSnap === false ? { slotSnap: false as const } : {}) };
     if (z.perSeat) {
       zones.push({ key: z.key, name: perPlayerName(z.name), ...base, perPlayer: true, ...(z.private ? { private: true } : {}) });
       input.seats.forEach((_seat, i) => dealZones.push({ to: { zone: z.key, seat: i }, z }));
@@ -437,6 +443,7 @@ export function recordSetup(state: TableState, opts: { name: string; fixed?: boo
       ...(z.snap && z.layout === 'free' ? { snap: z.snap } : {}),
       ...(z.face ? { face: z.face } : {}),
       ...(z.layout === 'text' && sample.text ? { text: sample.text } : {}),
+      ...(z.layout === 'dice' && z.dice ? { dice: structuredClone(z.dice) } : {}),
       color: z.color,
       ...(z.kind === 'player' ? { perSeat: true } : {}),
       ...(isPrivate ? { private: true } : {}),

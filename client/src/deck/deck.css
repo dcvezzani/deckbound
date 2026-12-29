@@ -2365,3 +2365,131 @@ body.dk-dragging {
 .dk-top .dk-pill-turn.mine .dk-pill-label {
   padding: 0 4px;
 }
+/* dice-zones */
+.dk-dice {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 4px 0;
+}
+.dk-dice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.dk-die {
+  --die: 52px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 3px 1px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dk-zone.compact .dk-die {
+  --die: 40px;
+}
+.dk-die:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.dk-die small {
+  font-size: 11px;
+  line-height: 1.1;
+}
+.dk-die[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: rgba(240, 196, 92, 0.22);
+}
+.dk-die[aria-pressed='true'] small {
+  font-weight: 800;
+}
+.dk-die-shape {
+  width: var(--die);
+  height: var(--die);
+  display: block;
+}
+.dk-die-shape polygon {
+  fill: #fbf7ea;
+  stroke: #4a4030;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.dk-die-shape text {
+  font-size: 40px;
+  font-weight: 800;
+  fill: #1d1a14;
+}
+.dk-die-shape.d4 text {
+  font-size: 34px;
+}
+.dk-dice-last {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.dk-dice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.dk-roll {
+  display: inline-flex;
+  gap: 2px;
+}
+.dk-roll > button {
+  min-height: 40px;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.dk-dice-actions button:not(.primary) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: inherit;
+}
+.dk-dice-default {
+  min-height: 40px;
+  font-size: 13px;
+}
+.dk-dice-fields {
+  border: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+.dk-dice-fields legend {
+  padding: 0;
+  font-weight: 600;
+}
+.dk-dice-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 14px;
+  margin-top: 6px;
+}
+.dk-dice-steps > div {
+  display: grid;
+  grid-template-columns: 34px 40px 1fr 40px;
+  align-items: center;
+  text-align: center;
+}
+.dk-dice-steps b {
+  text-align: left;
+}
+.dk-dice-steps button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
