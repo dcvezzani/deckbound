@@ -37,3 +37,12 @@ When a side's die color and glyph color, each its own or the die's, are too clos
 #### Scenario: Caused by the die
 - **WHEN** side 1 has its own black glyph color and Dave makes the die's color black
 - **THEN** the die editor says that side 1 will be hard to read
+
+## MODIFIED Requirements
+
+### Requirement: Die and glyph colors
+A design SHALL have one die color and one glyph color, used on every side that does not set its own; emoji SHALL keep their own colors. The editor SHALL show a live preview and SHALL warn, without refusing, when the two colors are hard to tell apart (a contrast below 3 to 1).
+
+#### Scenario: Colors that clash
+- **WHEN** Dave chooses a dark blue die with black glyphs
+- **THEN** the editor warns that the glyphs are hard to see, and he can still save
