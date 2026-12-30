@@ -23,10 +23,15 @@ The table default is part of the dice being saved, so the form moves it itself.
 *Alternative:* let the server guess from kinds and counts. Rejected: it can't tell a split from a removal and an addition.
 
 ### Where the button is
-On the row's color line, after the two colors, named "Give one <name> a different color" for screen readers. It shows only for plain dice with a count of 2 or more, and focus moves to the new row's die color.
+On the row's color line, after the two colors, named "Different color for one <name>" for screen readers. It shows only for plain dice with a count of 2 or more, and focus moves to the new row's die color.
 
 ## Risks / Trade-offs
 
 - [The new row looks the same until its color is changed] → it is right below, named "d6 (2)", and focused.
 - [A split in a one-per-player zone] → the map is applied to every copy's values, since the copies share the same dice.
 - [Going back or undoing] → unaffected: values and picks are part of the table's state, or handled as they are today.
+
+## As built
+
+- `splitDie`, `diceBefore` and `plainKey` are in `shared/src/dice.ts`. The last roll keeps its text, so it reads the same after a split.
+- The add-zone form and the setup editor use the same button without the map, since their dice have no values or picks.

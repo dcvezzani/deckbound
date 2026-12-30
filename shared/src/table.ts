@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CardDefSchema, ImageIdSchema, type CardDef } from './cards.js';
-import { DiceListSchema, DiceSetSchema, type DicePicks, type DiceRoll, type DiceSet } from './dice.js';
+import { DiceListSchema, DiceFromSchema, DiceSetSchema, type DicePicks, type DiceRoll, type DiceSet } from './dice.js';
 import type { Plan } from './setups.js';
 
 export const MAX_SEATS = 12;
@@ -447,6 +447,8 @@ export const ActionSchema = z.discriminatedUnion('type', [
     face: z.enum(['up', 'down']).nullable().optional(),
     /** dice-zones: the dice and the table default. */
     dice: DiceSetSchema.optional(),
+    /** split-dice-colors: with `dice`: which die each die that was split off was before. */
+    diceFrom: DiceFromSchema.optional(),
     x: z.number().min(0).max(1).optional(),
     y: z.number().min(0).max(1).optional(),
   }),

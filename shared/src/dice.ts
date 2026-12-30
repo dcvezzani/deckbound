@@ -195,6 +195,42 @@ export function onlyDice(set: DiceSet, dice: readonly string[]): string[] {
   return diceIds(set).filter((id) => want.has(id));
 }
 
+/** A key for a new entry of plain dice: "d6", else "d6b", "d6c" and so on. */
+export function plainKey(set: DiceSet, sides: number): string {
+  const taken = new Set(set.dice.map((e) => e.key));
+  let key = `d${sides}`;
+  for (let i = 11; taken.has(key); i++) key = `d${sides}${i.toString(36)}`;
+  return key;
+}
+
+/** split-dice-colors: moves the last die of an entry of plain dice to its own entry right after it (null = it can't be). */
+export function splitDie(set: DiceSet, key: string): { set: DiceSet; id: string; was: string } | null {
+  const e = set.dice.find((x) => x.key === key);
+  if (!e || e.design || e.count < 2) return null;
+  const mine = { ...e, key: plainKey(set, e.sides), count: 1 };
+  const was = `${key}-${e.count}`;
+  const id = `${mine.key}-1`;
+  const dice = set.dice.flatMap((x) => (x === e ? [{ ...e, count: e.count - 1 }, mine] : [x]));
+  return { set: tidyDice({ dice, preset: set.preset?.map((x) => (x === was ? id : x)) }), id, was };
+}
+
+/** split-dice-colors: which of these dice a die was before (new id to old id), for dice that were split off. */
+export const DiceFromSchema = z.record(dieId, dieId).refine((m) => Object.keys(m).length <= DICE_MAX, { message: 'Too many dice' });
+/** What each die of `next` was in `old`, leaving out dice that are new. A die that was split off can't be two dice. */
+export function diceBefore(old: DiceSet, next: DiceSet, from: Record<string, string> = {}): Map<string, string> {
+  const had = new Set(diceIds(old));
+  const ids = diceIds(next);
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  for (const [id, was] of Object.entries(from))
+    if (ids.includes(id) && had.has(was) && !used.has(was)) {
+      out.set(id, was);
+      used.add(was);
+    }
+  for (const id of ids) if (!out.has(id) && had.has(id) && !used.has(id)) out.set(id, id);
+  return out;
+}
+
 /** Only the faces of sides the die has, without those that are just the side's number in the die's colors. */
 export function tidyFaces(faces: Faces, n: number): Faces {
   return Object.fromEntries(Object.entries(faces).filter(([s, f]) => Number(s) <= n && !(f.kind === 'number' && f.value === Number(s) && !f.color && !f.glyph)));

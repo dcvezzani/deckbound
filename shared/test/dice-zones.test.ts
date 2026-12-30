@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { diceBefore, splitDie } from '@vct/shared';
 import {
   ActionSchema,
   DiceSetSchema,
@@ -244,5 +245,54 @@ describe('dice-zones: setups', () => {
     expect(r.ok && r.plan.zones[0]).toMatchObject({ layout: 'dice', dice });
     expect(checkSetup(content({ dice, down: 1 }))).toMatch(/cannot be dealt/);
     expect(checkSetup(content({ dice, layout: 'pile' }))).toMatch(/Only dice zones/);
+  });
+});
+
+describe('split-dice-colors', () => {
+  const two = d6(2) as DiceSet;
+  it('moves the last die to its own entry right after, with its colors and its place in the table default', () => {
+    const red = { dice: [{ key: 'd6', sides: 6, count: 3, color: '#ff0000' }, D.dice[1]], preset: ['d6-3', 'd20-1'] };
+    const a = splitDie(red, 'd6')!;
+    expect(a).toMatchObject({ id: 'd6b-1', was: 'd6-3' });
+    expect(a.set).toEqual({
+      dice: [{ ...red.dice[0], count: 2 }, { key: 'd6b', sides: 6, count: 1, color: '#ff0000' }, D.dice[1]],
+      preset: ['d6b-1', 'd20-1'],
+    });
+    expect(splitDie(a.set, 'd6')!.set.dice.map((e) => [e.key, e.count])).toEqual([['d6', 1], ['d6c', 1], ['d6b', 1], ['d20', 1]]);
+    expect(splitDie(red, 'd20')).toBeNull();
+    expect(splitDie({ dice: [{ key: 'x1', sides: 6, count: 2, design: { name: 'House', faces: {} } }] }, 'x1')).toBeNull();
+  });
+
+  it('the die keeps its value and picks; one added in its place starts new; the roll still reads 2d6', () => {
+    const { eng, act, zone } = table(two);
+    act({ type: 'diceRoll', zone: zone().id }, ALEX, { rng: seqRng([3, 5]) });
+    const [v1, v2] = [zone().diceValues!['d6-1'], zone().diceValues!['d6-2']];
+    expect(v1).not.toBe(v2);
+    act({ type: 'dicePick', zone: zone().id, dice: ['d6-1', 'd6-2'] }, SAM);
+    act({ type: 'dicePick', zone: zone().id, dice: ['d6-2'] });
+    const { set } = splitDie(two, 'd6')!;
+    const dice = { dice: [{ ...set.dice[0], count: 2 }, { ...set.dice[1], color: '#0000ff' }] };
+    act({ type: 'zoneUpdate', zone: zone().id, dice, diceFrom: { 'd6b-1': 'd6-2' } });
+    expect(zone().diceValues).toEqual({ 'd6-1': v1, 'd6b-1': v2 });
+    expect(eng.state.dicePicks![zone().id]).toEqual({ [SAM.playerId]: ['d6-1', 'd6b-1'], [ALEX.playerId]: ['d6b-1'] });
+    act({ type: 'diceRoll', zone: zone().id }, SAM);
+    expect(last(eng)).toMatch(/^Sam rolled 2d6: \d \+ \d = /);
+  });
+
+  it('works on every copy of a one-per-player zone, and an empty selection stays empty', () => {
+    const { eng, act, copy, seat } = table(two, true);
+    act({ type: 'diceRoll', zone: copy(ALEX).id }, ALEX, { rng: seqRng([1, 2]) });
+    act({ type: 'diceRoll', zone: copy(SAM).id, as: seat(SAM) }, SAM, { rng: seqRng([4, 5]) });
+    act({ type: 'dicePick', zone: copy(SAM).id, dice: [] }, SAM);
+    const was = [copy(ALEX).diceValues!['d6-2'], copy(SAM).diceValues!['d6-2']];
+    act({ type: 'zoneUpdate', zone: copy(ALEX).id, dice: splitDie(two, 'd6')!.set, diceFrom: { 'd6b-1': 'd6-2' } });
+    expect([copy(ALEX).diceValues!['d6b-1'], copy(SAM).diceValues!['d6b-1']]).toEqual(was);
+    expect(Object.values(eng.state.dicePicks!)).toEqual([{ [SAM.playerId]: [] }]);
+  });
+
+  it('ignores a map that names unknown dice or one die twice', () => {
+    const next: DiceSet = { dice: [{ key: 'a', sides: 6, count: 2 }, { key: 'd6', sides: 6, count: 1 }] };
+    expect([...diceBefore(two, next, { 'a-1': 'd6-2', 'a-2': 'd6-2', 'zz-1': 'd6-1' })]).toEqual([['a-1', 'd6-2'], ['d6-1', 'd6-1']]);
+    expect([...diceBefore(two, next, { 'a-1': 'd20-1' })]).toEqual([['d6-1', 'd6-1']]);
   });
 });

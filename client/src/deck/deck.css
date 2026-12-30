@@ -2540,8 +2540,13 @@ body.dk-dragging {
 .dk-dice-colors {
   grid-column: 2 / -1;
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   font-size: 14px;
+}
+.dk-dice-entries .dk-dice-colors button {
+  padding: 0 12px;
 }
 .dk-dice-colors label,
 .dk-die-colors label {

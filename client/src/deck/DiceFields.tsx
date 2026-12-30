@@ -1,5 +1,5 @@
 /** custom-dice: the dice a zone holds and its table default: used by Add zone, Edit zone and the setup editor. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DICE_MAX,
   DIE_COLOR,
@@ -8,6 +8,8 @@ import {
   diceTotal,
   entryName,
   faceOf,
+  plainKey,
+  splitDie,
   tidyDice,
   zoneFaces,
   type DiceSet,
@@ -32,9 +34,8 @@ export function addDie(set: DiceSet, die: Omit<DieEntry, 'key' | 'count'>): Dice
   const at = set.dice.find((e) => same(e, die));
   if (at) return { ...set, dice: set.dice.map((e) => (e === at ? { ...e, count: e.count + 1 } : e)) };
   const taken = (k: string) => set.dice.some((e) => e.key === k);
-  let key = die.design ? '' : `d${die.sides}`;
-  for (let i = 0; !key || taken(key); i++)
-    key = die.design ? `x${Math.random().toString(36).slice(2, 8)}` : `d${die.sides}${(i + 11).toString(36)}`;
+  let key = die.design ? '' : plainKey(set, die.sides);
+  while (!key || taken(key)) key = `x${Math.random().toString(36).slice(2, 8)}`;
   return { ...set, dice: [...set.dice, { ...die, key, count: 1 }] };
 }
 
@@ -45,7 +46,8 @@ export function DiceFields({
   disabled = false,
 }: {
   value: DiceSet;
-  onChange: (v: DiceSet) => void;
+  /** `split`: the die that was split off: its id now, and before (split-dice-colors). */
+  onChange: (v: DiceSet, split?: { id: string; was: string }) => void;
   label?: string;
   disabled?: boolean;
 }) {
@@ -70,6 +72,20 @@ export function DiceFields({
         dice: value.dice.flatMap((e) => (e.key !== key ? [e] : f ? [{ ...e, ...f }] : [])),
       }),
     );
+  // split-dice-colors: the new row's color is next
+  const list = useRef<HTMLUListElement>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    list.current?.querySelector<HTMLElement>(`[data-entry="${fresh}"] input`)?.focus();
+    setFresh(null);
+  }, [fresh]);
+  const split = (key: string) => {
+    const r = splitDie(value, key);
+    if (!r) return;
+    onChange(r.set, { id: r.id, was: r.was });
+    setFresh(r.id.slice(0, r.id.lastIndexOf('-')));
+  };
   const other = Number(sides);
   const otherOk = Number.isInteger(other) && other >= SIDES_MIN && other <= SIDES_MAX;
   const addOther = () => {
@@ -87,11 +103,11 @@ export function DiceFields({
       <legend>
         {label} <small>{`${n} of ${DICE_MAX}`}</small>
       </legend>
-      <ul className="dk-dice-entries">
+      <ul ref={list} className="dk-dice-entries">
         {value.dice.map((e, i) => {
           const name = nameOf(e, i);
           return (
-            <li key={e.key} role="group" aria-label={name}>
+            <li key={e.key} role="group" aria-label={name} data-entry={e.key}>
               <DieShape sides={e.sides} color={e.color} glyph={e.glyph} face={faceOf(e.design?.faces, 1)} />
               <b>{name}</b>
               <button
@@ -139,6 +155,16 @@ export function DiceFields({
                     />{' '}
                     Numbers
                   </label>
+                  {e.count > 1 && (
+                    <button
+                      type="button"
+                      className="small"
+                      aria-label={`Different color for one ${name}`}
+                      onClick={() => split(e.key)}
+                    >
+                      Different color
+                    </button>
+                  )}
                 </span>
               )}
             </li>

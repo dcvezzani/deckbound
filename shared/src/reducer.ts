@@ -20,7 +20,7 @@ import {
   DEFAULT_IDLE_DAYS,
   holdsCards,
 } from './table.js';
-import { DEFAULT_DICE, diceToRoll, effectivePicks, entryOf, onlyDice, rollLine, rollText, tidyDice, type DiceRoll, type DiceSet } from './dice.js';
+import { DEFAULT_DICE, diceBefore, diceToRoll, effectivePicks, entryOf, onlyDice, rollLine, rollText, tidyDice, type DiceRoll, type DiceSet } from './dice.js';
 import { boardSlots, canSee, groupOrder, handZoneId, isPublic, locate, parseSlot, perPlayerZoneId, playerName, seatOfPlayer, slotFor, slotGroup, slotOf, zoneOwner } from './visibility.js';
 import type { PlanTarget } from './setups.js';
 
@@ -262,12 +262,30 @@ function clearDice(z: Zone) {
 }
 
 /** dice-zones: sets a zone's dice; the dice that stay keep what they read. */
-function setDice(z: Zone, dice: DiceSet) {
+function setDice(z: Zone, dice: DiceSet, from?: Record<string, string>) {
+  const old = z.dice;
   z.dice = tidyDice(structuredClone(dice));
   if (!z.diceValues) return;
+  // split-dice-colors: a die that was split off takes what it read along
+  if (from && old) {
+    const values = z.diceValues;
+    z.diceValues = Object.fromEntries([...diceBefore(old, z.dice, from)].flatMap(([id, was]) => (was in values ? [[id, values[was]] as const] : [])));
+  }
   const kept = onlyDice(z.dice, Object.keys(z.diceValues)).filter((id) => z.diceValues![id] <= entryOf(z.dice!, id)!.sides).map((id) => [id, z.diceValues![id]] as const);
   if (kept.length) z.diceValues = Object.fromEntries(kept);
   else delete z.diceValues;
+}
+
+/** split-dice-colors: players' picks follow the dice that were split off. */
+function movePicks(s: TableState, zone: string, old: DiceSet, next: DiceSet, from: Record<string, string>) {
+  const players = s.dicePicks?.[zone];
+  if (!players) return;
+  const before = [...diceBefore(old, next, from)];
+  for (const [p, dice] of Object.entries(players)) {
+    const kept = before.filter(([, was]) => dice.includes(was)).map(([id]) => id);
+    if (dice.length && !kept.length) delete players[p];
+    else players[p] = onlyDice(next, kept);
+  }
 }
 
 /** dice-zones: a zone that changes kind drops its dice, or starts with the default ones. */
@@ -1412,6 +1430,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
     case 'zoneUpdate': {
       const target = getZone(s, action.zone);
       if (target.kind === 'hand' && (action.name || action.layout)) fail('HAND_ZONE', 'Hands cannot be renamed or relaid');
+      const oldDice = target.dice;
       // per-player-zones: an edit applies to every copy
       for (const z of copiesOf(s, target)) {
       if (action.name) z.name = action.name;
@@ -1426,7 +1445,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
         z.pos = {};
         diceForKind(z);
       }
-      if (action.dice && z.layout === 'dice') setDice(z, action.dice);
+      if (action.dice && z.layout === 'dice') setDice(z, action.dice, action.diceFrom);
       if (action.color) z.color = action.color;
       if (action.x !== undefined) z.x = action.x;
       if (action.y !== undefined) z.y = action.y;
@@ -1462,6 +1481,7 @@ export function reduce(prev: TableState, action: AnyAction, actor: string | null
       if (action.face === null) delete z.face;
       else if (action.face) z.face = action.face;
       }
+      if (action.diceFrom && action.dice && oldDice && target.dice) movePicks(s, slotOf(target), oldDice, target.dice, action.diceFrom);
       prunePicks(s);
       break;
     }

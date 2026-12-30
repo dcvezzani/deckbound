@@ -3855,6 +3855,8 @@ function ZoneEditSheet({
   const [layout, setLayout] = useState<ZoneLayout>(z?.layout ?? 'spread');
   const [newRow, setNewRow] = useState(!!z?.newRow);
   const [width, setWidth] = useState(z?.width ?? 'fit');
+  // split-dice-colors: what each die that was split off here was in the zone
+  const [diceFrom, setDiceFrom] = useState<Record<string, string>>({});
   const [compact, setCompact] = useState(!!z?.compact);
   const [overlap, setOverlap] = useState(!!z?.overlap);
   const [drop, setDrop] = useState<DropSpot>(z?.drop ?? 'default');
@@ -3901,6 +3903,7 @@ function ZoneEditSheet({
               snap: snapTo !== 'default' && layout === 'free' ? snapTo : null,
               face: face !== 'default' && holdsCards(layout) ? face : null,
               ...(layout === 'dice' ? { dice } : {}),
+              ...(layout === 'dice' && Object.keys(diceFrom).length ? { diceFrom } : {}),
             })) &&
             (layout !== 'free' || lockH === !!z.lockH || (await act(lockAction(afterId, lockH)))) &&
             (layout !== 'free' ||
@@ -3988,7 +3991,15 @@ function ZoneEditSheet({
             )}
           </div>
         )}
-        {layout === 'dice' && <DiceFields value={dice} onChange={setDice} />}
+        {layout === 'dice' && (
+          <DiceFields
+            value={dice}
+            onChange={(v, split) => {
+              setDice(v);
+              if (split) setDiceFrom((m) => ({ ...m, [split.id]: m[split.was] ?? split.was }));
+            }}
+          />
+        )}
         {holdsCards(layout) && <FaceChoice id="dk-ef" value={face} onChange={setFace} />}
         {z.kind !== 'hand' && (
           <label className="row small-text" style={{ marginTop: 8 }}>
