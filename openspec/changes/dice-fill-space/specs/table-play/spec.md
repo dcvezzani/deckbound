@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Zone layout
-Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone set to start a new row SHALL begin a new line. A compact zone SHALL draw its cards small and take only the room they need (compact dice MAY wrap to fill a line), and compact zones next to each other, other than dice zones, SHALL sit close together, so several fit side by side.
+Each area SHALL lay its zones out in order, wrapping into rows; piles and columns SHALL take only the room they need, and other zones a full row, unless the zone's width is set to fit, half or full. A zone set to start a new row SHALL begin a new line. A compact zone SHALL draw its cards small and take only the room they need (compact dice MAY wrap to fill a line), and compact zones next to each other, other than dice that wrap this way, SHALL sit close together, so several fit side by side.
 
 #### Scenario: Piles share a row
 - **WHEN** an area holds Draw and Discard piles followed by a spread

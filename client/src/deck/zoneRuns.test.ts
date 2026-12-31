@@ -53,4 +53,22 @@ describe('zone-rows-and-width: zone runs', () => {
     expect(a.kind === 'overlap' && a.items.map((i) => i.zone.id)).toEqual(['p1', 'p2', 'p3']);
     expect(b.kind === 'overlap' && b.items.map((i) => i.zone.id)).toEqual(['p4', 'p5']);
   });
+  it('dice-fill-space: compact zones with 4 to 9 dice stay out of runs; other compact dice join them', () => {
+    const dice = (id: string, ...counts: number[]) =>
+      zone(id, {
+        compact: true,
+        layout: 'dice',
+        dice: { dice: counts.map((count, i) => ({ key: `k${i}`, sides: 6, count })) },
+      });
+    const pile = (id: string) => zone(id, { compact: true, layout: 'pile' });
+    const kinds = (...items: AreaItem[]) => zoneRuns(items).map((r) => r.kind);
+    expect(kinds(pile('a'), pile('b'), dice('d', 2, 2), pile('c'), pile('e'))).toEqual([
+      'compact',
+      'zone',
+      'compact',
+    ]);
+    expect(kinds(dice('d', 9), dice('e', 4))).toEqual(['zone', 'zone']);
+    expect(kinds(pile('a'), dice('d', 3))).toEqual(['compact']);
+    expect(kinds(pile('a'), dice('d', 6, 4))).toEqual(['compact']);
+  });
 });

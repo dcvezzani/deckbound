@@ -2402,6 +2402,16 @@ body.dk-dragging {
 .dk-zone.compact.k-dice {
   max-width: 100%;
 }
+/* dice-fill-space: joins a line that has room for 3 dice, then grows up to all its dice in one row */
+.dk-zone.compact.k-dice.fills {
+  flex: 1 1 138px;
+  min-width: 0;
+  max-width: max-content;
+}
+/* (its edit buttons keep their room) */
+.dk-zone.compact.k-dice.fills.editing {
+  min-width: auto;
+}
 .dk-zone.compact .dk-dice {
   padding: 0;
 }

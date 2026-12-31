@@ -83,6 +83,7 @@ import {
   shownSeatOf,
   useDeck,
   zoneTitle,
+  fillsLine,
   zoneRuns,
   type AreaItem,
 } from './store';
@@ -1462,7 +1463,7 @@ function ZoneBox({
   else body = <CardRowView view={view} zone={zone} />;
   return (
     <section
-      className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}${picked ? ' zpicked' : ''}`}
+      className={`dk-zone k-${zone.layout} w-${zone.width}${hot ? ' hot' : ''}${compact ? ' compact' : ''}${fillsLine(zone) ? ' fills' : ''}${edit ? ' editing' : ''}${picked ? ' zpicked' : ''}`}
       style={{ ['--n' as string]: Math.max(2, zone.cards.length) } as CSSProperties}
       data-z={zone.id}
       {...(holdsCards(zone.layout) ? { 'data-t': `zone:${zone.id}` } : {})}

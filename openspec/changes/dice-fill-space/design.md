@@ -34,3 +34,9 @@ Dice in a player's row follow the same rule. While an area is edited, the header
 - [The dice's rows differ between devices] → as with cards in spreads; nothing refers to a die by its place.
 - [A long zone name beside the Roll button] → the name is shortened, as it is now.
 - [The zone moves when Edit is turned on] → only when its buttons don't fit; order and content stay.
+
+## As built
+
+- `fillsLine` in `client/src/deck/store.ts` decides which zones do this: compact, 4 to 9 dice. `ZoneBox` marks them with the class `fills`; the rest is CSS (basis 138 px, growing up to `max-content`).
+- Only these zones stay out of compact runs. Compact zones with fewer or more dice join them as before.
+- While editing, the zone's smallest width is its header's, so its buttons always fit.

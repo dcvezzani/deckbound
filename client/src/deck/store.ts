@@ -224,9 +224,16 @@ type ZoneRun =
   | { kind: 'overlap'; items: ZoneItem[]; at: number; newRow: boolean }
   | { kind: 'players'; item: Extract<AreaItem, { kind: 'players' }>; at: number; newRow: boolean };
 
+/** dice-fill-space: a compact dice zone that wraps its 4 to 9 dice into the space beside its neighbors. */
+export function fillsLine(z: ZoneView): boolean {
+  if (z.layout !== 'dice' || !z.compact || !z.dice) return false;
+  const n = z.dice.dice.reduce((sum, e) => sum + e.count, 0);
+  return n >= 4 && n <= 9;
+}
+
 /**
  * zone-rows-and-width: an area's items in display order, with two or more compact zones in a row gathered into one
- * run (they sit close together). A zone set to start a new row also starts a new run.
+ * run (they sit close together); dice that fill a line stay out of it, as a run breaks as one block. A zone set to start a new row also starts a new run.
  */
 export function zoneRuns(items: AreaItem[]): ZoneRun[] {
   const out: ZoneRun[] = [];
@@ -254,9 +261,14 @@ export function zoneRuns(items: AreaItem[]): ZoneRun[] {
     }
     if (
       it.zone.compact &&
+      !fillsLine(it.zone) &&
       !newRow &&
       prev &&
-      (prev.kind === 'compact' || (prev.kind === 'zone' && prev.item.zone.compact && !prev.item.zone.overlap))
+      (prev.kind === 'compact' ||
+        (prev.kind === 'zone' &&
+          prev.item.zone.compact &&
+          !prev.item.zone.overlap &&
+          !fillsLine(prev.item.zone)))
     ) {
       if (prev.kind === 'compact') prev.items.push(it);
       else
