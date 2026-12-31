@@ -33,7 +33,11 @@ async function add(p: Page, name: string, kind: string, dice = 0) {
   await p.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
 }
 const edit = (p: Page) => p.getByRole('button', { name: 'Edit', exact: true }).click();
-const done = (p: Page) => p.getByRole('button', { name: 'Done', exact: true }).first().click();
+async function done(p: Page) {
+  await p.getByRole('button', { name: 'Done', exact: true }).first().click();
+  // (the board is laid out again once the server says editing is over)
+  await expect(p.locator('.dk-zx')).toHaveCount(0);
+}
 async function change(p: Page, name: string, how: () => Promise<unknown>) {
   await p.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
   await how();
@@ -56,27 +60,27 @@ test('dice-fill-space: compact dice wrap beside the piles before them; alone, wi
   const buttons = zone(page, 'Dice').locator('.dk-zx');
   const [z, b] = [await box(page, 'Dice'), (await buttons.boundingBox())!];
   expect(b.x + b.width).toBeLessThanOrEqual(z.x + z.width);
-  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
   await done(page);
 
   // beside two piles, 3 or more in a row, with Roll and the name in the header
-  expect(await beside(page, 'Loot', 'Heap')).toBe(true);
-  expect(await beside(page, 'Heap', 'Dice')).toBe(true);
-  expect(await rows(page, 'Dice')).toBeGreaterThan(1);
-  expect(await rows(page, 'Dice')).toBeLessThanOrEqual(3);
-  expect(await below(page, 'Dice', 'Spread')).toBe(true);
+  await expect.poll(() => beside(page, 'Loot', 'Heap')).toBe(true);
+  await expect.poll(() => beside(page, 'Heap', 'Dice')).toBe(true);
+  await expect.poll(() => rows(page, 'Dice')).toBeGreaterThan(1);
+  await expect.poll(() => rows(page, 'Dice')).toBeLessThanOrEqual(3);
+  await expect.poll(() => below(page, 'Dice', 'Spread')).toBe(true);
   const roll = (await zone(page, 'Dice').getByRole('button', { name: 'Roll all' }).boundingBox())!;
   const dice = await box(page, 'Dice');
   expect(roll.x + roll.width).toBeLessThanOrEqual(dice.x + dice.width);
   expect((await zone(page, 'Dice').locator('.dk-zh > b').boundingBox())!.width).toBeGreaterThan(20);
   const die = (await zone(page, 'Dice').locator('[data-die]').first().boundingBox())!;
   expect(die.width).toBeGreaterThanOrEqual(36);
-  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
 
   // a wide screen has room for all of them in one row
   await page.setViewportSize({ width: 1200, height: 800 });
-  expect(await beside(page, 'Heap', 'Dice')).toBe(true);
-  expect(await rows(page, 'Dice')).toBe(1);
+  await expect.poll(() => beside(page, 'Heap', 'Dice')).toBe(true);
+  await expect.poll(() => rows(page, 'Dice')).toBe(1);
   // and the zone is no wider than its dice need
   expect((await box(page, 'Dice')).width).toBeLessThan(330);
   await page.setViewportSize(PHONE.viewport!);
@@ -86,8 +90,8 @@ test('dice-fill-space: compact dice wrap beside the piles before them; alone, wi
   const newRow = () => page.getByRole('checkbox', { name: /^Start a new/ });
   await change(page, 'Dice', () => newRow().check());
   await done(page);
-  expect(await below(page, 'Heap', 'Dice')).toBe(true);
-  expect(await rows(page, 'Dice')).toBe(1);
+  await expect.poll(() => below(page, 'Heap', 'Dice')).toBe(true);
+  await expect.poll(() => rows(page, 'Dice')).toBe(1);
 
   // 10 dice are not squeezed beside the piles
   await edit(page);
@@ -96,16 +100,16 @@ test('dice-fill-space: compact dice wrap beside the piles before them; alone, wi
     for (let n = 7; n < 10; n++) await page.getByRole('button', { name: 'More d6' }).click();
   });
   await done(page);
-  expect(await below(page, 'Heap', 'Dice')).toBe(true);
-  expect(await rows(page, 'Dice')).toBe(2);
-  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect.poll(() => below(page, 'Heap', 'Dice')).toBe(true);
+  await expect.poll(() => rows(page, 'Dice')).toBe(2);
+  await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0);
 
   // dice between two whole lines stay in one row; a pile after them may join them
   await edit(page);
   await add(page, 'Fate', 'dice', 5);
   await add(page, 'Last', 'pile');
   await done(page);
-  expect(await below(page, 'Spread', 'Fate')).toBe(true);
-  expect(await beside(page, 'Fate', 'Last')).toBe(true);
+  await expect.poll(() => below(page, 'Spread', 'Fate')).toBe(true);
+  await expect.poll(() => beside(page, 'Fate', 'Last')).toBe(true);
   await ctx.close();
 });
